@@ -1,5 +1,7 @@
 {
   "heartbeat_enabled": false,
   "heartbeat_interval_minutes": 30,
-  "system_overlay": ""
+  "system_overlay": "",
+  "english_only_listening": true,
+  "push_to_talk": "off"
 }
