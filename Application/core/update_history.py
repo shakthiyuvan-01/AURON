@@ -115,6 +115,9 @@ def fetch_commits(limit: int = 30) -> list[dict]:
         info = c.get("commit") or {}
         msg = info.get("message") or ""
         title, details = _split_message(msg)
+        # Only include merged pull requests as requested by user
+        if not title.startswith("Merge pull request"):
+            continue
         out.append({
             "sha": c.get("sha", ""),
             "title": title or "(no message)",
@@ -156,17 +159,23 @@ def classify(commits: list[dict], installed_sha: str, local: list[dict]) -> list
             row["status"] = FAILED
         row["installed_at"] = installed_at.get(c["sha"])
         rows.append(row)
-    # A merged pull request and its own commit carry the same title: keep one.
+    # Filter to show only merged pull requests and deduplicate entries.
+    # This ensures that the update history clearly shows only significant PR merges.
     out, seen = [], set()
     for r in rows:
-        if r.get("noise") and r["status"] != CURRENT:
+        # Only consider entries that are clearly merged pull requests
+        if not r.get("title", "").startswith("Merge pull request"):
             continue
+            
+        # Deduplicate entries based on title and whether they represent an installed/current version.
+        # This prevents showing the same PR merge multiple times if it appears in both GitHub commits and local logs.
         key = (r["title"], r["status"] in (CURRENT, INCLUDED))
         if key in seen and r["status"] != CURRENT:
             continue
         seen.add(key)
         out.append(r)
     return out
+
 
 
 def load(limit: int = 30) -> dict:
