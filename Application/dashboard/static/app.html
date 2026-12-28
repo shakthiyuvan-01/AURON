@@ -437,16 +437,35 @@
     const _wsUrl   = `${_wsProto}://${location.host}/ws?token=${encodeURIComponent(_authToken)}`;
     let ws = null, _wsTries = 0, _wsWasOpen = false;
 
+    function _onLinked() {
+      _linked = true;
+      if (!_upStart) _upStart = Date.now();
+      _setPill(_awake ? 'on' : 'sleep', _awake ? 'Linked' : 'Asleep');
+      hud(_restState());
+      if (!_wsWasOpen) { sys('Secure uplink established.'); toast('Link established'); }
+      _wsWasOpen = true;
+    }
+
+    async function _poll(after) {
+      try {
+        const r = await _authFetch('/api/events?after=' + after);
+        if (r.status === 401) { sessionStorage.removeItem('auron_token'); location.replace('/login'); return; }
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const d = await r.json();
+        if (!_linked) _onLinked();
+        d.events.forEach(_onEvent);
+        after = d.next;
+      } catch (_) {
+        if (_linked) sys('Connection lost. Is AURON still running, and is this phone on the same Wi-Fi?');
+        _linked = false;
+        _setPill('lost', 'Offline'); hud('lost'); _typing(false);
+      }
+      setTimeout(() => _poll(after), 1500);
+    }
+
     function _connectWs() {
       ws = new WebSocket(_wsUrl);
-      ws.onopen = () => {
-        _wsTries = 0; _linked = true;
-        if (!_upStart) _upStart = Date.now();
-        _setPill(_awake ? 'on' : 'sleep', _awake ? 'Linked' : 'Asleep');
-        hud(_restState());
-        if (!_wsWasOpen) { sys('Secure uplink established.'); toast('Link established'); }
-        _wsWasOpen = true;
-      };
+      ws.onopen = () => { _wsTries = 0; _onLinked(); };
       ws.onclose = (e) => {
         _linked = false;
         _setPill('lost', 'Offline'); hud('lost'); _typing(false);
@@ -454,13 +473,15 @@
         // signs this paired phone back in on its own.
         if (e.code === 4001) { sessionStorage.removeItem('auron_token'); location.replace('/login'); return; }
         _wsTries += 1;
+        // Safari can refuse WebSockets to a self-signed certificate even after
+        // the page itself was accepted, so fetch the same events instead.
+        if (_wsTries === 2 && !_wsWasOpen) { _poll(-1); return; }
         if (_wsTries === 3) sys('Connection lost. Is AURON still running, and is this phone on the same Wi-Fi?');
         setTimeout(_connectWs, Math.min(1000 * _wsTries, 8000));
       };
-      ws.onmessage = _onWsMessage;
+      ws.onmessage = e => _onEvent(JSON.parse(e.data));
     }
-    function _onWsMessage(e) {
-      const m = JSON.parse(e.data);
+    function _onEvent(m) {
       if (m.type === 'log')           append(m.speaker, m.text);
       if (m.type === 'status')        setStatus(m.state);
       if (m.type === 'wake')          sys('Wake word detected — connecting…');
@@ -700,9 +721,8 @@
     }
 
     // ── Voice — phone keyboard dictation ─────────────────────────────────────
-    // Browsers only allow the microphone on https pages, and the remote runs on
-    // plain http inside your Wi-Fi. The keyboard's own microphone works
-    // everywhere, so the mic button opens the keyboard ready for dictation.
+    // The keyboard's own microphone works on every phone without asking for a
+    // permission, so the mic button opens the keyboard ready for dictation.
     const micBtn = document.getElementById('mic-btn');
     micBtn.title = 'Speak a command';
     function doMic() {

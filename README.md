@@ -234,10 +234,10 @@ Control AURON from your phone: type commands, get the answers, and send files to
 1. Put your **phone and PC on the same Wi-Fi**.
 2. In AURON open **Settings → Remote → OPEN REMOTE CONTROL**. A QR code and a 6-letter key appear.
 3. The first time, Windows asks to change the firewall so your phone can reach AURON. Click **Yes**.
-4. Scan the QR code with your phone's camera and tap the link. The phone shows **Connected** and the PC shows **CONNECTED**.
+4. Scan the QR code with your phone's camera and tap the link. The first time, your phone warns that the connection isn't private, because AURON makes its own HTTPS certificate. Tap **Advanced → Proceed** (Android) or **Show Details → visit this website** (iPhone). The phone shows **Connected** and the PC shows **CONNECTED**.
 5. Test it: send *"what time is it"* from the phone.
 
-The phone stays paired: open the same address again later (bookmark it) and it reconnects, even after AURON restarts. Each QR works once, for 10 minutes; press **NEW KEY** for another. If the page doesn't load, check the phone isn't on mobile data or a guest Wi-Fi, then open Remote Control again and accept the firewall prompt. Office and hotel Wi-Fi often block phones from reaching PCs.
+The phone stays paired: open the same address again later (bookmark it) and it reconnects, even after AURON restarts. Each QR works once, for 10 minutes; press **NEW KEY** for another. After 5 wrong keys in a minute, that phone has to wait up to a minute. Phones paired before AURON used HTTPS need to scan a new QR code once, and old `http://` bookmarks need to be changed to `https://`. If the page doesn't load, check the phone isn't on mobile data or a guest Wi-Fi, then open Remote Control again and accept the firewall prompt. Office and hotel Wi-Fi often block phones from reaching PCs.
 
 ### Changing your answers later
 

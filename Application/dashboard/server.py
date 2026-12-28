@@ -1,24 +1,31 @@
 """
-dashboard/server.py — AURON phone remote (local HTTP dashboard)
+dashboard/server.py — AURON phone remote (local HTTPS dashboard)
 
-Plain HTTP on the local Wi-Fi (port 8000, or the next free port up to 8010).
-Security at the application layer: one-time 6-character keys, bearer tokens,
-and AES-256-CBC for commands with a session-key-derived key.
+HTTPS on the local Wi-Fi (port 8000, or the next free port up to 8010), with a
+self-signed certificate made on first run and kept in AURON's user data folder.
+On top of that: one-time 6-character keys with an attempt limit per phone,
+bearer tokens, and AES-256-CBC for commands with a session-key-derived key.
 
 Flow:
   1. Settings → Remote → OPEN REMOTE CONTROL makes a one-time key and a QR.
-  2. The QR opens  http://<pc-ip>:<port>/auto-login?key=XXXXXX  on the phone.
+  2. The QR opens  https://<pc-ip>:<port>/auto-login?key=XXXXXX  on the phone.
      That page logs in with JavaScript (so link previewers can't burn the key),
      remembers the phone, and opens the remote.
-  3. The phone stays paired: next time, http://<pc-ip>:<port> reconnects on its
+  3. The phone stays paired: next time, https://<pc-ip>:<port> reconnects on its
      own, even after AURON restarts.
+
+The browser warns about the self-signed certificate the first time. The file is
+reused on every start so that the phone only has to accept it once.
 """
 
 import asyncio
 import base64
+import datetime
 import hashlib
 import ipaddress
 import json
+import math
+import os
 import re
 import secrets
 import socket
@@ -57,6 +64,12 @@ PORT_RANGE    = range(8000, 8011)     # fallbacks when 8000 is taken
 MAX_UPLOAD_MB = 500
 FIREWALL_RULE = "AURON Phone Remote"
 
+LOGIN_MAX_FAILURES = 5                # wrong keys allowed per phone (IP address)...
+LOGIN_WINDOW_SECS  = 60               # ...within this many seconds
+
+CERT_DAYS       = 820                 # iPhones reject certificates over 825 days
+CERT_RENEW_DAYS = 30                  # replace it when this close to expiring
+
 
 def _make_uploads_dir() -> Path:
     """Return (and create) the cross-platform uploads folder."""
@@ -83,6 +96,11 @@ def _devices_file() -> Path:
         return get_user_data_dir() / "remote_devices.json"
     except Exception:
         return BASE_DIR / "core" / "config" / "remote_devices.json"
+
+
+def _cert_file() -> Path:
+    """The remote's private key and certificate, in one PEM file."""
+    return _devices_file().with_name("remote_tls.pem")
 
 
 _KEY_CHARS = [c for c in (string.ascii_uppercase + string.digits)
@@ -173,6 +191,76 @@ def _local_ip() -> str:
     return best if _lan_rank(best) < _lan_rank(first) else first
 
 
+# ── HTTPS certificate ─────────────────────────────────────────────────────────
+
+def _cert_is_usable(path: Path) -> bool:
+    """True if the PEM file has a matching key and certificate that isn't expiring."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives.serialization import load_pem_private_key
+    try:
+        pem  = path.read_bytes()
+        cert = x509.load_pem_x509_certificate(pem)
+        key  = load_pem_private_key(pem, password=None)
+    except (OSError, ValueError, TypeError):
+        return False
+    renew_at = cert.not_valid_after_utc - datetime.timedelta(days=CERT_RENEW_DAYS)
+    return (key.public_key() == cert.public_key()
+            and datetime.datetime.now(datetime.timezone.utc) < renew_at)
+
+
+def _create_cert(path: Path) -> None:
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+    key  = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "AURON Phone Remote")])
+    now  = datetime.datetime.now(datetime.timezone.utc)
+    ips  = ["127.0.0.1"] + _candidate_ips()
+    alt_names = [x509.DNSName("localhost")] + [
+        x509.IPAddress(ipaddress.ip_address(ip)) for ip in ips]
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - datetime.timedelta(days=1))
+        .not_valid_after(now + datetime.timedelta(days=CERT_DAYS - 1))
+        .add_extension(x509.SubjectAlternativeName(alt_names), critical=False)
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+        .sign(key, hashes.SHA256())
+    )
+    pem = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ) + cert.public_bytes(serialization.Encoding.PEM)
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.unlink(missing_ok=True)
+    # The private key must only be readable by this user.
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(pem)
+    os.replace(tmp, path)
+
+
+def ensure_cert() -> Path:
+    """Return the remote's certificate file, creating it on first run.
+
+    It is kept even when the PC's address changes: the phone has to accept a
+    self-signed certificate by hand, so a new one would only ask again.
+    """
+    path = _cert_file()
+    if not _cert_is_usable(path):
+        _create_cert(path)
+    return path
+
+
 def _bind_socket() -> "socket.socket | None":
     """Bind the first free port in PORT_RANGE on all interfaces."""
     for port in PORT_RANGE:
@@ -236,6 +324,36 @@ def _safe_filename(name: str) -> str:
     return name[:150]
 
 
+# ── login attempt limit ───────────────────────────────────────────────────────
+
+class LoginLimiter:
+    """Counts wrong keys per IP address over a sliding window."""
+
+    def __init__(self, max_failures: int = LOGIN_MAX_FAILURES,
+                 window_secs: float = LOGIN_WINDOW_SECS, clock=time.monotonic):
+        self._max    = max_failures
+        self._window = window_secs
+        self._clock  = clock
+        self._failures: dict[str, list[float]] = {}
+
+    def retry_after(self, ip: str) -> int:
+        """Seconds until this address may try again, or 0 if it may try now."""
+        now = self._clock()
+        self._failures = {
+            addr: recent for addr, times in self._failures.items()
+            if (recent := [t for t in times if now - t < self._window])}
+        times = self._failures.get(ip, [])
+        if len(times) < self._max:
+            return 0
+        return max(1, math.ceil(times[-self._max] + self._window - now))
+
+    def record_failure(self, ip: str) -> None:
+        self._failures.setdefault(ip, []).append(self._clock())
+
+    def reset(self, ip: str) -> None:
+        self._failures.pop(ip, None)
+
+
 # ── DashboardServer ───────────────────────────────────────────────────────────
 
 class DashboardServer:
@@ -251,11 +369,19 @@ class DashboardServer:
         self.running                      = False
         self.error: str | None            = None if self._sock else (
             f"Ports {PORT_RANGE.start}-{PORT_RANGE.stop - 1} are all in use.")
+        self._cert_path: Path | None      = None
+        try:
+            self._cert_path               = ensure_cert()
+        except Exception as e:
+            # Stay off rather than fall back to an unencrypted connection.
+            self.error = self.error or f"Could not create the HTTPS certificate: {e}"
+        self._login_limiter               = LoginLimiter()
         self._tokens: set[str]            = set()
         self._token_keys: dict[str, str]  = {}   # auth_token → session_key
         self._aes_cache:  dict[str, bytes]= {}   # session_key → AES bytes
         self._clients: set = set()
         self._history: list[dict]         = []
+        self._event_count                 = 0    # events ever added to _history
         self._command_queue               = asyncio.Queue()
         self._wake_callback               = None
         self._connect_callback            = None
@@ -309,7 +435,7 @@ class DashboardServer:
         return key
 
     def get_url(self) -> str:
-        return f"http://{self._ip}:{self.port}"
+        return f"https://{self._ip}:{self.port}"
 
     def get_manual_url(self) -> str:
         return self.get_url()
@@ -323,7 +449,8 @@ class DashboardServer:
             return self.error
         if self._ip == "127.0.0.1":
             return "No Wi-Fi network found. Connect this PC to Wi-Fi first."
-        return "Phone must be on the same Wi-Fi as this PC."
+        return ("Phone must be on the same Wi-Fi as this PC. The first time, it warns "
+                "about the certificate: tap Advanced (or Show Details) and continue.")
 
     def _aes_key(self, session_key: str) -> bytes:
         if session_key not in self._aes_cache:
@@ -358,6 +485,7 @@ class DashboardServer:
 
     async def broadcast(self, msg: dict) -> None:
         self._history.append(msg)
+        self._event_count += 1
         if len(self._history) > 300:
             self._history = self._history[-300:]
         dead = set()
@@ -434,10 +562,19 @@ class DashboardServer:
                 body = await req.json()
             except Exception:
                 body = {}
+            # No awaits from here on, so parallel guesses can't slip past the limit.
+            ip   = req.client.host if req.client else "unknown"
+            wait = self._login_limiter.retry_after(ip)
+            if wait:
+                return JSONResponse(
+                    {"ok": False, "error": f"Too many wrong keys. Try again in {wait} seconds.",
+                     "retry_after": wait},
+                    status_code=429, headers={**no_store, "Retry-After": str(wait)})
             entered = str(body.get("pin", "")).strip().upper()
             now     = time.time()
             if entered in self._pending_keys and self._pending_keys[entered] > now:
                 del self._pending_keys[entered]          # one-time use
+                self._login_limiter.reset(ip)
                 tok = self._issue_token(entered)
                 device_token = secrets.token_urlsafe(32)
                 self._device_sessions[device_token] = {"key": entered, "paired": now}
@@ -448,6 +585,7 @@ class DashboardServer:
                 ))
                 return JSONResponse({"ok": True, "token": tok, "key": entered,
                                      "device_token": device_token}, headers=no_store)
+            self._login_limiter.record_failure(ip)
             return JSONResponse({"ok": False, "error": "Invalid or expired key"},
                                 status_code=401, headers=no_store)
 
@@ -484,6 +622,20 @@ class DashboardServer:
                 text = (body.get("text") or "").strip()
             await self._queue_command(text)
             return JSONResponse({"ok": True})
+
+        @app.get("/api/events")
+        async def events(req: Request, after: int = -1):
+            """The /ws feed for phones that can't open it.
+
+            Safari may refuse WebSockets to a self-signed certificate even after
+            the user accepts the page itself. Without `after`, returns the same
+            recent history that /ws starts with.
+            """
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            unseen = 50 if after < 0 else max(0, self._event_count - after)
+            return JSONResponse({"events": self._history[-unseen:] if unseen else [],
+                                 "next": self._event_count}, headers=no_store)
 
         @app.post("/api/wake")
         async def wake(req: Request):
@@ -576,10 +728,11 @@ class DashboardServer:
         return app
 
     async def serve(self) -> None:
-        if not self._sock:
+        if not self._sock or not self._cert_path:
             print(f"[Dashboard] {self.error}")
             return
-        cfg = uvicorn.Config(self.app, log_level="warning", ws="auto")
+        cfg = uvicorn.Config(self.app, log_level="warning", ws="auto",
+                             ssl_certfile=str(self._cert_path))
         server = uvicorn.Server(cfg)
         # Uvicorn's own signal handlers would steal Ctrl+C from AURON.
         server.install_signal_handlers = lambda: None

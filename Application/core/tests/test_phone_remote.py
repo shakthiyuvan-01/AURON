@@ -54,7 +54,7 @@ class PhoneRemoteTests(unittest.TestCase):
     def test_remote_key_api_used_by_settings_button(self):
         # Settings → OPEN REMOTE CONTROL calls these; get_manual_url was missing.
         self.server.new_key()
-        self.assertTrue(self.server.get_url().startswith("http://"))
+        self.assertTrue(self.server.get_url().startswith("https://"))
         self.assertEqual(self.server.get_manual_url(), self.server.get_url())
         self.assertIn(str(self.server.port), self.server.get_url())
 
@@ -63,6 +63,81 @@ class PhoneRemoteTests(unittest.TestCase):
         self.assertTrue(r["device_token"])
         again = self.client.post("/login", json={"pin": key})
         self.assertEqual(again.status_code, 401)
+
+    def _guess(self, key="WRONG1"):
+        return self.client.post("/login", json={"pin": key})
+
+    def test_login_blocks_after_too_many_wrong_keys(self):
+        now = [1000.0]
+        self.server._login_limiter._clock = lambda: now[0]
+        key = self.server.new_key()
+        for _ in range(self.srv.LOGIN_MAX_FAILURES):
+            self.assertEqual(self._guess().status_code, 401)
+        blocked = self._guess(key)      # even the right key has to wait
+        self.assertEqual(blocked.status_code, 429)
+        self.assertEqual(blocked.headers["Retry-After"], str(self.srv.LOGIN_WINDOW_SECS))
+        self.assertEqual(blocked.json()["retry_after"], self.srv.LOGIN_WINDOW_SECS)
+        self.assertIn(key, self.server._pending_keys)
+        now[0] += self.srv.LOGIN_WINDOW_SECS
+        self.assertEqual(self._guess(key).status_code, 200)
+
+    def test_login_limit_is_per_phone_and_cleared_by_success(self):
+        limiter = self.srv.LoginLimiter(max_failures=2)
+        limiter.record_failure("192.168.1.5")
+        limiter.record_failure("192.168.1.5")
+        self.assertGreater(limiter.retry_after("192.168.1.5"), 0)
+        self.assertEqual(limiter.retry_after("192.168.1.6"), 0)
+        self._guess()
+        self._login_with_qr()
+        self.assertEqual(self.server._login_limiter._failures, {})
+
+    def test_served_over_https_only(self):
+        import threading
+        import requests
+        server = self.server
+        thread = threading.Thread(target=lambda: asyncio.run(server.serve()), daemon=True)
+        thread.start()
+        base = f"127.0.0.1:{server.port}"
+        cert = str(server._cert_path)
+        with requests.Session() as http:
+            http.trust_env = False
+            self.assertTrue(http.get(f"https://{base}/health", verify=cert, timeout=10).json()["ok"])
+            with self.assertRaises(requests.exceptions.ConnectionError):
+                http.get(f"http://{base}/health", timeout=10)
+
+    def test_certificate_is_reused_private_and_replaced_when_broken(self):
+        path = self.server._cert_path
+        first = path.read_bytes()
+        self.assertEqual(self.srv.ensure_cert().read_bytes(), first)
+        if os.name == "posix":
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        path.write_text("broken")
+        self.assertIn(b"BEGIN CERTIFICATE", self.srv.ensure_cert().read_bytes())
+
+    def test_no_plain_http_fallback_without_certificate(self):
+        from unittest import mock
+        with mock.patch.object(self.srv, "ensure_cert", side_effect=OSError("disk full")):
+            server = self.srv.DashboardServer()
+        try:
+            self.assertIn("disk full", server.error)
+            asyncio.run(server.serve())
+            self.assertFalse(server.running)
+        finally:
+            if server._sock:
+                server._sock.close()
+
+    def test_events_can_be_polled_without_websocket(self):
+        self.assertEqual(self.client.get("/api/events").status_code, 401)
+        _, r = self._login_with_qr()
+        hdr = {"Authorization": f"Bearer {r['token']}"}
+        asyncio.run(self.server.broadcast({"type": "sys", "text": "one"}))
+        first = self.client.get("/api/events", headers=hdr).json()
+        self.assertEqual(first["events"][-1]["text"], "one")
+        after = {"after": first["next"]}
+        self.assertEqual(self.client.get("/api/events", headers=hdr, params=after).json()["events"], [])
+        asyncio.run(self.server.broadcast({"type": "sys", "text": "two"}))
+        new = self.client.get("/api/events", headers=hdr, params=after).json()["events"]
+        self.assertEqual([e["text"] for e in new], ["two"])
 
     def test_paired_phone_reconnects_after_restart(self):
         _, r = self._login_with_qr()

@@ -19,7 +19,7 @@ youtube-transcript-api
 python-pptx
 fastapi
 uvicorn[standard]
-cryptography
+cryptography>=42
 python-multipart
 comtypes; sys_platform == "win32"
 pycaw; sys_platform == "win32"

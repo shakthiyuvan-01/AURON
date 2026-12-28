@@ -247,7 +247,9 @@ def check_services() -> list[Check]:
     try:
         import requests
         port = os.getenv("DASHBOARD_PORT", "8000")
-        r = requests.get(f"http://127.0.0.1:{port}/login", timeout=2)
+        from dashboard.server import _cert_file
+        r = requests.get(f"https://127.0.0.1:{port}/login", timeout=2,
+                         verify=str(_cert_file()))
         checks.append(Check("dashboard", r.ok, f"HTTP {r.status_code} on port {port}"))
     except Exception:
         checks.append(Check("dashboard", True, "not running (starts with the app)"))
