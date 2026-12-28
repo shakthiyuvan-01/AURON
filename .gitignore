@@ -10,3 +10,38 @@ output/
 build/
 dist/
 Application/models/
+
+# ---- Secrets and personal data, anywhere in the tree ----
+.env
+.env.*
+!.env.example
+**/chat_history*.jsonl
+**/chat_logs/
+**/session_search.db
+**/core/persona/user_profile.json
+
+# ---- Python caches and test/build output ----
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# ---- OS / editor junk ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# ---- Temp, backup and patch leftovers ----
+*.tmp
+*.bak
+*.orig
+*.rej
+*~
+*.before-*
+*.tgz
+*.bundle
+_to_delete/
+_backup_*/
