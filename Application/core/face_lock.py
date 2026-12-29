@@ -101,7 +101,8 @@ def ensure_password_seeded() -> None:
 def _load_password_record() -> dict:
     ensure_password_seeded()
     try:
-        rec = json.loads(_password_file().read_text(encoding="utf-8"))
+        from core.safe_store import read_json
+        rec = read_json(_password_file())
         if rec.get("salt") and rec.get("hash"):
             return rec
     except Exception:
@@ -125,7 +126,8 @@ def set_password(password: str) -> None:
     digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, _PBKDF2_ITERS)
     rec = {"algo": "pbkdf2_sha256", "iterations": _PBKDF2_ITERS,
            "salt": salt.hex(), "hash": digest.hex()}
-    _password_file().write_text(json.dumps(rec, indent=2), encoding="utf-8")
+    from core.safe_store import write_json
+    write_json(_password_file(), rec)
 
 
 # ── Enrolled face ────────────────────────────────────────────────────────────

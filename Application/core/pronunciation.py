@@ -13,11 +13,11 @@ Matches are whole words or phrases, case-insensitive, longest first, so
 """
 from __future__ import annotations
 
-import json
-import os
 import re
 import threading
 from pathlib import Path
+
+from core.safe_store import read_json, write_json
 
 STORE = Path(__file__).resolve().parent / "memory" / "pronunciations.json"
 _MAX_LEN = 80
@@ -31,21 +31,12 @@ def _clean(value: str) -> str:
 
 
 def load() -> dict[str, str]:
-    try:
-        data = json.loads(STORE.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
-    if not isinstance(data, dict):
-        return {}
+    data = read_json(STORE)
     return {_clean(k): _clean(v) for k, v in data.items() if _clean(k) and _clean(v)}
 
 
 def _save(entries: dict[str, str]) -> None:
-    STORE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = STORE.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(dict(sorted(entries.items(), key=lambda kv: kv[0].casefold())),
-                              indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, STORE)
+    write_json(STORE, dict(sorted(entries.items(), key=lambda kv: kv[0].casefold())))
 
 
 def _compiled() -> tuple[dict[str, str], re.Pattern | None]:

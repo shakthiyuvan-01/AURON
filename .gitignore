@@ -37,6 +37,7 @@ Thumbs.db
 # ---- Temp, backup and patch leftovers ----
 *.tmp
 *.bak
+*.corrupt*
 *.orig
 *.rej
 *~

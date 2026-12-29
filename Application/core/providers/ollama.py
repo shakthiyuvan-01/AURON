@@ -38,6 +38,8 @@ from pathlib import Path
 
 import requests
 
+from core.lifecycle import stop_process_tree
+
 from .base import Provider
 
 log = logging.getLogger("providers.ollama")
@@ -78,31 +80,6 @@ def local_model_selected() -> bool:
     order = os.getenv("AI_PROVIDER_ORDER", "")
     first = order.split(",", 1)[0].strip().lower()
     return first in ("ollama", "local_gguf")
-
-
-def _stop_process_tree(proc) -> None:
-    """Stop a server AURON launched, with the model runners it started."""
-    if proc is None or proc.poll() is not None:
-        return
-    try:
-        import psutil
-        parent = psutil.Process(proc.pid)
-        children = parent.children(recursive=True)
-    except Exception:
-        children = []
-    for child in children:
-        try:
-            child.terminate()
-        except Exception:
-            pass
-    try:
-        proc.terminate()
-        proc.wait(timeout=5)
-    except Exception:
-        try:
-            proc.kill()
-        except Exception:
-            pass
 
 
 def _words(text: str) -> set[str]:
@@ -206,7 +183,7 @@ class OllamaProvider(Provider):
                           json={"model": self.default_model, "keep_alive": 0}, timeout=3)
         except requests.RequestException:
             pass
-        _stop_process_tree(proc)
+        stop_process_tree(proc)
         OllamaProvider._process = None
 
     def keep_alive(self) -> str:

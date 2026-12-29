@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import math
 import os
 import platform
@@ -5084,14 +5083,8 @@ class SettingsOverlay(QWidget):
         # Save audio devices to persona_config.json
         if audio:
             try:
-                import json as _json
-                cfg_path = BASE_DIR / "core" / "persona" / "persona_config.json"
-                cfg = {}
-                if cfg_path.exists():
-                    cfg = _json.loads(cfg_path.read_text(encoding="utf-8"))
-                cfg.update(audio)
-                cfg_path.parent.mkdir(parents=True, exist_ok=True)
-                cfg_path.write_text(_json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+                from core.safe_store import update_json
+                update_json(BASE_DIR / "core" / "persona" / "persona_config.json", audio)
             except Exception as e:
                 print(f"[Audio] Failed to save device config: {e}")
             if "push_to_talk" in audio:
@@ -5208,7 +5201,9 @@ class SettingsOverlay(QWidget):
             duration = 0.5
             t = np.arange(int(sr * duration)) / sr
             tone = (np.sin(2 * np.pi * 440 * t) * 32767 * 0.3).astype(np.int16)
-            sd.play(tone, samplerate=sr, device=None, blocking=True)
+            from core.audio_devices import in_use
+            with in_use():
+                sd.play(tone, samplerate=sr, device=None, blocking=True)
             self._status.setText("Test played through the Windows default speaker")
             self._status.setStyleSheet(f"color: {C.GREEN}; background: transparent;")
         except Exception as e:
@@ -5223,7 +5218,10 @@ class SettingsOverlay(QWidget):
             # Record 500ms
             sr = 16000
             duration = 0.5
-            recording = sd.rec(int(sr * duration), samplerate=sr, channels=1, dtype='int16', device=None, blocking=True)
+            from core.audio_devices import in_use
+            with in_use():
+                recording = sd.rec(int(sr * duration), samplerate=sr, channels=1, dtype='int16',
+                                   device=None, blocking=True)
             rms = np.sqrt(np.mean(recording.astype(np.float32) ** 2))
             db = 20 * np.log10(max(rms, 1e-10))
             self._status.setText(f"Windows default microphone level: {db:.1f} dBFS")
@@ -6630,7 +6628,8 @@ class MainWindow(QMainWindow):
     def _check_config(self) -> bool:
         if not API_FILE.exists(): return False
         try:
-            d = json.loads(API_FILE.read_text(encoding="utf-8"))
+            from core.safe_store import read_json
+            d = read_json(API_FILE)
             return bool(d.get("gemini_api_key")) and bool(d.get("os_system"))
         except Exception:
             return False
@@ -6804,10 +6803,9 @@ class MainWindow(QMainWindow):
 
     def _on_setup_done(self, key: str, os_name: str):
         os.makedirs(CONFIG_DIR, exist_ok=True)
-        API_FILE.write_text(
-            json.dumps({"gemini_api_key": key, "os_system": os_name}, indent=4),
-            encoding="utf-8",
-        )
+        from core.safe_store import update_json
+        # Merge: other accounts (Discord, ElevenLabs, ...) keep their keys here too.
+        update_json(API_FILE, {"gemini_api_key": key, "os_system": os_name})
         self._ready = True
         if self._overlay:
             self._overlay.hide()

@@ -109,6 +109,8 @@ def run_developer_mode_request(parameters: dict[str, Any], speak=None) -> str:
     except Exception as e:
         return f"Failed to launch code engine: {e}"
 
+    from core.lifecycle import track
+    track(proc)          # must not keep editing files after AURON is closed
     assert proc.stdout is not None
     for raw in proc.stdout:
         raw = raw.strip()
@@ -183,6 +185,8 @@ def run_claude_chat(message: str) -> str:
     except Exception as e:
         return f"Failed to launch Claude Code: {e}"
 
+    from core.lifecycle import track
+    track(proc)          # must not keep editing files after AURON is closed
     assert proc.stdout is not None
     for raw in proc.stdout:
         raw = raw.strip()

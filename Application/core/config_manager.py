@@ -1,7 +1,8 @@
-import json
 import os
 import sys
 from pathlib import Path
+
+from core.safe_store import load_json, read_json, write_json
 
 def get_base_dir() -> Path:
     if getattr(sys, "frozen", False):
@@ -22,28 +23,14 @@ def config_exists() -> bool:
 def save_api_keys(gemini_api_key: str) -> None:
     ensure_config_dir()
 
-    data: dict = {}
-    if CONFIG_FILE.exists():
-        try:
-            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            data = {}
+    data = load_json(CONFIG_FILE)
 
     data["gemini_api_key"] = gemini_api_key.strip()
 
-    CONFIG_FILE.write_text(
-        json.dumps(data, indent=2),
-        encoding="utf-8"
-    )
+    write_json(CONFIG_FILE, data)
 
 def load_api_keys() -> dict:
-    if not CONFIG_FILE.exists():
-        return {}
-    try:
-        return json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-    except Exception as e:
-        print(f"❌ Failed to load api_keys.json: {e}")
-        return {}
+    return read_json(CONFIG_FILE)
 
 def get_gemini_key() -> str | None:
     return load_api_keys().get("gemini_api_key")
@@ -70,15 +57,10 @@ def get_user_name() -> str:
 
 def save_assistant_config(assistant_name: str, user_name: str) -> None:
     ensure_config_dir()
-    data: dict = {}
-    if CONFIG_FILE.exists():
-        try:
-            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            data = {}
+    data = load_json(CONFIG_FILE)
     data["assistant_name"] = assistant_name.strip() or "AURON"
     data["user_name"] = user_name.strip()
-    CONFIG_FILE.write_text(json.dumps(data, indent=4), encoding="utf-8")
+    write_json(CONFIG_FILE, data)
 
 # ── Assistant voice ──────────────────────────────────────────────────────────
 # Male voices only; see core/voice_defaults.py.
@@ -91,55 +73,35 @@ def get_voice() -> str:
 
 def save_voice(voice_name: str) -> None:
     ensure_config_dir()
-    data: dict = {}
-    if CONFIG_FILE.exists():
-        try:
-            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            data = {}
+    data = load_json(CONFIG_FILE)
     v = (voice_name or "").strip()
     data["voice_name"] = v if v in AVAILABLE_VOICES else DEFAULT_VOICE
-    CONFIG_FILE.write_text(json.dumps(data, indent=4), encoding="utf-8")
+    write_json(CONFIG_FILE, data)
 
 def get_wake_word_enabled() -> bool:
     return load_api_keys().get("wake_word_enabled", False)
 
 def save_wake_word_enabled(enabled: bool) -> None:
     ensure_config_dir()
-    data: dict = {}
-    if CONFIG_FILE.exists():
-        try:
-            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            data = {}
+    data = load_json(CONFIG_FILE)
     data["wake_word_enabled"] = bool(enabled)
-    CONFIG_FILE.write_text(json.dumps(data, indent=4), encoding="utf-8")
+    write_json(CONFIG_FILE, data)
 
 def get_brief_enabled() -> bool:
     return load_api_keys().get("morning_brief_enabled", True)
 
 def save_brief_enabled(enabled: bool) -> None:
     ensure_config_dir()
-    data: dict = {}
-    if CONFIG_FILE.exists():
-        try:
-            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            data = {}
+    data = load_json(CONFIG_FILE)
     data["morning_brief_enabled"] = enabled
-    CONFIG_FILE.write_text(json.dumps(data, indent=4), encoding="utf-8")
+    write_json(CONFIG_FILE, data)
 
 # ── Audio devices ────────────────────────────────────────────────────────────
 def _patch_config(**fields) -> None:
     ensure_config_dir()
-    data: dict = {}
-    if CONFIG_FILE.exists():
-        try:
-            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            data = {}
+    data = load_json(CONFIG_FILE)
     data.update(fields)
-    CONFIG_FILE.write_text(json.dumps(data, indent=4), encoding="utf-8")
+    write_json(CONFIG_FILE, data)
 
 def get_input_device() -> str:
     return (load_api_keys().get("input_device", "") or "").strip()
@@ -167,12 +129,7 @@ def get_plugin_setting(namespace: str, key: str, default=None):
 
 def save_plugin_config(namespace: str, values: dict) -> None:
     ensure_config_dir()
-    data: dict = {}
-    if CONFIG_FILE.exists():
-        try:
-            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            data = {}
+    data = load_json(CONFIG_FILE)
     pc = data.get("plugin_config")
     if not isinstance(pc, dict):
         pc = {}
@@ -182,19 +139,14 @@ def save_plugin_config(namespace: str, values: dict) -> None:
     cur.update(values)
     pc[namespace] = cur
     data["plugin_config"] = pc
-    CONFIG_FILE.write_text(json.dumps(data, indent=4), encoding="utf-8")
+    write_json(CONFIG_FILE, data)
 
 def save_plugin_enabled(plugin_name: str, enabled: bool) -> None:
     ensure_config_dir()
-    data: dict = {}
-    if CONFIG_FILE.exists():
-        try:
-            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            data = {}
+    data = load_json(CONFIG_FILE)
     plugins_cfg = data.get("plugins_enabled")
     if not isinstance(plugins_cfg, dict):
         plugins_cfg = {}
     plugins_cfg[plugin_name] = enabled
     data["plugins_enabled"] = plugins_cfg
-    CONFIG_FILE.write_text(json.dumps(data, indent=4), encoding="utf-8")
+    write_json(CONFIG_FILE, data)

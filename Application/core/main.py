@@ -39,7 +39,8 @@ try:
     _api_config = Path(__file__).resolve().parent / "config" / "api_keys.json"
     if _api_config.exists():
         import os as _os
-        _cfg_data = json.loads(_api_config.read_text(encoding="utf-8"))
+        from core.safe_store import read_json as _read_json
+        _cfg_data = _read_json(_api_config)
         for _k, _v in _cfg_data.items():
             if isinstance(_v, str) and _v and not _os.environ.get(_k.upper()):
                 _os.environ[_k.upper()] = _v
@@ -115,7 +116,6 @@ from actions.discord_control     import discord_send, start_discord_bot
 from actions.telegram_control    import telegram_send, start_telegram_bot
 from actions.scheduler           import scheduler, start_scheduler
 from actions.slack_control       import slack_send, start_slack_bot
-from actions.hand_gesture_control import HandGestureService
 from actions.image_generator    import image_generator
 from actions.content_writer     import content_writer
 from actions.rss_collector     import rss_collector
@@ -1636,7 +1636,7 @@ class JarvisLive:
         self._meeting_assistant = None
 
         # ── Hand gesture control ──────────────────────────────────────────
-        self._gesture_service: HandGestureService | None = None
+        self._gesture_service = None
         self.ui.on_hand_gesture = self._on_toggle_gesture
         # 3D Studio's gesture mode needs the webcam: free it from media gestures first.
         try:
@@ -3853,6 +3853,22 @@ class JarvisLive:
             except RuntimeError:
                 pass
 
+    def _quit_after_goodbye(self) -> None:
+        """Close AURON the way its window does, once the goodbye has been said."""
+        from PyQt6.QtCore import QMetaObject, Qt
+        started = time.monotonic()
+        spoke = False
+        while time.monotonic() - started < 12:
+            time.sleep(0.2)
+            spoke = spoke or self._is_speaking
+            if (spoke and not self._is_speaking) or (not spoke and time.monotonic() - started > 4):
+                break
+        QMetaObject.invokeMethod(self.ui._app, "quit", Qt.ConnectionType.QueuedConnection)
+        time.sleep(12)                # main() ends the process long before this
+        from core import lifecycle
+        lifecycle.stop_helpers()
+        _os._exit(0)
+
     # ── Barge-in: hold AURON's voice while the user talks ────────────────────────
 
     def _note_barge_false_alarm(self) -> None:
@@ -3980,6 +3996,9 @@ class JarvisLive:
             def on_gesture(description: str):
                 self.ui.write_log(f"GESTURE: {description}")
 
+            # Imported on first use: mediapipe is missing on some Python versions,
+            # and that must not stop AURON from starting.
+            from actions.hand_gesture_control import HandGestureService
             self._gesture_service = HandGestureService(
                 on_gesture=on_gesture,
                 camera_id=0,
@@ -4504,11 +4523,7 @@ class JarvisLive:
                 def _shutdown_after_approval():
                     self.ui.write_log("SYS: Shutdown requested.")
                     self.speak("Goodbye, Yuvan.")
-                    def _shutdown():
-                        import time, os
-                        time.sleep(1)
-                        os._exit(0)
-                    threading.Thread(target=_shutdown, daemon=True).start()
+                    threading.Thread(target=self._quit_after_goodbye, daemon=True).start()
                     return "AURON is shutting down."
                 result = self._request_user_confirmation(
                     "Shut down AURON?", "Stop AURON", "The assistant will close after you confirm.",
@@ -4589,27 +4604,13 @@ class JarvisLive:
                     if mode not in ("gemini", "elevenlabs"):
                         result = "Invalid voice mode. Use 'gemini' or 'elevenlabs'."
                     else:
-                        cfg_path = BASE_DIR / "core" / "persona" / "persona_config.json"
-                        import json as _json
-                        if cfg_path.exists():
-                            _cfg = _json.loads(cfg_path.read_text(encoding="utf-8"))
-                        else:
-                            _cfg = {}
-                        _cfg["tts_mode"] = mode
+                        from core.safe_store import update_json
 
                         # Also save ElevenLabs key if provided
                         api_key = args.get("api_key", "")
                         if api_key:
-                            try:
-                                api_cfg_path = BASE_DIR / "core" / "config" / "api_keys.json"
-                                api_cfg = _json.loads(api_cfg_path.read_text(encoding="utf-8"))
-                                api_cfg["elevenlabs_api_key"] = api_key
-                                api_cfg_path.write_text(_json.dumps(api_cfg, indent=2) + "\n", encoding="utf-8")
-                            except Exception:
-                                pass
-
-                        cfg_path.parent.mkdir(parents=True, exist_ok=True)
-                        cfg_path.write_text(_json.dumps(_cfg, indent=2) + "\n", encoding="utf-8")
+                            update_json(API_CONFIG_PATH, {"elevenlabs_api_key": api_key})
+                        update_json(BASE_DIR / "core" / "persona" / "persona_config.json", {"tts_mode": mode})
 
                         if mode == "elevenlabs":
                             result = "Voice switched to premium quality. Your next response will use premium voice."
@@ -5313,9 +5314,16 @@ class JarvisLive:
 
         push_to_talk.on_change(on_talk_key)
 
+        from core import audio_devices
+        from core.mic_recovery import SILENT_HINT, ConnectionEnded, MicrophoneLost, Recovery
+        recovery = Recovery()
+        silence_told = False
+
         while True:
             mic = None
-            sender = None
+            workers: list[asyncio.Task] = []
+            connected_at = None
+            retry_wait, rescan_devices, used_key = 0.0, False, ""
             loop = asyncio.get_running_loop()
             audio_queue: asyncio.Queue[bytes] = asyncio.Queue(maxsize=48)
             first_audio_frame = threading.Event()
@@ -5347,7 +5355,17 @@ class JarvisLive:
                         pass
                 audio_queue.put_nowait(frame)
 
+            def on_first_frame() -> None:
+                if recovery.heard():
+                    self.ui.write_log("SYS: Microphone connected; listening on the default input.")
+
             def on_audio(frame, _frames, _time_info, _status) -> None:
+                if frame and not first_audio_frame.is_set():
+                    first_audio_frame.set()
+                    try:
+                        loop.call_soon_threadsafe(on_first_frame)
+                    except RuntimeError:
+                        pass
                 if self.ui.muted or self._closing:
                     return
                 if not push_to_talk.mic_allowed():
@@ -5377,15 +5395,6 @@ class JarvisLive:
                         self.ui.set_input_level(max(0.0, (rms - 250.0) / 3000.0))
                 except Exception:
                     pass
-                if frame and not first_audio_frame.is_set():
-                    first_audio_frame.set()
-                    try:
-                        loop.call_soon_threadsafe(
-                            self.ui.write_log,
-                            "SYS: Microphone audio is reaching AURON.",
-                        )
-                    except RuntimeError:
-                        pass
                 try:
                     loop.call_soon_threadsafe(enqueue_frame, frame)
                 except RuntimeError:
@@ -5397,8 +5406,9 @@ class JarvisLive:
             try:
                 # Pinned to v1beta: the Live API is not served on "v1", which
                 # google-genai 3.x uses by default (HTTP 404 on a fresh install).
+                used_key = _get_api_key()
                 client = genai.Client(
-                    api_key=_get_api_key(),
+                    api_key=used_key,
                     http_options=types.HttpOptions(api_version="v1beta"),
                 )
                 config = types.LiveConnectConfig(
@@ -5423,13 +5433,14 @@ class JarvisLive:
                         blocksize=1024,
                         device=None,
                     )
-                    mic.start()
+                    try:
+                        mic.start()
+                    except Exception as e:
+                        raise MicrophoneLost(str(e)) from e
                     self._mic_stream = mic
                     live_session.update(session=session, loop=loop)
-                    self.ui.write_log(
-                        "SYS: Gemini microphone connected; listening on the Windows default input."
-                        + (f" (model {mic_model})" if mic_index else "")
-                    )
+                    connected_at = time.monotonic()
+                    print(f"[Gemini microphone] connected ({mic_model})")
 
                     async def send_microphone_audio() -> None:
                         while True:
@@ -5443,20 +5454,45 @@ class JarvisLive:
                                 )
                             )
 
-                    sender = asyncio.create_task(send_microphone_audio())
-                    async for response in session.receive():
-                        server = getattr(response, "server_content", None)
-                        transcription = getattr(server, "input_transcription", None)
-                        text = (getattr(transcription, "text", "") or "").strip()
-                        if text and not self.ui.muted:
-                            if _tts.is_own_echo(text):
-                                # The mic heard AURON through the speakers.
-                                print(f"[Echo] Ignored AURON's own voice: {text!r}")
-                                continue
-                            if not self._passes_language_gate(text):
-                                continue
-                            self._cancel_reply_for_english_speech(text)
-                            self._on_text_command(text)
+                    async def read_transcripts() -> None:
+                        # receive() ends after every turn. Leaving the session then
+                        # would close the microphone while the user keeps talking.
+                        while True:
+                            answered = False
+                            async for response in session.receive():
+                                answered = True
+                                server = getattr(response, "server_content", None)
+                                transcription = getattr(server, "input_transcription", None)
+                                text = (getattr(transcription, "text", "") or "").strip()
+                                if text and not self.ui.muted:
+                                    if _tts.is_own_echo(text):
+                                        # The mic heard AURON through the speakers.
+                                        print(f"[Echo] Ignored AURON's own voice: {text!r}")
+                                        continue
+                                    if not self._passes_language_gate(text):
+                                        continue
+                                    self._cancel_reply_for_english_speech(text)
+                                    self._on_text_command(text)
+                            if not answered:
+                                raise ConnectionEnded("Gemini closed the voice session")
+
+                    async def watch_microphone() -> None:
+                        nonlocal silence_told
+                        while True:
+                            await asyncio.sleep(1)
+                            problem = mic.problem()
+                            if problem:
+                                raise MicrophoneLost(problem)
+                            if (not silence_told and mic.only_silence and not self.ui.muted
+                                    and time.monotonic() - connected_at > 20):
+                                silence_told = True
+                                self.ui.write_log(f"SYS: {SILENT_HINT}")
+
+                    workers = [asyncio.create_task(job()) for job in
+                               (send_microphone_audio, read_transcripts, watch_microphone)]
+                    done, _ = await asyncio.wait(workers, return_when=asyncio.FIRST_COMPLETED)
+                    for task in done:
+                        task.result()         # none of them ends without an error
             except asyncio.CancelledError:
                 raise
             except Exception as e:
@@ -5472,19 +5508,43 @@ class JarvisLive:
                         f"for this API key; trying {next_model}."
                     )
                     # A full round of failures waits longer before retrying.
-                    await asyncio.sleep(30 if self._gemini_mic_model_index == 0 else 1)
+                    retry_wait = 30 if self._gemini_mic_model_index == 0 else 1
                 else:
-                    self.ui.write_log(f"SYS: Gemini microphone reconnecting: {e}")
-                    await asyncio.sleep(5)
+                    lasted = time.monotonic() - connected_at if connected_at else 0.0
+                    kind, retry_wait, message = recovery.failed(e, lasted)
+                    rescan_devices = kind == "mic"
+                    if message:
+                        self.ui.write_log(f"SYS: {message}")
             finally:
-                if sender:
-                    sender.cancel()
-                    await asyncio.gather(sender, return_exceptions=True)
+                for task in workers:
+                    task.cancel()
+                await asyncio.gather(*workers, return_exceptions=True)
                 if mic:
                     mic.stop()
                 self._mic_stream = None
                 live_session.clear()
+                if self._barge_paused:
+                    # The user "stopped talking" only in that the mic is gone:
+                    # without this AURON's voice would stay on hold for good.
+                    self._barge_paused = False
+                    _tts.resume_playback()
 
+            # Only reached after a failure, with the microphone closed.
+            if rescan_devices:
+                try:
+                    audio_devices.rescan()
+                except Exception as e:
+                    print(f"[Mic] could not look for devices again: {e}")
+            retry_at = time.monotonic() + retry_wait
+            while time.monotonic() < retry_at and not self._closing:
+                await asyncio.sleep(min(1.0, retry_wait))
+                try:
+                    if _get_api_key() != used_key:
+                        break                 # a new key was saved: try it now
+                except Exception:
+                    pass
+            if self._closing:
+                return
 
     # ── main loop (text chat + neural voice) ────────────────────────────────────
 
@@ -5515,16 +5575,25 @@ class JarvisLive:
             self._companion_welcome = None
         asyncio.create_task(self._run_companion_loop())
 
-        from core.tasks.desktop import attach as attach_background_tasks
-        attach_background_tasks(self)
-        from core.routines.auron_adapter import attach as attach_routines, session_started
-        self._routine_engine = attach_routines(self)
-        self._routine_ready = True
-        session_started(awake=True)
-
-        ptt_note = push_to_talk.start()
-        if ptt_note:
-            self.ui.write_log(ptt_note)
+        # None of these may keep the microphone and chat from starting.
+        try:
+            from core.tasks.desktop import attach as attach_background_tasks
+            attach_background_tasks(self)
+        except Exception as exc:
+            print(f"[Tasks] background tasks are off: {exc}")
+        try:
+            from core.routines.auron_adapter import attach as attach_routines, session_started
+            self._routine_engine = attach_routines(self)
+            self._routine_ready = True
+            session_started(awake=True)
+        except Exception as exc:
+            print(f"[Routines] routines are off: {exc}")
+        try:
+            ptt_note = push_to_talk.start()
+            if ptt_note:
+                self.ui.write_log(ptt_note)
+        except Exception as exc:
+            print(f"[PushToTalk] off: {exc}")
 
         # The microphone uses the OS default input and only streams while
         # unmuted. Gemini's transcription is handed to the existing chat path.
@@ -5596,6 +5665,11 @@ def _install_crash_guards() -> None:
 
 def main():
     _install_crash_guards()
+    from core import lifecycle
+    instance = lifecycle.SingleInstance()
+    if not instance.acquire():
+        print("[Start] AURON is already running; showed its window instead.")
+        return
     try:
         from core.memory.persona import ensure_persona_layout
         ensure_persona_layout()
@@ -5631,12 +5705,30 @@ def main():
         print(f"[DB] Init skipped: {e}")
 
     ui = JarvisUI("face.png")
+
+    def show_window():
+        ui._win.setWindowState(ui._win.windowState() & ~Qt.WindowState.WindowMinimized)
+        ui._win.show()
+        ui._win.raise_()
+        ui._win.activateWindow()
+
+    from PyQt6.QtCore import Qt
+    instance.listen(show_window)
     from core import confirm
     confirm.bind(ui.request_confirmation, lambda: None, ui.write_log)
 
     live: dict[str, JarvisLive] = {}
 
     def runner():
+        try:
+            run_assistant()
+        except Exception as e:
+            # The window stays open, so say why nothing answers in it.
+            traceback.print_exc()
+            ui.write_log(f"SYS: AURON could not start: {type(e).__name__}: {e}. "
+                         "Close and open it again; if that doesn't help, run Setup AURON.")
+
+    def run_assistant():
         ui.wait_for_api_key()
         jarvis = JarvisLive(ui)
         live["jarvis"] = jarvis
@@ -5660,6 +5752,7 @@ def main():
             print(f"[Shutdown] event loop stopped ({e})")
 
     def shutdown():
+        instance.closing()
         jarvis = live.get("jarvis")
         if jarvis is not None:
             jarvis.shutdown()
@@ -5676,6 +5769,7 @@ def main():
         ui.root.mainloop()
     finally:
         shutdown()
+        lifecycle.stop_helpers()
         print("[AURON] Closed.")
         sys.stdout.flush()
         sys.stderr.flush()
