@@ -6,7 +6,7 @@ from typing import Any, NamedTuple
 
 from . import phrases
 from .changes import Applied, Change, clamp
-from .drivers import Driver, load_drivers
+from .drivers import Driver, LoginField, load_drivers
 from .storage import SmartHomeStorage
 
 PAUSE = 0.3   # seconds between repeated changes to one device
@@ -38,6 +38,9 @@ class SmartHomeService:
         if key not in self._drivers:
             raise ValueError(f"AURON has no smart home driver called '{key}'.")
         return self._drivers[key]
+
+    def login_fields(self, provider_key: str) -> tuple[LoginField, ...]:
+        return self._driver(provider_key).login
 
     def preview_discovery(self, provider_key: str, credentials: dict[str, Any]) -> dict[str, Any]:
         """Sign in and look for devices without saving anything."""

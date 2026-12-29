@@ -7,7 +7,7 @@ Checked in December 2026. This is a careful reading of the licences, not legal a
 Publishing a **non-monetized** video with the credits in the description is the low-risk choice. **Keep monetization off**
 until the borrowed code is replaced or its authors give written permission:
 
-- 59 files in AURON come from other projects. That is about 27,300 of its 78,000 lines of Python (tests not counted).
+- 58 files in AURON come from other projects. That is about 25,900 of its 78,000 lines of Python (tests not counted).
 - Mark-LVII's licence (CC BY-NC 4.0) allows non-commercial use only, with credit.
 - YouTube says videos showing software can be monetized only if you have the rights from the software's publisher, and
   that long recordings of software in use may not be accepted ([YouTube Help](https://support.google.com/youtube/answer/138161)).

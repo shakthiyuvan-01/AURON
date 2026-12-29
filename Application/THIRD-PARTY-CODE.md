@@ -73,7 +73,6 @@ See that project's license. Its trademark notice forbids presenting a fork as an
 - `core/gesture_utils.py`
 - `core/memory/memory_manager.py`
 - `core/services/workspace_store.py`
-- `smart_home_page.py`
 
 ## Brahma Sol by titechprabhasolutions
 
