@@ -31,7 +31,7 @@ def app_control(parameters: dict | None = None, player=None) -> str:
         for match in matches:
             if appidentity.focus(match):
                 return f"Brought {match.label} to the front."
-        return f"{matches[0].label} is running but Windows would not bring it to the front."
+        return f"{matches[0].label} is running but would not come to the front."
 
     if action == "close":
         target = matches[0]

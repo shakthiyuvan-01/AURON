@@ -141,7 +141,7 @@ def start() -> str:
     if _state.key == "off":
         return ""
     if not _state.supported:
-        return "SYS: Push-to-talk works on Windows only; the microphone stays open."
+        return "SYS: Push-to-talk works on Windows and macOS only; the microphone stays open."
     return f"SYS: Push-to-talk on — hold {label()} to talk."
 
 

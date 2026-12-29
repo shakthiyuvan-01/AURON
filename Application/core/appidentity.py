@@ -767,8 +767,10 @@ def request_close(match: Match, timeout: float = 6.0) -> tuple[bool, str]:
     pass on; it is never a success message.
 
     POLITE, AND ONLY POLITE
-        Windows gets WM_CLOSE — the X button. Everything else gets SIGTERM,
-        which desktop applications on macOS and Linux handle as "quit". Both
+        Windows gets WM_CLOSE — the X button. A Mac app gets the same quit
+        request as Command+Q, because SIGTERM ends it without asking to save.
+        Everything else gets SIGTERM, which desktop applications on Linux
+        handle as "quit". All of them
         give the application its chance to object, and an application that
         objects has a reason: an unsaved document, an upload in flight.
 
@@ -822,6 +824,12 @@ def request_close(match: Match, timeout: float = 6.0) -> tuple[bool, str]:
                        "found or closed - run: pip install psutil")
 
     asked = _post_close_windows(match.pid)
+    if _OS == "Darwin":
+        from core import mac_support
+        quitting = mac_support.quit_app(match.pid)
+        if quitting is False:
+            return False, "macOS did not pass the quit request on to it"
+        asked = int(bool(quitting))
     if asked == 0:
         try:
             psutil.Process(match.pid).terminate()

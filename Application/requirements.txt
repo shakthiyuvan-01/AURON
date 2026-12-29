@@ -25,6 +25,8 @@ pycaw; sys_platform == "win32"
 win10toast; sys_platform == "win32"
 pywinauto; sys_platform == "win32"
 pywin32; sys_platform == "win32"   # Windows voice (SAPI), the last speech fallback
+pyobjc-framework-Cocoa; sys_platform == "darwin"                 # open apps, windows and screens on a Mac
+pyobjc-framework-ApplicationServices; sys_platform == "darwin"   # reading what is on the screen on a Mac
 qrcode[pil]
 PyQt6
 discord.py

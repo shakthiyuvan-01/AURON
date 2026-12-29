@@ -12,6 +12,9 @@ with no AI in the loop:
   (tel: links are not used: Windows has no handler for them unless the user
   sets one, so they silently do nothing.)
 
+On macOS a phone call goes to FaceTime (a tel: link), which places it through the
+user's iPhone and asks them to press Call; WhatsApp works as above.
+
 Only when a step of that cannot find what it needs does it hand the job to the
 task agent (core/task_agent) with precise instructions, which looks at the
 screen and finishes it.
@@ -270,6 +273,19 @@ def _whatsapp(name: str, number: str, video: bool, steps: _Steps,
     return True, f"Starting a WhatsApp {kind} with {name}."
 
 
+def _facetime(name: str, number: str, log: Callable[[str], None]) -> str:
+    """macOS: hand the number to FaceTime. It always asks before it dials."""
+    from core import mac_support
+    if not number:
+        return (f"I don't have {name}'s number, and I need one to call from a Mac. "
+                "Say 'call' and the number instead.")
+    log(f"CALL: asking FaceTime to call {name} ({number})")
+    if not mac_support.open_with("tel:" + number):
+        return "macOS couldn't open FaceTime for the call."
+    return (f"FaceTime is ready to call {name}. Press Call to confirm. It needs your iPhone nearby with "
+            "'Calls on Other Devices' turned on.")
+
+
 def agent_task(name: str, number: str, app: str, video: bool) -> str:
     """Instructions for the task agent when the direct way did not work."""
     who = f"{name} ({number})" if number else name
@@ -296,13 +312,16 @@ def handle(command: dict, *, log: Callable[[str], None] = print,
     from core import mouse_control
     if not mouse_control.is_enabled():
         return mouse_control.OFF_MESSAGE
-    if not sys.platform.startswith("win") and steps is None:
-        return "Calling works on Windows with Phone Link or WhatsApp Desktop."
+    on_mac = sys.platform == "darwin" and steps is None
+    if steps is None and not on_mac and sys.platform != "win32":
+        return "Calling works on Windows (Phone Link, WhatsApp) and macOS (FaceTime, WhatsApp)."
     steps = steps or _Steps()
     name, number = resolve(command.get("who", ""), book)
     app, video = command.get("app", "phone"), bool(command.get("video"))
     if video and app != "whatsapp":
         app = "whatsapp"            # Phone Link has no video calls
+    if on_mac and app == "phone":
+        return _facetime(name, number, log)
     try:
         if app == "whatsapp":
             ok, message = _whatsapp(name, number, video, steps, log)

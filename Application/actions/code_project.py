@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -36,6 +37,10 @@ def _open_project(root: Path) -> None:
             ["code", str(root)], stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, close_fds=True,
         )
+    elif sys.platform == "darwin":
+        from core import mac_support
+        if not mac_support.open_with("-b", "com.microsoft.VSCode", str(root)):
+            mac_support.open_with(str(root))
     elif os.name == "nt":
         os.startfile(str(root))  # type: ignore[attr-defined]
 
