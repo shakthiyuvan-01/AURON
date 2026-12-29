@@ -6,7 +6,6 @@ import re
 import shutil
 import subprocess
 import sys
-import json
 from pathlib import Path
 
 
@@ -126,7 +125,8 @@ def _review_with_gemini(root: Path, files: list[tuple[str, str]]) -> tuple[str, 
     if not api_key:
         config_path = Path(__file__).resolve().parents[1] / "core" / "config" / "api_keys.json"
         if config_path.is_file():
-            config = json.loads(config_path.read_text(encoding="utf-8"))
+            from core.safe_store import read_json
+            config = read_json(config_path)
             api_key = str(config.get("gemini_api_key", "")).strip()
     if not api_key:
         raise RuntimeError("Gemini API key is not configured")

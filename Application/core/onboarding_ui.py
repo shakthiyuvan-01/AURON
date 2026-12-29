@@ -1,13 +1,14 @@
 """
 core/onboarding_ui.py — AURON's first-run onboarding, shown on a new device.
 
-Five steps, styled like the Settings panel (dark glass, blue accent):
+Six steps, styled like the Settings panel (dark glass, blue accent):
 
   1. API keys      Gemini, Xkiro and one other provider, each with "How to get it?"
   2. Ollama        detects install / running / model, with download + pull buttons
   3. About you     name (required), location, hobbies, news interests
   4. Personality   "Smart & concise" or "Conversational"
-  5. Summary       review, Edit any step, then ENTER AURON
+  5. Security      optional start-up lock: password or face
+  6. Summary       review, Edit any step, then ENTER AURON
 
 Across every step a slim strip downloads AURON's offline Kokoro voice in the
 background if "Setup AURON.bat" did not already fetch it (see core/kokoro_setup.py).
@@ -25,6 +26,7 @@ from PyQt6.QtWidgets import (
     QProgressBar, QPushButton, QScrollArea, QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
 )
 
+from core import face_lock
 from core import kokoro_setup
 from core import onboarding as ob
 from core import user_profile as up
@@ -130,7 +132,7 @@ class OnboardingOverlay(QWidget):
     _voice_done = pyqtSignal(bool)
 
     _OW, _OH = 760, 660
-    STEPS = ["API keys", "Ollama", "About you", "Personality", "Enter"]
+    STEPS = ["API keys", "Ollama", "About you", "Personality", "Security", "Enter"]
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -159,6 +161,7 @@ class OnboardingOverlay(QWidget):
         self._build_ollama_page()
         self._build_about_page()
         self._build_personality_page()
+        self._build_security_page()
         self._build_summary_page()
         root.addWidget(self._stack, stretch=1)
         root.addLayout(self._build_footer())
@@ -589,14 +592,61 @@ class OnboardingOverlay(QWidget):
         self._c_smart.setChecked(self._personality == "smart")
         self._c_chat.setChecked(self._personality == "conversational")
 
-    # ── step 5: summary ───────────────────────────────────────────────────
+    # ── step 5: security ──────────────────────────────────────────────────
+
+    def _build_security_page(self):
+        lay = self._page("5 · Lock AURON? (optional)",
+                         "AURON can read your screen and use your accounts. If other people use "
+                         "this computer, lock it. You can change this any time in Settings → Security.")
+        self._lock_was = face_lock.lock_mode()
+        self._lock_combo = QComboBox()
+        self._lock_combo.setFixedHeight(36)
+        self._lock_combo.setFont(_font(12))
+        self._lock_combo.setStyleSheet(SettingsOverlay._COMBO_QSS)
+        for mode, text in SettingsOverlay._LOCKS:
+            self._lock_combo.addItem(text, mode)
+        self._lock_pw = _line(f"Password, {face_lock.MIN_PASSWORD} characters or more", secret=True)
+        self._lock_pw2 = _line("Password again", secret=True)
+        self._field(lay, "WHEN AURON STARTS", self._lock_combo)
+        if self._lock_was != "off":
+            self._lock_combo.setCurrentIndex(self._lock_combo.findData(self._lock_was))
+            self._lock_combo.setEnabled(False)
+            lay.addWidget(_label("A lock is already on. Change it in Settings → Security.", 11, C.MUTED))
+        else:
+            lay.addWidget(self._lock_pw)
+            lay.addWidget(self._lock_pw2)
+            self._lock_hint = _label("", 11, C.MUTED)
+            lay.addWidget(self._lock_hint)
+            self._lock_combo.currentIndexChanged.connect(self._on_lock_changed)
+            self._on_lock_changed()
+        lay.addStretch(1)
+
+    def _on_lock_changed(self, *_):
+        mode = self._lock_combo.currentData()
+        self._lock_pw.setVisible(mode != "off")
+        self._lock_pw2.setVisible(mode != "off")
+        self._lock_hint.setText({
+            "off": "Anyone who can use this computer can open AURON.",
+            "password": "AURON asks for this password every time it starts.",
+            "face": "The next time AURON starts, enter this password once and it records your "
+                    "face. The scan stays on this computer. The password always works too.",
+        }[mode])
+
+    def _lock_problem(self) -> str:
+        if self._lock_was != "off" or self._lock_combo.currentData() == "off":
+            return ""
+        if len(self._lock_pw.text()) < face_lock.MIN_PASSWORD:
+            return f"Choose a password of {face_lock.MIN_PASSWORD} characters or more, or turn the lock off."
+        return "" if self._lock_pw.text() == self._lock_pw2.text() else "The two passwords don't match."
+
+    # ── step 6: summary ───────────────────────────────────────────────────
 
     def _build_summary_page(self):
-        lay = self._page("5 · All set: check and enter",
+        lay = self._page("6 · All set: check and enter",
                          "Here's what you chose. Click Edit to change anything, "
                          "then press ENTER AURON.")
         self._sum_rows: list[QLabel] = []
-        for step in range(4):
+        for step in range(5):
             row = QHBoxLayout()
             lbl = _label("", 12, C.TEXT_MED, wrap=False)
             row.addWidget(lbl, 1)
@@ -663,6 +713,7 @@ class OnboardingOverlay(QWidget):
             f"Hobbies: {hob}<br>News: {news}")
         self._sum_rows[3].setText(
             f"<b>Personality</b><br>{up.PERSONALITIES[self._personality]['title']}")
+        self._sum_rows[4].setText(f"<b>Start-up lock</b><br>{self._lock_combo.currentText()}")
         self._sum_voice_box.setVisible(self._voice_state != "unavailable")
         self._sum_voice.setText(f"<b>Offline voice</b><br>{self._voice_summary()}")
         self._sum_voice_retry.setVisible(self._voice_state == "failed")
@@ -703,6 +754,9 @@ class OnboardingOverlay(QWidget):
             self._status.setText("Please enter your name: AURON will call you by it.")
             self._f_name.setFocus()
             return
+        if idx == 4 and self._lock_problem():
+            self._status.setText(self._lock_problem())
+            return
         if idx < self._stack.count() - 1:
             self._go(idx + 1)
             return
@@ -722,6 +776,9 @@ class OnboardingOverlay(QWidget):
                 profession=str(self._prev.get("profession") or ""),
                 language=str(self._prev.get("language") or "English"),
             )
+            if self._lock_was == "off" and self._lock_combo.currentData() != "off":
+                face_lock.set_lock(self._lock_combo.currentData(), self._lock_pw.text(),
+                                   self._lock_pw2.text())
             ob.finish(profile)
         except Exception as e:
             self._status.setText(f"Could not save: {e}")

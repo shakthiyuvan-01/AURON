@@ -61,7 +61,8 @@ python main.py
 ## 🔑 Environment
 
 AURON's active AI provider is Gemini. Its key can live in `.env` or
-`core/config/api_keys.json` (merged into the environment at boot).
+`core/config/api_keys.json` (merged into the environment at boot). Both are encrypted on disk by
+`core/secret_store.py`; read `api_keys.json` with `core.safe_store.read_json`, never `json.loads`.
 
 | Key | Purpose | Get a key |
 |---|---|---|
@@ -372,7 +373,7 @@ This covers Yuvan's own work; code from other projects is credited in `NOTICE.md
 
 Who AURON is talking to lives in `core/persona/user_profile.json` (git-ignored; `user_profile.example.json` shows the format). It is loaded by `core/user_profile.py`, which feeds the system prompt (`prompt_block()`: name, location, hobbies, news interests and the chosen personality), spoken greetings and the HUD. `personalize()` swaps the original owner's name in the built-in persona files, tool descriptions and canned replies for the current user's name.
 
-When that file is missing (a fresh clone), `core/ui.py` shows `core/onboarding_ui.py` after face unlock: API keys → Ollama → about you → personality → summary. The saving logic is in `core/onboarding.py` (Gemini key → `core/config/api_keys.json`; other keys and `HOME_CITY` → `.env`). Settings → Profile → **Reset onboarding** moves the profile to `user_profile.backup.json` and runs it again with answers prefilled. Set `AURON_SKIP_ONBOARDING=1` to bypass it. Tests: `core/tests/test_onboarding.py`.
+When that file is missing (a fresh clone), `core/ui.py` shows `core/onboarding_ui.py` after face unlock: API keys → Ollama → about you → personality → security → summary. The saving logic is in `core/onboarding.py` (Gemini key → `core/config/api_keys.json`; other keys and `HOME_CITY` → `.env`). Settings → Profile → **Reset onboarding** moves the profile to `user_profile.backup.json` and runs it again with answers prefilled. Set `AURON_SKIP_ONBOARDING=1` to bypass it. Tests: `core/tests/test_onboarding.py`.
 
 ## V1.0 performance notes
 

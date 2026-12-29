@@ -6,7 +6,6 @@ Requires: google-api-python-client, google-auth-oauthlib, google-auth-httplib2
 
 import sys
 import os
-import json
 from pathlib import Path
 from datetime import datetime
 
@@ -48,11 +47,8 @@ def _get_credentials():
     creds = None
 
     # Check config for client credentials
-    try:
-        with open(str(BASE_DIR / "core" / "config" / "api_keys.json"), "r") as f:
-            api_config = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return None, "config/api_keys.json not found"
+    from core.safe_store import read_json
+    api_config = read_json(BASE_DIR / "core" / "config" / "api_keys.json")
 
     client_id = api_config.get("google_client_id", "")
     client_secret = api_config.get("google_client_secret", "")
@@ -65,8 +61,8 @@ def _get_credentials():
     # Load saved token
     if TOKEN_PATH.exists():
         try:
-            with open(str(TOKEN_PATH), "r") as f:
-                creds = Credentials.from_authorized_user_info(json.load(f), SCOPES)
+            from core.secret_store import load_secret_json
+            creds = Credentials.from_authorized_user_info(load_secret_json(TOKEN_PATH), SCOPES)
         except Exception:
             creds = None
 
@@ -110,9 +106,8 @@ def _save_token(creds):
             "client_secret": creds.client_secret,
             "scopes": creds.scopes,
         }
-        TOKEN_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with open(str(TOKEN_PATH), "w") as f:
-            json.dump(data, f, indent=2)
+        from core.secret_store import save_secret_json
+        save_secret_json(TOKEN_PATH, data)
     except Exception as e:
         print("[Gmail] Failed to save token: " + str(e))
 

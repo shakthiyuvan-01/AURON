@@ -13,7 +13,6 @@ Config (config/api_keys.json):
     "discord_bot_token":   "your-bot-token"                          (inbound)
     "discord_channel_id":  "123456789012345678"   (optional: restrict inbound)
 """
-import json
 import os
 import sys
 import threading
@@ -33,10 +32,8 @@ _bot_started = False
 
 
 def _cfg() -> dict:
-    try:
-        return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    from core.safe_store import read_json
+    return read_json(CONFIG_PATH)
 
 
 def _is_placeholder(v: str) -> bool:

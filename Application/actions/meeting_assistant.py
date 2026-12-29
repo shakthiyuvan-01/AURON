@@ -3,7 +3,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
-import json
 import os
 import re
 import sys
@@ -42,8 +41,8 @@ AUD_CHUNK_SECONDS = 5.0
 
 
 def _get_api_key() -> str:
-    with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
-        keys = json.load(f)
+    from core.safe_store import read_json
+    keys = read_json(API_CONFIG_PATH)
     key = keys.get("gemini_api_key", "")
     if not key:
         raise RuntimeError("gemini_api_key not found")

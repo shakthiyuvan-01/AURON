@@ -34,7 +34,6 @@ Config (core/config/api_keys.json, git-ignored):
 """
 from __future__ import annotations
 
-import json
 import os
 import sys
 import time
@@ -74,10 +73,8 @@ class GraphError(RuntimeError):
 # ── Config ──────────────────────────────────────────────────────────────────
 
 def _cfg() -> dict:
-    try:
-        return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    from core.safe_store import read_json
+    return read_json(CONFIG_PATH)
 
 
 def _save_cfg(updates: dict) -> None:

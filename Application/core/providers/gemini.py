@@ -16,17 +16,15 @@ class GeminiProvider(Provider):
         key = os.getenv("GEMINI_API_KEY", "")
         if not key:
             try:
-                import json
+                from core.safe_store import read_json
                 config_path = os.path.join(
                     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                     "config", "api_keys.json"
                 )
                 if os.path.exists(config_path):
-                    with open(config_path) as f:
-                        data = json.load(f)
-                        key = data.get("gemini_api_key", "")
-                        if key:
-                            os.environ["GEMINI_API_KEY"] = key
+                    key = read_json(config_path).get("gemini_api_key", "")
+                    if key:
+                        os.environ["GEMINI_API_KEY"] = key
             except Exception:
                 pass
         return bool(key)
