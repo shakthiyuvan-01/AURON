@@ -4424,11 +4424,12 @@ class JarvisLive:
 
             elif name == "desktop_control":
                 action = (args.get("action") or "").strip().lower()
-                if action in {"organize", "clean", "task"}:
+                # Free-form tasks ask for confirmation inside desktop_control,
+                # once the exact steps are known.
+                if action in {"organize", "clean"}:
                     title = {
                         "organize": "Organize desktop files?",
                         "clean": "Move desktop files into an archive?",
-                        "task": "Run this desktop automation?",
                     }[action]
                     approved_args = dict(args)
                     if action == "organize":
@@ -4442,7 +4443,7 @@ class JarvisLive:
                         else:
                             detail = describe_desktop_plan(plan)
                             approved_args["_approval_plan"] = plan
-                    elif action == "clean":
+                    else:
                         from actions.desktop import plan_desktop_clean
                         archive_dir, files = plan_desktop_clean()
                         if not files:
@@ -4456,9 +4457,7 @@ class JarvisLive:
                             if len(files) > 12:
                                 detail += f"\n…and {len(files) - 12} more files."
                             approved_args["_approval_clean_plan"] = (archive_dir, files)
-                    else:
-                        detail = str(args.get("task") or action)[:4000]
-                    if action == "task" or (action == "organize" and plan) or (action == "clean" and files):
+                    if (action == "organize" and plan) or (action == "clean" and files):
                         result = self._request_user_confirmation(
                             title, "Desktop action", detail,
                             run=lambda a=approved_args: desktop_control(parameters=a, player=self.ui),

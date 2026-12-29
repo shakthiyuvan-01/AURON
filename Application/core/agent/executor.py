@@ -286,24 +286,23 @@ def _call_tool(tool: str, parameters: dict, speak: Callable | None) -> str:
         from actions.desktop import desktop_control
         p = dict(parameters or {})
         action = str(p.get("action", "")).strip().lower()
-        if action in {"organize", "clean", "task"}:
+        # Free-form tasks ask for confirmation inside desktop_control, once the
+        # exact steps are known.
+        if action in {"organize", "clean"}:
             title = {
                 "organize": "Organize desktop files?",
                 "clean": "Move desktop files into an archive?",
-                "task": "Run this desktop automation?",
             }[action]
             if action == "organize":
                 from actions.desktop import describe_desktop_plan, plan_desktop_organization
                 plan = plan_desktop_organization(p.get("mode", "by_type"))
                 detail = describe_desktop_plan(plan)
                 p["_approval_plan"] = plan
-            elif action == "clean":
+            else:
                 from actions.desktop import plan_desktop_clean
                 archive_dir, files = plan_desktop_clean()
                 detail = f"{len(files)} files into 1 folder: {archive_dir.name}."
                 p["_approval_clean_plan"] = (archive_dir, files)
-            else:
-                detail = str(p.get("task", ""))
             if not detail.startswith("There are no desktop files") and not (action == "clean" and not files):
                 return _request_ui_confirmation(
                     f"desktop_control_{action}", title, detail[:4000],
