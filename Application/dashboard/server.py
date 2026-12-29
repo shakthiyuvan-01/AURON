@@ -170,10 +170,16 @@ def _candidate_ips() -> list[str]:
                 break
         except Exception:
             pass
+    # Ask the network adapters, not DNS: looking up this computer's own name can
+    # hang for over a minute on a Mac.
     try:
-        for ip in socket.gethostbyname_ex(socket.gethostname())[2]:
-            if _is_lan(ip) and ip not in ips:
-                ips.append(ip)
+        import psutil
+        up = {name for name, st in psutil.net_if_stats().items() if st.isup}
+        for name, addrs in psutil.net_if_addrs().items():
+            for a in addrs:
+                if (name in up and a.family == socket.AF_INET
+                        and _is_lan(a.address) and a.address not in ips):
+                    ips.append(a.address)
     except Exception:
         pass
     return ips
