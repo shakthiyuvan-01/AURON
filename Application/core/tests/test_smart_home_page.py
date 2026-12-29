@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -33,6 +34,14 @@ class SmartHomePageTests(unittest.TestCase):
         self.page.resize(980, 640)
         self.page.show()
         self.addCleanup(self.page.close)
+        self.addCleanup(self.settle)      # Windows can't delete a database that is still in use
+
+    def settle(self):
+        """Let the panel's background work finish, and show its result."""
+        for thread in threading.enumerate():
+            if thread.name == "smart-home-panel":
+                thread.join(10)
+        APP.processEvents()
 
     def wait(self, ready):
         end = time.monotonic() + 10
@@ -87,7 +96,8 @@ class SmartHomePageTests(unittest.TestCase):
         for step in (60, 50, 35):
             self.page.details.slider.setValue(step)
         self.wait(lambda: self.home.get_device(lamp)["traits"]["brightness"] == 35)
-        self.wait(lambda: "35%" in page_module._summary(self.home.get_device(lamp)))
+        self.settle()                     # the activity is written just after the device
+        self.assertIn("35%", page_module._summary(self.home.get_device(lamp)))
         sent = [a for a in self.home.recent_activity(50) if "updated" in a["detail"]]
         self.assertEqual(len(sent), 1)
 
