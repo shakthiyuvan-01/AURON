@@ -22,8 +22,11 @@ _nvml = None                 # loaded NVIDIA management library, or False if abs
 
 
 def gpu_percent() -> float | None:
-    """NVIDIA GPU load from nvml.dll (comes with the driver), or None."""
+    """GPU load: from macOS on a Mac, else NVIDIA's nvml.dll (comes with the driver), or None."""
     global _nvml
+    if sys.platform == "darwin":
+        from core import mac_support
+        return mac_support.gpu_percent()
     if _nvml is False:
         return None
     try:
@@ -58,7 +61,7 @@ def gpu_percent() -> float | None:
 
 
 def cpu_temperature() -> float | None:
-    """CPU temperature in °C where the hardware reports one (often not on Windows)."""
+    """CPU temperature in °C where the hardware reports one (often not on Windows, never on macOS)."""
     try:
         sensors = psutil.sensors_temperatures() if hasattr(psutil, "sensors_temperatures") else {}
         for readings in sensors.values():

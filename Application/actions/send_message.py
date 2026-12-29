@@ -7,7 +7,7 @@ AURON always shows the message and asks before this runs (core/main.py).
   in (whatsapp:// in the app, or WhatsApp Web), so no contact search is
   needed. A Telegram @username opens with tg://resolve.
 * Otherwise AURON opens the app, focuses it, searches for the contact with
-  Ctrl+F, opens the first match and pastes the message.
+  Ctrl+F (Command+F on a Mac), opens the first match and pastes the message.
 * Instagram and Messenger use their websites.
 
 Text is pasted rather than typed, so any language works.
@@ -15,11 +15,12 @@ Text is pasted rather than typed, so any language works.
 from __future__ import annotations
 
 import re
+import sys
 import time
 import urllib.parse
 import webbrowser
 
-from actions.computer_control import ControlError, _keys, focus_window, paste_text
+from actions.computer_control import ControlError, _chord, _keys, focus_window, paste_text
 from actions.open_app import find_app, launch
 
 APPS = {
@@ -56,6 +57,8 @@ def _wait_for_window(title: str, seconds: float = 12) -> None:
 
 def _press(*keys: str, pause: float = 0.3) -> None:
     k = _keys()
+    if sys.platform == "darwin":
+        keys = _chord(*keys)
     (k.hotkey(*keys) if len(keys) > 1 else k.press(keys[0]))
     time.sleep(pause)
 
@@ -79,7 +82,7 @@ def _whatsapp_number(number: str, text: str) -> str:
 def _desktop_app(key: str, receiver: str, text: str) -> str:
     name = APPS.get(key, (key.title(), set()))[0]
     if not find_app(key):
-        raise ControlError(f"{name} isn't installed on this PC.")
+        raise ControlError(f"{name} isn't installed on this computer.")
     if key == "telegram" and receiver.startswith("@"):
         webbrowser.open(f"tg://resolve?domain={receiver[1:]}")
         _wait_for_window("Telegram")

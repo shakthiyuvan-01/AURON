@@ -68,6 +68,8 @@ EXTRA_HIDDEN = [
 ]
 if sys.platform == "win32":
     EXTRA_HIDDEN.append("win32timezone")
+if sys.platform == "darwin":
+    EXTRA_HIDDEN += ["AppKit", "ApplicationServices", "Quartz"]
 
 EXCLUDES = ["pytest", "IPython", "jupyter", "notebook", "PyQt5", "PySide2", "PySide6"]
 

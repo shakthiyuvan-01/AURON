@@ -1,4 +1,6 @@
-r"""startup.py — make AURON launch automatically when Windows logs in.
+r"""startup.py — make AURON launch automatically when you log in.
+
+On macOS this adds or removes AURON's login item (a LaunchAgent). On Windows:
 
 Run ONCE (double-click, or:  .venv\Scripts\python.exe startup.py):
     - writes an HKCU "Run" entry that starts launch_auron.pyw with the venv's
@@ -66,8 +68,20 @@ def status() -> None:
         print("[startup] DISABLED (not in HKCU Run).")
 
 
+def _main_mac(arg: str) -> None:
+    from core import mac_support
+    if arg == "--status":
+        on = mac_support.autostart_enabled()
+    else:
+        on = mac_support.set_autostart(arg != "--disable")
+    print("[startup] AURON starts when you log in." if on else "[startup] AURON autostart is off.")
+
+
 def main() -> None:
     arg = (sys.argv[1].lower() if len(sys.argv) > 1 else "")
+    if sys.platform == "darwin":
+        _main_mac(arg)
+        return
     if arg == "--disable":
         disable()
     elif arg == "--status":

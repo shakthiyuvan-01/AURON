@@ -18,6 +18,8 @@ from datetime import date, datetime
 
 import psutil
 
+from core import mac_support
+
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -58,7 +60,10 @@ def weather() -> str:
 
 
 def reminders_today() -> str:
-    """AURON reminders scheduled for the rest of today, from Task Scheduler."""
+    """AURON reminders scheduled for the rest of today, from Task Scheduler
+    (launchd on macOS)."""
+    if sys.platform == "darwin":
+        return _reminder_line(mac_support.reminder_times(date.today()))
     if sys.platform != "win32":
         return ""
     try:
@@ -70,6 +75,10 @@ def reminders_today() -> str:
     times = sorted({row[0].split(today, 1)[1].strip().replace(".", ":")[:5]
                     for row in csv.reader(io.StringIO(out))
                     if row and f"AURON Reminder {today}" in row[0]})
+    return _reminder_line(times)
+
+
+def _reminder_line(times: list[str]) -> str:
     if not times:
         return ""
     clock = [datetime.strptime(t, "%H:%M").strftime("%I:%M %p").lstrip("0") for t in times]

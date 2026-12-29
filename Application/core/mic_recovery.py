@@ -10,6 +10,13 @@ No audio or Gemini imports here, so all of it can be tested anywhere.
 """
 from __future__ import annotations
 
+import sys
+
+_MAC = sys.platform == "darwin"
+_SOUND_SETTINGS = "System Settings > Sound > Input" if _MAC else "Windows sound settings"
+_MIC_PRIVACY = ("System Settings > Privacy & Security > Microphone" if _MAC
+                else "Windows Settings > Privacy > Microphone")
+
 SETTLED_S = 60.0          # a connection that lasted this long was a good one
 
 # kind -> (message for the log, longest wait between tries in seconds)
@@ -21,16 +28,20 @@ _PROBLEMS = {
     "quota": ("Voice input is paused: this Gemini key has reached its limit. I'll keep trying. "
               "You can still type.", 60),
     "mic": ("I can't hear the microphone. Check that it is plugged in, and that it is the default "
-            "input in Windows sound settings. It comes back by itself.", 15),
+            f"input in {_SOUND_SETTINGS}. It comes back by itself.", 15),
     "other": ("Voice input stopped and is reconnecting", 60),
 }
 
 SILENT_HINT = ("The microphone is only sending silence. If you are talking, check its mute switch and "
-               "Windows Settings > Privacy > Microphone.")
+               f"{_MIC_PRIVACY}.")
 
 
 class MicrophoneLost(RuntimeError):
     """The microphone could not be opened, or stopped delivering sound."""
+
+
+class MicrophoneChanged(MicrophoneLost):
+    """The user switched to another microphone: reopen at once, nothing is wrong."""
 
 
 class ConnectionEnded(ConnectionError):
@@ -70,6 +81,9 @@ class Recovery:
     def failed(self, error: BaseException, lasted: float) -> tuple[str, float, str]:
         """Returns (kind, seconds to wait, message for the user or "")."""
         kind = classify(error)
+        if isinstance(error, MicrophoneChanged):
+            self._told = "changed"            # so that heard() says it is connected
+            return kind, 0.2, ""
         settled = lasted >= SETTLED_S
         self._failures = 1 if settled else self._failures + 1
         message, longest = _PROBLEMS[kind]
