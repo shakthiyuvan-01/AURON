@@ -212,16 +212,10 @@ def set_gate_mode(mode: str) -> bool:
     try:
         from pathlib import Path
         import sys
-        import json
         base = Path(__import__("os").environ.get("AURON_APP_DIR") or Path(sys.executable).parent) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
         cfg_path = base / "persona" / "persona_config.json"
-        cfg_path.parent.mkdir(parents=True, exist_ok=True)
-        if cfg_path.exists():
-            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-        else:
-            cfg = {}
-        cfg["memory_gate_mode"] = mode
-        cfg_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+        from core.safe_store import update_json
+        update_json(cfg_path, {"memory_gate_mode": mode})
         logger.info("Memory gate mode set to: %s", mode)
         return True
     except Exception as e:

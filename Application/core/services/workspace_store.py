@@ -10,6 +10,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from core.safe_store import ensure_healthy_db
+
 
 def _base_dir() -> Path:
     return Path(__file__).resolve().parent.parent.parent
@@ -73,6 +75,7 @@ class WorkspaceStore:
     def __init__(self, db_path: Path | None = None):
         _ensure_dir()
         self._db_path = Path(db_path or STORE_FILE)
+        ensure_healthy_db(self._db_path)
         self._lock = threading.RLock()
         self._init_db()
 

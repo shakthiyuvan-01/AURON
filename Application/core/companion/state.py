@@ -16,12 +16,13 @@ breaking AURON.
 """
 from __future__ import annotations
 
-import json
 import os
 import threading
 import time
 from pathlib import Path
 from typing import Any, Optional
+
+from core.safe_store import read_json, write_json
 
 MAX_MOODS = 30
 MAX_ACTIONS = 40
@@ -70,13 +71,9 @@ class CompanionState:
     def _load(self) -> dict[str, Any]:
         data = _empty()
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
-            if isinstance(raw, dict):
-                for key, value in raw.items():
-                    if key in data and isinstance(value, type(data[key])):
-                        data[key] = value
-        except FileNotFoundError:
-            pass
+            for key, value in read_json(self.path).items():
+                if key in data and isinstance(value, type(data[key])):
+                    data[key] = value
         except Exception as exc:
             print(f"[Companion] state unreadable, starting fresh: {exc}")
         return data
@@ -84,10 +81,7 @@ class CompanionState:
     def save(self) -> None:
         with self._lock:
             try:
-                self.path.parent.mkdir(parents=True, exist_ok=True)
-                tmp = self.path.with_suffix(".json.tmp")
-                tmp.write_text(json.dumps(self.data, indent=1, ensure_ascii=False), encoding="utf-8")
-                os.replace(tmp, self.path)
+                write_json(self.path, self.data, indent=1)
             except Exception as exc:
                 print(f"[Companion] could not save state: {exc}")
 

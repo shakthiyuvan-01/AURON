@@ -14,15 +14,14 @@ Pure Python, no Qt, so the store and the phrase matching are unit-tested on thei
 """
 from __future__ import annotations
 
-import json
-import os
 import re
-import tempfile
 import threading
 import time
 import uuid
 from datetime import datetime
 from pathlib import Path
+
+from core.safe_store import load_json, write_json
 
 MAX_NOTE_CHARS = 2000
 RECENT_COUNT = 5            # notes read out for "what did I ask you to remember?"
@@ -49,13 +48,13 @@ def set_path(path: Path | str | None) -> None:
     _path_override = Path(path) if path else None
 
 
-def _read() -> list[dict]:
+def _read(for_update: bool = False) -> list[dict]:
     try:
-        data = json.loads(notes_path().read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return []
-    except Exception as error:
+        data = load_json(notes_path(), (dict, list))
+    except OSError as error:
         print(f"[Notes] could not read notes: {error}")
+        if for_update:           # saving now would replace notes we could not see
+            raise
         return []
     notes = data.get("notes", []) if isinstance(data, dict) else data
     return [n for n in notes if isinstance(n, dict) and n.get("id") and n.get("text")]
@@ -63,19 +62,7 @@ def _read() -> list[dict]:
 
 def _write(notes: list[dict]) -> None:
     """Atomic write: a crash mid-save never leaves a half-written file."""
-    path = notes_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".notes-", suffix=".json", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump({"version": 1, "notes": notes}, handle, ensure_ascii=False, indent=2)
-        os.replace(tmp, path)
-    except Exception:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    write_json(notes_path(), {"version": 1, "notes": notes})
 
 
 def all_notes() -> list[dict]:
@@ -97,7 +84,7 @@ def add(text: str, source: str = "voice") -> dict | None:
         "source": source,
     }
     with _lock:
-        notes = _read()
+        notes = _read(for_update=True)
         notes.append(note)
         _write(notes)
     return note
@@ -105,7 +92,7 @@ def add(text: str, source: str = "voice") -> dict | None:
 
 def delete(note_id: str) -> bool:
     with _lock:
-        notes = _read()
+        notes = _read(for_update=True)
         kept = [n for n in notes if n.get("id") != note_id]
         if len(kept) == len(notes):
             return False

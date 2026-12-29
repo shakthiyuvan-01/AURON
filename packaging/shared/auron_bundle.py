@@ -74,7 +74,7 @@ EXCLUDES = ["pytest", "IPython", "jupyter", "notebook", "PyQt5", "PySide2", "PyS
 
 def _skip_file(rel: Path) -> bool:
     name = rel.name
-    if name in SKIP_FILES or name.endswith(SKIP_SUFFIXES) or ".bak" in name:
+    if name in SKIP_FILES or name.endswith(SKIP_SUFFIXES) or ".bak" in name or ".corrupt" in name:
         return True
     return tuple(rel.parts) in MEMORY_DATA
 
