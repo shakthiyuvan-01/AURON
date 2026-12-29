@@ -7,7 +7,7 @@ Checked in December 2026. This is a careful reading of the licences, not legal a
 Publishing a **non-monetized** video with the credits in the description is the low-risk choice. **Keep monetization off**
 until the borrowed code is replaced or its authors give written permission:
 
-- 63 files in AURON come from other projects. That is about 28,700 of its 78,000 lines of Python (tests not counted).
+- 59 files in AURON come from other projects. That is about 27,300 of its 78,000 lines of Python (tests not counted).
 - Mark-LVII's licence (CC BY-NC 4.0) allows non-commercial use only, with credit.
 - YouTube says videos showing software can be monetized only if you have the rights from the software's publisher, and
   that long recordings of software in use may not be accepted ([YouTube Help](https://support.google.com/youtube/answer/138161)).
@@ -39,5 +39,5 @@ author is the only sure way to clear that code, for the download as well as the 
 Do one of these first:
 
 1. Get written permission from FatihMakes and titechprabhasolutions, and keep the emails.
-2. Record the Microsoft Store edition, where those 63 files were removed or rewritten. It has fewer features, it was
+2. Record the Microsoft Store edition, where the 63 files borrowed at the time were removed or rewritten. It has fewer features, it was
    made before Neural Memory, and seven of its files still name sources whose licences need checking.

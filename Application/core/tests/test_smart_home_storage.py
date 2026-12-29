@@ -66,6 +66,49 @@ class SmartHomeStorageTests(unittest.TestCase):
         self.assertEqual(len(acts), 1)
         self.assertEqual(acts[0]["title"], "Lamp")
 
+    def test_adding_a_device_again_keeps_its_id(self):
+        acc = self.storage.save_provider_account("kasa", "Main", {})
+        first = self.storage.save_devices(acc, "kasa", [{"external_id": "d1", "name": "Old"}])
+        again = self.storage.save_devices(acc, "kasa", [{"external_id": "d1", "name": "New"}])
+        self.assertEqual(first, again)
+        self.assertEqual([d["name"] for d in self.storage.list_devices()], ["New"])
+        self.assertEqual(self.storage.list_devices()[0]["room"], "Unassigned")
+
+    def test_a_home_saved_by_an_earlier_version_still_opens(self):
+        """The database and key exactly as older AURON versions wrote them."""
+        import sqlite3
+        root = Path(self.tmp.name)
+        key = Fernet.generate_key()
+        (root / "old.key").write_bytes(key + b"\n")
+        db = sqlite3.connect(root / "old.sqlite3")
+        db.executescript("""
+            CREATE TABLE provider_accounts (id TEXT PRIMARY KEY, provider_key TEXT NOT NULL,
+                account_label TEXT NOT NULL, credentials_encrypted TEXT NOT NULL,
+                created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+            CREATE TABLE devices (id TEXT PRIMARY KEY, provider_account_id TEXT NOT NULL,
+                provider_key TEXT NOT NULL, external_id TEXT NOT NULL, name TEXT NOT NULL,
+                manufacturer TEXT NOT NULL, room TEXT NOT NULL, device_type TEXT NOT NULL,
+                image_key TEXT NOT NULL, is_on INTEGER NOT NULL DEFAULT 0,
+                traits_json TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL, UNIQUE(provider_account_id, external_id));
+            INSERT INTO devices VALUES ('D', 'A', 'kasa', '10.0.0.5', 'Lamp', 'TP-Link', 'Office',
+                'light', 'light', 1, 'not json', 1, 1);""")
+        login = Fernet(key).encrypt(b'{"host": "10.0.0.5"}').decode()
+        db.execute("INSERT INTO provider_accounts VALUES ('A', 'kasa', 'Home', ?, 1, 1)", (login,))
+        db.commit()
+        db.close()
+
+        from smart_home.storage import SmartHomeStorage
+        old = SmartHomeStorage(root / "old.sqlite3", root / "old.key")
+        self.assertEqual(old.get_provider_account("A")["credentials"], {"host": "10.0.0.5"})
+        self.assertEqual(old.get_device("D")["traits"], {})
+        old.update_device("D", traits={"brightness": 5})
+        lamp = old.get_device("D")
+        self.assertEqual((lamp["name"], lamp["is_on"], lamp["traits"]), ("Lamp", True, {"brightness": 5}))
+
+        other_key = SmartHomeStorage(root / "old.sqlite3", root / "new.key")
+        self.assertEqual(other_key.get_provider_account("A")["credentials"], {})
+
 
 if __name__ == "__main__":
     unittest.main()

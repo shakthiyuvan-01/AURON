@@ -320,14 +320,14 @@ AURON/
 │   ├── tool_runtime/        # Docker sandbox — runner.py, server.py, Dockerfile
 │   ├── custom_tools/        # Forged & installed tools
 │   └── staging/             # Forge verification scratch
-└── smart_home/              # Smart device manager (python-kasa)
+└── smart_home/              # Smart device manager (Kasa, Atomberg)
 ```
 
 ---
 
 ## 🏠 Smart Home
 
-- `smart_home/` — control smart devices via python-kasa (TP-Link Kasa ecosystem)
+- `smart_home/` — controls TP-Link Kasa devices (python-kasa) and Atomberg fans. The other listed brands are samples that switch nothing real
 - `smart_device_manager.py`, `storage.py`, `service.py`
 
 ---
