@@ -50,6 +50,7 @@ def test_lock_needs_a_password_and_the_current_one_to_change():
 
 def _qt():
     pytest.importorskip("PyQt6.QtWidgets")
+    pytest.importorskip("PyQt6.QtWebEngineWidgets")   # must load before any QApplication
     from PyQt6.QtWidgets import QApplication
     global _app            # Qt crashes if its application object is collected
     _app = QApplication.instance() or QApplication([])
