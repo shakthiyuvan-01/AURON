@@ -93,7 +93,8 @@ def ensure_ollama_running(url: str, timeout: int = 15) -> bool:
         kwargs: dict = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
         if sys.platform == "win32":
             kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
-        subprocess.Popen(["ollama", "serve"], **kwargs)
+        from core.lifecycle import track
+        track(subprocess.Popen(["ollama", "serve"], **kwargs))
     except FileNotFoundError:
         print("[LLM] 'ollama' command not found. Install Ollama from https://ollama.com")
         return False

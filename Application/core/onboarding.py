@@ -13,7 +13,6 @@ Where things are saved (the same places the rest of AURON already reads):
 """
 from __future__ import annotations
 
-import json
 import os
 import platform
 import shutil
@@ -22,6 +21,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 from core import user_profile
+from core.safe_store import load_json, read_json, write_json
 
 BASE_DIR = Path(__file__).resolve().parent.parent          # Application/
 CONFIG_DIR = BASE_DIR / "core" / "config"
@@ -65,18 +65,11 @@ def needs_onboarding() -> bool:
 # ── API keys ──────────────────────────────────────────────────────────────
 
 def _read_json(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
+    return read_json(path)
 
 
 def _write_json(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    write_json(path, data)
 
 
 def _set_env(key: str, value: str) -> None:
@@ -136,7 +129,7 @@ def save_keys(gemini: str, xkiro: str, other: str = "", other_id: str = "") -> L
     """Save non-empty keys. Blank fields never wipe an existing key."""
     saved: list[str] = []
     gemini, xkiro, other = gemini.strip(), xkiro.strip(), other.strip()
-    cfg = _read_json(API_FILE)
+    cfg = load_json(API_FILE)
     if gemini:
         cfg["gemini_api_key"] = gemini
         os.environ["GEMINI_API_KEY"] = gemini
@@ -204,8 +197,9 @@ def start_ollama() -> bool:
         return False
     try:
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        subprocess.Popen([exe, "serve"], stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, creationflags=flags)
+        from core.lifecycle import track
+        track(subprocess.Popen([exe, "serve"], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, creationflags=flags))
         return True
     except Exception:
         return False

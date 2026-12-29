@@ -15,9 +15,10 @@ an existing one by accident.  Blank profile fields remove that profile entry.
 """
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
+
+from core.safe_store import load_json, read_json, update_json, write_json
 
 BASE_DIR   = Path(__file__).resolve().parent.parent
 CONFIG_DIR = BASE_DIR / "core" / "config"
@@ -32,18 +33,12 @@ PROFILE_KEYS = ("name", "city", "language", "dob", "favorites", "rules", "news_c
 # ── File helpers ────────────────────────────────────────────────────────────
 
 def _read_json(path: Path) -> dict:
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    return read_json(path)
 
 
 def _write_json(path: Path, data: dict) -> None:
-    """Atomic write so a crash mid-write can never corrupt api_keys.json."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    """Atomic write with a copy, so a crash mid-write can never lose api_keys.json."""
+    write_json(path, data)
 
 
 # ── AI providers ────────────────────────────────────────────────────────────
@@ -81,7 +76,10 @@ def save_providers(updates: dict) -> dict:
     """
     saved: list[str] = []
     errors: list[str] = []
-    cfg = _read_json(API_FILE)
+    try:
+        cfg = load_json(API_FILE)
+    except OSError as e:         # saving now would replace settings we could not see
+        return {"saved": [], "errors": [f"Could not read api_keys.json: {e}"]}
     env: dict[str, str] = {}
     cfg_changed = False
 
@@ -374,10 +372,8 @@ def load_speech_speed() -> float:
 def save_speech_speed(value: float) -> dict:
     """Store the speaking rate; the voice picks it up on the next reply."""
     from core.tts import speech_speed
-    cfg = _read_json(API_FILE)
-    cfg["speech_speed"] = speech_speed({"speech_speed": value})
     try:
-        _write_json(API_FILE, cfg)
+        update_json(API_FILE, {"speech_speed": speech_speed({"speech_speed": value})})
         return {"saved": ["Speech speed"], "errors": []}
     except OSError as e:
         return {"saved": [], "errors": [f"Could not save speech speed: {e}"]}

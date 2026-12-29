@@ -18,6 +18,8 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from core.safe_store import ensure_healthy_db
+
 logger = logging.getLogger(__name__)
 
 _lock = threading.Lock()
@@ -52,6 +54,7 @@ DB_PATH = BASE_DIR / "core" / "data" / "session_search.db"
 def _get_db() -> sqlite3.Connection:
     """Get or create the SQLite database with FTS5 support."""
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    ensure_healthy_db(DB_PATH)     # only an index: init_search() rebuilds it from the chat log
     conn = sqlite3.connect(str(DB_PATH))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")

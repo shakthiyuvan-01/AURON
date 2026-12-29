@@ -313,6 +313,18 @@ def _close_stream_locked() -> None:
     _stream_key = None
 
 
+def with_output_closed(action: Callable[[], None]) -> bool:
+    """Run action while no output stream exists. False if AURON is speaking."""
+    if not _audio_lock.acquire(blocking=False):
+        return False
+    try:
+        _close_stream_locked()
+        action()
+        return True
+    finally:
+        _audio_lock.release()
+
+
 def _close_idle_stream() -> None:
     if _audio_lock.acquire(blocking=False):
         try:

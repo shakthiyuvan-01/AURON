@@ -81,16 +81,15 @@ def _cfg() -> dict:
 
 
 def _save_cfg(updates: dict) -> None:
-    cfg = _cfg()
-    for k, v in updates.items():
-        if v in (None, ""):
-            cfg.pop(k, None)
-        else:
-            cfg[k] = v
-    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = CONFIG_PATH.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, CONFIG_PATH)
+    def change(cfg: dict) -> None:
+        for k, v in updates.items():
+            if v in (None, ""):
+                cfg.pop(k, None)
+            else:
+                cfg[k] = v
+
+    from core.safe_store import update_json
+    update_json(CONFIG_PATH, change)
 
 
 def save_credentials(token: str = "", user_id: str = "", page_id: str = "") -> list[str]:

@@ -12,7 +12,6 @@ One tool `scheduler` with actions:
 A background thread (start_scheduler) fires due tasks by feeding the prompt
 back into AURON via the same path as a typed command.
 """
-import json
 import os
 import sys
 import threading
@@ -37,17 +36,14 @@ _runner_started = False
 
 
 def _load() -> list:
-    try:
-        return json.loads(SCHED_PATH.read_text(encoding="utf-8"))
-    except Exception:
-        return []
+    from core.safe_store import read_json
+    return read_json(SCHED_PATH, list)
 
 
 def _save(items: list) -> None:
     try:
-        SCHED_PATH.parent.mkdir(parents=True, exist_ok=True)
-        SCHED_PATH.write_text(json.dumps(items, ensure_ascii=False, indent=2),
-                              encoding="utf-8")
+        from core.safe_store import write_json
+        write_json(SCHED_PATH, items)
     except Exception as e:
         print(f"[Scheduler] save error: {e}")
 

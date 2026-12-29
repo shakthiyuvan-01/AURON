@@ -3003,12 +3003,13 @@ def _open_chrome(url: str) -> bool:
 
 
 def _start_preview_server(project_dir: Path, port: int) -> subprocess.Popen[Any]:
-    return subprocess.Popen(
+    from core.lifecycle import track
+    return track(subprocess.Popen(
         [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"],
         cwd=str(project_dir),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-    )
+    ))
 
 
 def _wait_for_port(port: int, timeout: float = 10.0) -> bool:

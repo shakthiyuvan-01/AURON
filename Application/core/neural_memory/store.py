@@ -20,6 +20,8 @@ from pathlib import Path
 
 import numpy as np
 
+from core.safe_store import drop_copy, ensure_healthy_db
+
 KINDS = ("fact", "preference", "project", "lesson", "person", "exchange")
 
 _SCHEMA = """
@@ -95,6 +97,7 @@ class MemoryStore:
         self.path = Path(path)
         if str(path) != ":memory:":
             self.path.parent.mkdir(parents=True, exist_ok=True)
+            ensure_healthy_db(self.path, keep_copy=True)
         self._lock = threading.RLock()
         self._conn = sqlite3.connect(str(path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
@@ -193,6 +196,8 @@ class MemoryStore:
                     self._put_vector(memory_id, engine, vec)
                 self._matrix.clear()
             self._conn.commit()
+            if text is not None:
+                self._forget_copy()
             return bool(cur.rowcount)
 
     def mark_recalled(self, ids: list[int]) -> None:
@@ -214,6 +219,7 @@ class MemoryStore:
             cur = self._conn.execute(f"DELETE FROM memories WHERE id IN ({marks})", ids)
             self._conn.commit()
             self._matrix.clear()
+            self._forget_copy()
             return cur.rowcount
 
     def delete_all(self) -> int:
@@ -222,8 +228,14 @@ class MemoryStore:
             self._conn.executescript("DELETE FROM links; DELETE FROM vectors; DELETE FROM memories;")
             self._conn.commit()
             self._matrix.clear()
+            self._forget_copy()
         self.vacuum()
         return count
+
+    def _forget_copy(self) -> None:
+        """Forgotten text must not live on in the recovery copy; the next start makes a new one."""
+        if str(self.path) != ":memory:":
+            drop_copy(self.path)
 
     def vacuum(self) -> None:
         """Rewrite the file so deleted text does not linger in free pages."""

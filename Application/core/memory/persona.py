@@ -21,6 +21,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict
 
+from core.safe_store import read_json, write_json
+
 log = logging.getLogger("persona")
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -228,15 +230,7 @@ def load_config() -> dict:
     ensure_persona_layout()
     if not PERSONA_CONFIG_FILE.exists():
         return dict(DEFAULT_PERSONA_CONFIG)
-    try:
-        data = json.loads(PERSONA_CONFIG_FILE.read_text(encoding="utf-8"))
-        if not isinstance(data, dict):
-            return dict(DEFAULT_PERSONA_CONFIG)
-        merged = dict(DEFAULT_PERSONA_CONFIG)
-        merged.update(data)
-        return merged
-    except (OSError, json.JSONDecodeError):
-        return dict(DEFAULT_PERSONA_CONFIG)
+    return {**DEFAULT_PERSONA_CONFIG, **read_json(PERSONA_CONFIG_FILE)}
 
 
 def save_config(updates: dict) -> dict:
@@ -246,10 +240,7 @@ def save_config(updates: dict) -> dict:
     if "heartbeat_interval_minutes" in cur:
         cur["heartbeat_interval_minutes"] = max(1, int(cur.get("heartbeat_interval_minutes", 30)))
     ensure_persona_layout()
-    PERSONA_CONFIG_FILE.write_text(
-        json.dumps(cur, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    write_json(PERSONA_CONFIG_FILE, cur)
     return dict(cur)
 
 
