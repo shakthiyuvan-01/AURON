@@ -27,7 +27,7 @@ jobs:
           - { name: Windows, os: windows-latest }
           - { name: macOS, os: macos-15 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 20
     env:
       PYTHONUTF8: "1"
       PYTHONPATH: "."
@@ -48,4 +48,5 @@ jobs:
 
       - name: Run the tests
         working-directory: Application
-        run: python -m pytest -q -p no:cacheprovider --timeout 120 core/tests
+        # -v and --durations name the test that is stuck or slow.
+        run: python -u -m pytest -v -p no:cacheprovider --timeout 60 --timeout-method thread --durations 10 core/tests

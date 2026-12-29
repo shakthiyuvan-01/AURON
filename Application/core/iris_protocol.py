@@ -290,8 +290,15 @@ def run_checks(tool_names: Iterable[str]) -> list[Check]:
 # ── healing ────────────────────────────────────────────────────────────────
 
 def _safe_target(path_str: str) -> bool:
+    if not path_str:
+        return False
+    if os.name != "nt" and re.match(r"[A-Za-z]:[\\/]", path_str):
+        return False          # a Windows path looks relative on other systems
+    p = Path(path_str)
+    if not p.is_absolute():
+        return False
     try:
-        parts = Path(path_str).resolve().relative_to(APP_DIR.resolve()).parts
+        parts = p.resolve().relative_to(APP_DIR.resolve()).parts
     except (ValueError, OSError):
         return False
     return parts[:2] not in _NEVER_PATCH and parts[:1] not in (("Data",), ("memory",))
