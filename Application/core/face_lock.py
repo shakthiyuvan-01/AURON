@@ -1,4 +1,5 @@
-"""Face lock: enroll the owner's face on first run, match it on every launch after.
+"""Start-up lock: a password, or the owner's face with that password as the way in
+when the camera can't be used. Off until the owner turns it on.
 
 Engine only (no Qt). The lock screen lives in core/face_lock_ui.py.
 
@@ -14,14 +15,19 @@ Everything is stored on this machine only, in the AURON app-data folder:
   macOS   : ~/Library/Application Support/AURON/face_lock/
   Linux   : ~/.config/AURON/face_lock/
 
-  face.npz       enrolled face embeddings (numbers, not a photo)
-  password.json  PBKDF2-SHA256 hash + salt of the fallback password
+  face_v2.npz    enrolled face embeddings (numbers, not a photo)
+  password.json  PBKDF2-SHA256 hash + salt of the password
+  lock.json      which lock is on: off, password or face
   models/        the two ONNX model files
 
 Maintenance from a terminal (run from the AURON folder):
   python -m core.face_lock --reset-face      forget the enrolled face (re-enroll next launch)
-  python -m core.face_lock --set-password    change the fallback password
+  python -m core.face_lock --set-password    change the password
   python -m core.face_lock --where           print the data folder
+
+The lock keeps other people at this computer out of AURON. It does not stop
+someone who can already open this user's files: deleting password.json turns it
+off, which is also how a forgotten password is reset.
 """
 from __future__ import annotations
 
@@ -64,10 +70,6 @@ def data_dir() -> Path:
     return base
 
 
-def _face_file() -> Path:
-    return data_dir() / "face.npz"
-
-
 def _password_file() -> Path:
     return data_dir() / "password.json"
 
@@ -78,50 +80,44 @@ def _models_dir() -> Path:
     return d
 
 
-# ── Fallback password (hashed, never stored in plain text) ──────────────────
+# ── Password (hashed, never stored in plain text) ───────────────────────────
 
-_PBKDF2_ITERS = 200_000
-# Seed hash for the default password chosen by the owner. Only the salt and the
-# PBKDF2 hash live here; the plain password does not appear anywhere in the code.
-_SEED = {
-    "algo": "pbkdf2_sha256",
-    "iterations": _PBKDF2_ITERS,
-    "salt": "3eba6ab74683ba292024bf19e2460808",
-    "hash": "281effe5d8cc0ef3dfce4ab70d01412848d718b69dd83e15df77880a917025c7",
-}
-
-
-def ensure_password_seeded() -> None:
-    """Write the default password hash on first run (never overwrites)."""
-    pf = _password_file()
-    if not pf.exists():
-        pf.write_text(json.dumps(_SEED, indent=2), encoding="utf-8")
+_PBKDF2_ITERS = 600_000
+MIN_PASSWORD = 6
+# Earlier versions wrote the same built-in password on every computer. Its hash
+# was public, so a record with this salt counts as "no password set".
+_RETIRED_SALT = "3eba6ab74683ba292024bf19e2460808"
 
 
 def _load_password_record() -> dict:
-    ensure_password_seeded()
-    try:
-        from core.safe_store import read_json
-        rec = read_json(_password_file())
-        if rec.get("salt") and rec.get("hash"):
-            return rec
-    except Exception:
-        pass
-    return dict(_SEED)
+    from core.safe_store import read_json
+    rec = read_json(_password_file())
+    if rec.get("salt") and rec.get("hash") and rec["salt"] != _RETIRED_SALT:
+        return rec
+    return {}
+
+
+def password_is_set() -> bool:
+    return bool(_load_password_record())
 
 
 def check_password(password: str) -> bool:
     rec = _load_password_record()
-    digest = hashlib.pbkdf2_hmac(
-        "sha256", password.encode("utf-8"), bytes.fromhex(rec["salt"]),
-        int(rec.get("iterations", _PBKDF2_ITERS)),
-    )
-    return hmac.compare_digest(digest.hex(), rec["hash"])
+    if not rec or not password:
+        return False
+    try:
+        digest = hashlib.pbkdf2_hmac(
+            "sha256", password.encode("utf-8"), bytes.fromhex(rec["salt"]),
+            int(rec.get("iterations", _PBKDF2_ITERS)),
+        )
+        return hmac.compare_digest(digest.hex(), rec["hash"])
+    except (TypeError, ValueError):
+        return False
 
 
 def set_password(password: str) -> None:
-    if not password:
-        raise ValueError("Password cannot be empty.")
+    if len(password) < MIN_PASSWORD:
+        raise ValueError(f"Use at least {MIN_PASSWORD} characters.")
     salt = os.urandom(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, _PBKDF2_ITERS)
     rec = {"algo": "pbkdf2_sha256", "iterations": _PBKDF2_ITERS,
@@ -130,11 +126,47 @@ def set_password(password: str) -> None:
     write_json(_password_file(), rec)
 
 
+# ── Start-up lock setting ───────────────────────────────────────────────────
+
+LOCK_MODES = ("off", "password", "face")
+
+
+def _lock_file() -> Path:
+    return data_dir() / "lock.json"
+
+
+def lock_mode() -> str:
+    """"off" (default), "password", or "face" (the password always works too)."""
+    from core.safe_store import read_json
+    mode = read_json(_lock_file()).get("mode")
+    return mode if mode in LOCK_MODES and password_is_set() else "off"
+
+
+def set_lock(mode: str, new_password: str = "", repeat: str = "", current: str = "") -> None:
+    """Change the start-up lock. Raises ValueError with a message for the user.
+
+    Once a lock is on, changing or removing it takes the current password, so
+    someone at an unlocked AURON can't replace it with their own.
+    """
+    if mode not in LOCK_MODES:
+        raise ValueError("Unknown lock setting.")
+    if lock_mode() != "off" and not check_password(current):
+        raise ValueError("The current password is not right.")
+    if new_password or repeat:
+        if new_password != repeat:
+            raise ValueError("The two new passwords don't match.")
+        set_password(new_password)
+    elif mode != "off" and lock_mode() == "off":
+        raise ValueError("Choose a password first.")
+    from core.safe_store import write_json
+    write_json(_lock_file(), {"mode": mode})
+
+
 # ── Enrolled face ────────────────────────────────────────────────────────────
 #
 # face_v2.npz replaces the first version's face.npz. A v1 file is never trusted
-# for unlocking: the owner re-records once, after proving it's them with the
-# password, so a stranger can't take over the enrollment.
+# for unlocking. Recording a face always takes the password first, so a stranger
+# can't take over the enrollment.
 
 _FORMAT = 2
 
@@ -149,11 +181,6 @@ def _face_file() -> Path:
 
 def is_enrolled() -> bool:
     return _face_file().exists()
-
-
-def needs_password_to_enroll() -> bool:
-    """Re-enrolling over an earlier enrollment requires the password first."""
-    return not is_enrolled() and _legacy_face_file().exists()
 
 
 def save_enrollment(embeddings: list) -> None:
@@ -345,10 +372,14 @@ def _cli(argv: list[str]) -> int:
         import getpass
         p1 = getpass.getpass("New AURON password: ")
         p2 = getpass.getpass("Repeat: ")
-        if not p1 or p1 != p2:
+        if p1 != p2:
             print("Passwords didn't match. Nothing changed.")
             return 1
-        set_password(p1)
+        try:
+            set_password(p1)
+        except ValueError as e:
+            print(f"{e} Nothing changed.")
+            return 1
         print("Password updated.")
         return 0
     print(__doc__)

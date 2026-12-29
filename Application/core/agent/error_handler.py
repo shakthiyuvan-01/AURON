@@ -51,8 +51,8 @@ Return ONLY valid JSON:
 
 
 def _get_api_key() -> str:
-    with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)["gemini_api_key"]
+    from core.safe_store import read_json
+    return read_json(API_CONFIG_PATH)["gemini_api_key"]
 
 
 def analyze_error(

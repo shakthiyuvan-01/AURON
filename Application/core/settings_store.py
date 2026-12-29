@@ -5,6 +5,7 @@ One place that owns where Settings-panel values live so core/ui.py stays
 presentation-only:
 
   * AI providers  -> config/api_keys.json (Gemini) + .env (next-boot) + live os.environ
+                     (keys are encrypted on disk, see core/secret_store.py)
   * Appearance /
     performance   -> config/ui_settings.json (read by core/ui.py at start-up)
   * User profile  -> memory/USER.md (via the MemoryStore, so AI-written entries
@@ -345,7 +346,9 @@ def _set_env_file(key: str, value: str) -> None:
     """Persist a provider value into .env so it survives restart."""
     try:
         from dotenv import set_key
-        set_key(str(ENV_FILE), key, value)
+        from core import secret_store
+        set_key(str(ENV_FILE), key, secret_store.env_value(key, value))
+        secret_store.restrict(ENV_FILE)
     except Exception:
         # Best-effort — os.environ already carries the live value.
         pass

@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from core import safe_store, settings_store  # noqa: E402
+from core import safe_store, secret_store, settings_store  # noqa: E402
 from core.data import database  # noqa: E402
 from core.memory import session_search  # noqa: E402
 from core.neural_memory.store import MemoryStore  # noqa: E402
@@ -40,11 +40,15 @@ class SettingsTests(Folder):
         super().setUp()
         self.file = self.dir / "api_keys.json"
 
+    def saved(self):
+        """What is in the file itself, without recovery from the copy."""
+        return secret_store.open_settings(json.loads(self.file.read_text()))[0]
+
     def test_half_written_settings_are_restored(self):
         safe_store.write_json(self.file, self.KEYS)
         self.file.write_text(self.file.read_text()[:-30])
         self.assertEqual(safe_store.read_json(self.file), self.KEYS)
-        self.assertEqual(json.loads(self.file.read_text()), self.KEYS)
+        self.assertEqual(self.saved(), self.KEYS)
         self.assertTrue((self.dir / "api_keys.json.corrupt").exists())
 
     def test_saving_one_setting_keeps_the_keys_of_a_damaged_file(self):
@@ -52,7 +56,7 @@ class SettingsTests(Folder):
         self.file.write_bytes(b"")
         with mock.patch.object(settings_store, "API_FILE", self.file):
             self.assertEqual(settings_store.save_speech_speed(1.2)["errors"], [])
-        self.assertEqual(json.loads(self.file.read_text()), {**self.KEYS, "speech_speed": 1.2})
+        self.assertEqual(self.saved(), {**self.KEYS, "speech_speed": 1.2})
 
     def test_damaged_file_without_a_copy_is_kept_aside(self):
         self.file.write_text('{"gemini_api_key": "KKK')
@@ -77,7 +81,7 @@ class SettingsTests(Folder):
                 mock.patch.object(settings_store, "API_FILE", self.file):
             self.assertTrue(settings_store.save_speech_speed(1.2)["errors"])
             self.assertTrue(settings_store.save_providers({"tts_engine": "kokoro"})["errors"])
-        self.assertEqual(json.loads(self.file.read_text()), self.KEYS)
+        self.assertEqual(self.saved(), self.KEYS)
 
     def test_a_removed_key_does_not_survive_in_the_copy(self):
         safe_store.write_json(self.file, self.KEYS)

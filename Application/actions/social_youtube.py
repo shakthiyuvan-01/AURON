@@ -34,6 +34,8 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from core.secret_store import SecretUnavailable, load_secret_json, save_secret_json
+
 
 def _base_dir() -> Path:
     if getattr(sys, "frozen", False):
@@ -82,7 +84,7 @@ def save_client_secret(value: str) -> str:
     if not kind or not data[kind].get("client_id"):
         raise ValueError("That is not a Google OAuth client JSON (no client_id).")
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    CLIENT_SECRET_PATH.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    save_secret_json(CLIENT_SECRET_PATH, data)
     if kind == "web":
         return "YouTube client saved, but it is a Web client. Create a Desktop app client instead."
     return "YouTube client saved."
@@ -118,13 +120,13 @@ def connect() -> str:
     from google_auth_oauthlib.flow import InstalledAppFlow
 
     with _connect_lock:
-        flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT_SECRET_PATH), SCOPES)
+        flow = InstalledAppFlow.from_client_config(load_secret_json(CLIENT_SECRET_PATH), SCOPES)
         creds = flow.run_local_server(
             port=0, open_browser=True, prompt="consent",
             authorization_prompt_message="",
             success_message="AURON is connected to YouTube. You can close this tab.",
         )
-        TOKEN_PATH.write_text(creds.to_json(), encoding="utf-8")
+        save_secret_json(TOKEN_PATH, json.loads(creds.to_json()))
     try:
         ch = _my_channel(_service())
         return f"Connected to YouTube as {ch['snippet']['title']}."
@@ -140,7 +142,11 @@ def _credentials():
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
 
-    creds = Credentials.from_authorized_user_file(str(TOKEN_PATH), SCOPES)
+    try:
+        creds = Credentials.from_authorized_user_info(load_secret_json(TOKEN_PATH), SCOPES)
+    except SecretUnavailable as e:
+        raise NotConnected("Your YouTube sign-in was saved on another computer. Press CONNECT "
+                           "YOUTUBE in Settings → Social to sign in again.") from e
     if not creds.valid:
         if creds.expired and creds.refresh_token:
             try:
@@ -150,7 +156,7 @@ def _credentials():
                     "Your YouTube sign-in has expired. Press CONNECT YOUTUBE in "
                     f"Settings → Social to sign in again. ({e})"
                 ) from e
-            TOKEN_PATH.write_text(creds.to_json(), encoding="utf-8")
+            save_secret_json(TOKEN_PATH, json.loads(creds.to_json()))
         else:
             raise NotConnected("YouTube sign-in is incomplete. Press CONNECT YOUTUBE again.")
     return creds

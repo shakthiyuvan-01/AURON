@@ -1,4 +1,3 @@
-import json
 import re
 import sys
 import threading
@@ -23,8 +22,8 @@ API_CONFIG_PATH = BASE_DIR / "core" / "config" / "api_keys.json"
 
 
 def _get_api_key() -> str:
-    with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)["gemini_api_key"]
+    from core.safe_store import read_json
+    return read_json(API_CONFIG_PATH)["gemini_api_key"]
 
 def _run_generated_code(description: str, speak: Callable | None = None) -> str:
     from core.agent import _genai_compat as genai

@@ -80,7 +80,8 @@ class Report:
 def _secret_values() -> list[str]:
     values = [v for k, v in os.environ.items() if _SECRET_NAME.search(k) and v and len(v) >= 6]
     try:
-        data = json.loads((APP_DIR / "core" / "config" / "api_keys.json").read_text(encoding="utf-8"))
+        from core.safe_store import read_json
+        data = read_json(APP_DIR / "core" / "config" / "api_keys.json")
         values += [str(v) for k, v in data.items()
                    if _SECRET_NAME.search(k) and isinstance(v, str) and len(v) >= 6]
     except Exception:

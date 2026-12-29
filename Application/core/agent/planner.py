@@ -194,8 +194,8 @@ OUTPUT — return ONLY valid JSON, no markdown, no explanation, no code blocks:
 
 
 def _get_api_key() -> str:
-    with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)["gemini_api_key"]
+    from core.safe_store import read_json
+    return read_json(API_CONFIG_PATH)["gemini_api_key"]
 
 
 def _looks_like_website_goal(goal: str) -> bool:

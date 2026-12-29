@@ -12,7 +12,6 @@ Config (config/api_keys.json):
     "telegram_chat_id":   "123456789"          (your chat id; optional but
                                                 recommended to restrict access)
 """
-import json
 import os
 import sys
 import threading
@@ -33,10 +32,8 @@ _bot_started  = False
 
 
 def _cfg() -> dict:
-    try:
-        return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    from core.safe_store import read_json
+    return read_json(CONFIG_PATH)
 
 
 def _is_placeholder(v: str) -> bool:

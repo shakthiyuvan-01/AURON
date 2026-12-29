@@ -11,7 +11,6 @@ This module powers the CODING calls only.  It is NOT used by the main
 live-voice loop — that runs on Google Gemini's native-audio Live API, a
 Gemini-only protocol that cannot be served by an OpenAI-compatible router.
 """
-import json
 import os
 import re
 import subprocess
@@ -39,10 +38,8 @@ _SENT_END = re.compile(r'(?<=[.!?])\s+|(?<=\n)\s*\n')
 
 
 def _load_config() -> dict:
-    try:
-        return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    from core.safe_store import read_json
+    return read_json(CONFIG_PATH)
 
 
 def _is_placeholder(value: str) -> bool:

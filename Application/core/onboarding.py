@@ -75,6 +75,8 @@ def _write_json(path: Path, data: dict) -> None:
 def _set_env(key: str, value: str) -> None:
     """Upsert KEY=value in Application/.env (created if missing)."""
     os.environ[key] = value
+    from core.secret_store import env_value, write_private
+    value = env_value(key, value)
     lines: list[str] = []
     if ENV_FILE.exists():
         lines = ENV_FILE.read_text(encoding="utf-8").splitlines()
@@ -88,7 +90,7 @@ def _set_env(key: str, value: str) -> None:
             out.append(line)
     if not found:
         out.append(f"{key}={value}")
-    ENV_FILE.write_text("\n".join(out) + "\n", encoding="utf-8")
+    write_private(ENV_FILE, ("\n".join(out) + "\n").encode("utf-8"))
 
 
 def current_keys() -> Dict[str, str]:

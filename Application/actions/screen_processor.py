@@ -9,7 +9,6 @@ screen_process tool.
 from __future__ import annotations
 
 import io
-import json
 import os
 import sys
 from pathlib import Path
@@ -47,10 +46,8 @@ _CONFIG_PATH = _BASE / "core" / "config" / "api_keys.json"
 
 
 def _load_config() -> dict:
-    try:
-        return json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    from core.safe_store import read_json
+    return read_json(_CONFIG_PATH)
 
 
 def _save_config_key(key: str, value) -> None:
