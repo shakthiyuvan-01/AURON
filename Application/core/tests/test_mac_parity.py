@@ -137,7 +137,7 @@ class MicrophoneTests(unittest.TestCase):
         got = []
         mic = audio_devices.MicStream(callback=lambda data, *a: got.append(data))
         info = {"default_samplerate": 48000.0, "max_input_channels": 1}
-        with mock.patch.object(audio_devices.sd, "InputStream", Stream), \
+        with mock.patch.object(audio_devices.sd, "InputStream", Stream, create=True), \
                 mock.patch.object(audio_devices.sd, "query_devices", lambda *a: info, create=True):
             mic.start()
         self.assertEqual(made, [(48000, 1)])
