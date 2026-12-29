@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import os
+import socket
 import sys
 import unittest
 from pathlib import Path
@@ -204,6 +205,20 @@ class PhoneRemoteTests(unittest.TestCase):
         self.assertTrue(self.srv._is_lan("192.168.1.5"))
         self.assertFalse(self.srv._is_lan("127.0.0.1"))
         self.assertLess(self.srv._lan_rank("192.168.1.5"), self.srv._lan_rank("172.22.0.1"))
+
+    def test_address_lookup_reads_adapters_and_never_uses_dns(self):
+        from types import SimpleNamespace as NS
+        from unittest import mock
+        import psutil
+        addrs = {"en0": [NS(family=socket.AF_INET, address="192.168.1.77")],
+                 "old": [NS(family=socket.AF_INET, address="192.168.1.88")]}
+        stats = {"en0": NS(isup=True), "old": NS(isup=False)}
+        with mock.patch.object(psutil, "net_if_addrs", return_value=addrs), \
+                mock.patch.object(psutil, "net_if_stats", return_value=stats), \
+                mock.patch.object(socket, "gethostbyname_ex", side_effect=AssertionError("DNS lookup")):
+            ips = self.srv._candidate_ips()
+        self.assertIn("192.168.1.77", ips)
+        self.assertNotIn("192.168.1.88", ips)
 
 
 if __name__ == "__main__":
