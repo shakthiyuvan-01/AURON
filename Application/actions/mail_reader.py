@@ -14,7 +14,6 @@ except to Gmail's own IMAP server.
 """
 import email
 import imaplib
-import json
 import os
 import sys
 from email.header import decode_header
@@ -31,10 +30,8 @@ CONFIG_PATH = _base_dir() / "core" / "config" / "api_keys.json"
 
 
 def _cfg() -> dict:
-    try:
-        return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    from core.safe_store import read_json
+    return read_json(CONFIG_PATH)
 
 
 def _decode(value: str) -> str:

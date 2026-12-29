@@ -6,7 +6,6 @@ Priority for the Desktop folder:
   2. A OneDrive-redirected Desktop if one exists
   3. The classic ~/Desktop
 """
-import json
 import os
 import sys
 from pathlib import Path
@@ -35,10 +34,8 @@ def _base_dir() -> Path:
 
 
 def _cfg() -> dict:
-    try:
-        return json.loads((_base_dir() / "core" / "config" / "api_keys.json").read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    from core.safe_store import read_json
+    return read_json(_base_dir() / "core" / "config" / "api_keys.json")
 
 
 def desktop_dir() -> Path:

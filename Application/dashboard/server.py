@@ -1,8 +1,8 @@
 """
 dashboard/server.py — AURON phone remote (local HTTPS dashboard)
 
-HTTPS on the local Wi-Fi (port 8000, or the next free port up to 8010), with a
-self-signed certificate made on first run and kept in AURON's user data folder.
+HTTPS on the local network (port 8000, or the next free port up to 8010). The port
+only opens once a phone is paired or being paired, and answers private addresses only.
 On top of that: one-time 6-character keys with an attempt limit per phone,
 bearer tokens, and AES-256-CBC for commands with a session-key-derived key.
 
@@ -12,10 +12,14 @@ Flow:
      That page logs in with JavaScript (so link previewers can't burn the key),
      remembers the phone, and opens the remote.
   3. The phone stays paired: next time, https://<pc-ip>:<port> reconnects on its
-     own, even after AURON restarts.
+     own, even after AURON restarts, until it goes unused for DEVICE_IDLE_DAYS or
+     Settings → Remote → FORGET PAIRED PHONES is pressed.
 
-The browser warns about the self-signed certificate the first time. The file is
-reused on every start so that the phone only has to accept it once.
+No public authority can vouch for an address inside a home, so this install has
+its own: a private certificate authority that signs the HTTPS certificate. A
+phone that installs it from /trust checks the connection like any other site;
+one that doesn't shows a warning the first time. The authority is limited to
+private network addresses, so it can never vouch for a real website.
 """
 
 import asyncio
@@ -39,7 +43,7 @@ from pathlib import Path
 _DEPS_OK = False
 try:
     from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
-    from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, RedirectResponse
+    from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, RedirectResponse, Response
     import uvicorn
     _DEPS_OK = True
 except ImportError:
@@ -62,11 +66,15 @@ STATIC_DIR    = Path(__file__).parent / "static"
 PORT          = 8000                  # first port tried
 PORT_RANGE    = range(8000, 8011)     # fallbacks when 8000 is taken
 MAX_UPLOAD_MB = 500
-FIREWALL_RULE = "AURON Phone Remote"
+FIREWALL_RULE = "AURON Phone Remote (local network)"
+OLD_FIREWALL_RULE = "AURON Phone Remote"    # let any address in; replaced
 
 LOGIN_MAX_FAILURES = 5                # wrong keys allowed per phone (IP address)...
 LOGIN_WINDOW_SECS  = 60               # ...within this many seconds
 
+DEVICE_IDLE_DAYS = 30                 # a paired phone unused this long must pair again
+
+CA_DAYS         = 3650
 CERT_DAYS       = 820                 # iPhones reject certificates over 825 days
 CERT_RENEW_DAYS = 30                  # replace it when this close to expiring
 
@@ -103,6 +111,11 @@ def _cert_file() -> Path:
     return _devices_file().with_name("remote_tls.pem")
 
 
+def _ca_file() -> Path:
+    """This install's certificate authority (encrypted, see core/secret_store.py)."""
+    return _devices_file().with_name("remote_ca.json")
+
+
 _KEY_CHARS = [c for c in (string.ascii_uppercase + string.digits)
               if c not in ('O', 'I', 'L', '0', '1')]
 
@@ -135,12 +148,17 @@ _CRYPTOJS_FILE = STATIC_DIR / "crypto-js.min.js"
 
 # ── network helpers ───────────────────────────────────────────────────────────
 
+_PRIVATE_NETS = [ipaddress.ip_network(n) for n in
+                 ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8")]
+
+
 def _is_lan(ip: str) -> bool:
     try:
         a = ipaddress.ip_address(ip)
     except ValueError:
         return False
-    return a.version == 4 and a.is_private and not a.is_loopback and not a.is_link_local
+    # The certificate authority below is limited to exactly these ranges.
+    return a.version == 4 and not a.is_loopback and any(a in net for net in _PRIVATE_NETS)
 
 
 def _lan_rank(ip: str) -> int:
@@ -193,72 +211,163 @@ def _local_ip() -> str:
 
 # ── HTTPS certificate ─────────────────────────────────────────────────────────
 
-def _cert_is_usable(path: Path) -> bool:
-    """True if the PEM file has a matching key and certificate that isn't expiring."""
+def _new_cert(subject: str, issuer, public_key, days: int):
+    from cryptography import x509
+    from cryptography.x509.oid import NameOID
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, subject)])
+    now  = datetime.datetime.now(datetime.timezone.utc)
+    return (x509.CertificateBuilder()
+            .subject_name(name)
+            .issuer_name(issuer or name)
+            .public_key(public_key)
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(days=1))
+            .not_valid_after(now + datetime.timedelta(days=days - 1))
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(public_key), critical=False))
+
+
+def _expires_soon(cert) -> bool:
+    renew_at = cert.not_valid_after_utc - datetime.timedelta(days=CERT_RENEW_DAYS)
+    return datetime.datetime.now(datetime.timezone.utc) >= renew_at
+
+
+def _key_pem(key) -> bytes:
+    from cryptography.hazmat.primitives import serialization
+    return key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                             serialization.NoEncryption())
+
+
+def ensure_ca() -> tuple:
+    """(private key, certificate) of this install's authority, created on first run."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from core.secret_store import load_secret_json, save_secret_json
+
+    path = _ca_file()
+    try:
+        saved = load_secret_json(path)
+        key   = serialization.load_pem_private_key(saved["key"].encode(), password=None)
+        cert  = x509.load_pem_x509_certificate(saved["cert"].encode())
+        if key.public_key() == cert.public_key() and not _expires_soon(cert):
+            return key, cert
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        print(f"[Dashboard] The remote's certificate authority is replaced: {e}")
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    # Different per install, so a phone paired with two computers can tell them apart.
+    subject = f"AURON Phone Remote {secrets.token_hex(3).upper()}"
+    allowed = [x509.IPAddress(net) for net in _PRIVATE_NETS]
+    cert = (_new_cert(subject, None, key.public_key(), CA_DAYS)
+            .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+            .add_extension(x509.KeyUsage(
+                digital_signature=False, content_commitment=False, key_encipherment=False,
+                data_encipherment=False, key_agreement=False, key_cert_sign=True, crl_sign=True,
+                encipher_only=False, decipher_only=False), critical=True)
+            # Not critical: a phone that can't check this must still accept the rest.
+            .add_extension(x509.NameConstraints(
+                permitted_subtrees=allowed + [x509.DNSName("localhost")],
+                excluded_subtrees=None), critical=False)
+            .sign(key, hashes.SHA256()))
+    save_secret_json(path, {"key": _key_pem(key).decode(),
+                            "cert": cert.public_bytes(serialization.Encoding.PEM).decode()})
+    return key, cert
+
+
+def _cert_ips(cert) -> list[str]:
+    from cryptography import x509
+    names = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    return [str(ip) for ip in names.get_values_for_type(x509.IPAddress)]
+
+
+def _load_cert(path: Path, ca_cert):
+    """The saved certificate, or None if it is broken, expiring or not from this authority."""
     from cryptography import x509
     from cryptography.hazmat.primitives.serialization import load_pem_private_key
     try:
         pem  = path.read_bytes()
         cert = x509.load_pem_x509_certificate(pem)
         key  = load_pem_private_key(pem, password=None)
-    except (OSError, ValueError, TypeError):
-        return False
-    renew_at = cert.not_valid_after_utc - datetime.timedelta(days=CERT_RENEW_DAYS)
-    return (key.public_key() == cert.public_key()
-            and datetime.datetime.now(datetime.timezone.utc) < renew_at)
-
-
-def _create_cert(path: Path) -> None:
-    from cryptography import x509
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import ec
-    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
-
-    key  = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "AURON Phone Remote")])
-    now  = datetime.datetime.now(datetime.timezone.utc)
-    ips  = ["127.0.0.1"] + _candidate_ips()
-    alt_names = [x509.DNSName("localhost")] + [
-        x509.IPAddress(ipaddress.ip_address(ip)) for ip in ips]
-    cert = (
-        x509.CertificateBuilder()
-        .subject_name(name)
-        .issuer_name(name)
-        .public_key(key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(now - datetime.timedelta(days=1))
-        .not_valid_after(now + datetime.timedelta(days=CERT_DAYS - 1))
-        .add_extension(x509.SubjectAlternativeName(alt_names), critical=False)
-        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
-        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
-        .sign(key, hashes.SHA256())
-    )
-    pem = key.private_bytes(
-        serialization.Encoding.PEM,
-        serialization.PrivateFormat.PKCS8,
-        serialization.NoEncryption(),
-    ) + cert.public_bytes(serialization.Encoding.PEM)
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.unlink(missing_ok=True)
-    # The private key must only be readable by this user.
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "wb") as f:
-        f.write(pem)
-    os.replace(tmp, path)
+        cert.verify_directly_issued_by(ca_cert)
+        _cert_ips(cert)
+    except Exception:
+        return None
+    return cert if key.public_key() == cert.public_key() and not _expires_soon(cert) else None
 
 
 def ensure_cert() -> Path:
-    """Return the remote's certificate file, creating it on first run.
+    """Return the remote's certificate file, signed by this install's authority.
 
-    It is kept even when the PC's address changes: the phone has to accept a
-    self-signed certificate by hand, so a new one would only ask again.
+    It is kept until it expires or the computer gets an address it doesn't list.
+    Earlier addresses stay listed, so going back to a known Wi-Fi changes nothing.
     """
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import ExtendedKeyUsageOID
+    from core.secret_store import write_private
+
     path = _cert_file()
-    if not _cert_is_usable(path):
-        _create_cert(path)
+    ca_key, ca_cert = ensure_ca()
+    current = ["127.0.0.1"] + _candidate_ips()
+    known   = _load_cert(path, ca_cert)
+    listed  = _cert_ips(known) if known else []
+    if known and set(current) <= set(listed):
+        return path
+
+    ips = list(dict.fromkeys(current + listed))[:12]
+    key = ec.generate_private_key(ec.SECP256R1())
+    cert = (_new_cert("AURON Phone Remote", ca_cert.subject, key.public_key(), CERT_DAYS)
+            .add_extension(x509.SubjectAlternativeName(
+                [x509.DNSName("localhost")]
+                + [x509.IPAddress(ipaddress.ip_address(ip)) for ip in ips]), critical=False)
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()),
+                           critical=False)
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+            .sign(ca_key, hashes.SHA256()))
+    # The web server can only load the key from a plain file, so it is owner-only.
+    write_private(path, _key_pem(key) + cert.public_bytes(serialization.Encoding.PEM))
     return path
+
+
+def fingerprint(cert) -> str:
+    from cryptography.hazmat.primitives import hashes
+    return cert.fingerprint(hashes.SHA256()).hex(":").upper()
+
+
+# ── local network only ───────────────────────────────────────────────────────
+
+def _is_local_peer(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(host).is_loopback or _is_lan(host)
+    except ValueError:
+        return False
+
+
+class LocalNetworkOnly:
+    """Drops requests from outside the local network before any page or login runs.
+
+    The firewall rule says the same on Windows; this also holds on a Mac, with
+    the firewall off, or when a router forwards the port to this computer.
+    """
+
+    def __init__(self, app):
+        self._app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            host = (scope.get("client") or ("",))[0]
+            if not _is_local_peer(host):
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                else:
+                    await send({"type": "http.response.start", "status": 403, "headers": []})
+                    await send({"type": "http.response.body", "body": b""})
+                return
+        await self._app(scope, receive, send)
 
 
 def _bind_socket() -> "socket.socket | None":
@@ -282,7 +391,9 @@ def ensure_firewall_rule() -> str:
 
     Windows Firewall silently blocks incoming connections when its first-run
     prompt was dismissed or the Wi-Fi is marked "Public". This adds one inbound
-    rule for the remote ports (one admin prompt, only once). Returns a short
+    rule for the remote ports, open to devices on the same network only (one
+    admin prompt, only once), and removes the wider rule of older versions.
+    Returns a short
     status: "ok", "added", "declined", "skipped" or an error text.
     """
     if sys.platform != "win32":
@@ -296,9 +407,10 @@ def ensure_firewall_rule() -> str:
         if r.returncode == 0 and FIREWALL_RULE in (r.stdout or ""):
             return "ok"
         ports = f"{PORT_RANGE.start}-{PORT_RANGE.stop - 1}"
-        args = (f'advfirewall firewall add rule name="{FIREWALL_RULE}" dir=in '
-                f'action=allow protocol=TCP localport={ports} profile=any')
-        ps = ("Start-Process -FilePath netsh -Verb RunAs -WindowStyle Hidden -Wait "
+        args = (f'/c netsh advfirewall firewall delete rule name="{OLD_FIREWALL_RULE}" & '
+                f'netsh advfirewall firewall add rule name="{FIREWALL_RULE}" dir=in '
+                f'action=allow protocol=TCP localport={ports} remoteip=localsubnet profile=any')
+        ps = ("Start-Process -FilePath cmd.exe -Verb RunAs -WindowStyle Hidden -Wait "
               f"-ArgumentList '{args}'")
         subprocess.run(["powershell", "-NoProfile", "-Command", ps],
                        capture_output=True, text=True, timeout=120, creationflags=flags)
@@ -364,17 +476,19 @@ class DashboardServer:
                 'Phone remote needs: pip install fastapi "uvicorn[standard]" cryptography'
             )
         self._ip                          = _local_ip()
-        self._sock                        = _bind_socket()
-        self.port                         = self._sock.getsockname()[1] if self._sock else PORT
+        self._sock: socket.socket | None  = None
+        self._loop                        = None
+        self.port                         = PORT
         self.running                      = False
-        self.error: str | None            = None if self._sock else (
-            f"Ports {PORT_RANGE.start}-{PORT_RANGE.stop - 1} are all in use.")
+        self.error: str | None            = None
         self._cert_path: Path | None      = None
+        self._ca_cert                     = None
         try:
             self._cert_path               = ensure_cert()
+            self._ca_cert                 = ensure_ca()[1]
         except Exception as e:
             # Stay off rather than fall back to an unencrypted connection.
-            self.error = self.error or f"Could not create the HTTPS certificate: {e}"
+            self.error = f"Could not create the HTTPS certificate: {e}"
         self._login_limiter               = LoginLimiter()
         self._tokens: set[str]            = set()
         self._token_keys: dict[str, str]  = {}   # auth_token → session_key
@@ -393,26 +507,85 @@ class DashboardServer:
         self._app_html                    = _read("app.html")
         self._auto_html                   = _read("auto-login.html")
         self.app                          = self._build_app()
+        if self._device_sessions:
+            self._open_port()
+
+    def _open_port(self) -> None:
+        """Bind the port, once. Until a phone needs it, nothing listens."""
+        if self._sock or not self._cert_path:
+            return
+        self._sock = _bind_socket()
+        if self._sock:
+            self.port, self.error = self._sock.getsockname()[1], None
+        else:
+            self.error = f"Ports {PORT_RANGE.start}-{PORT_RANGE.stop - 1} are all in use."
 
     # ── paired phones ─────────────────────────────────────────────────────
 
+    # On disk: {"version": 2, "phones": {sha256(device token): {key, paired, seen}}}.
+    # The token itself is only on the phone, and the session key is encrypted.
+
+    @staticmethod
+    def _device_id(device_token: str) -> str:
+        return hashlib.sha256(device_token.encode("utf-8")).hexdigest()
+
     def _load_devices(self) -> dict:
+        from core.secret_store import unseal
         try:
             data = json.loads(self._devices_path.read_text(encoding="utf-8"))
-            return {k: v for k, v in data.items() if isinstance(v, dict) and v.get("key")}
-        except Exception:
+        except (OSError, ValueError):
             return {}
+        if not isinstance(data, dict):
+            return {}
+        now, phones, upgrade = time.time(), {}, data.get("version") != 2
+        for dev, saved in (data if upgrade else data.get("phones") or {}).items():
+            try:
+                phone = {"key": unseal(saved["key"], "remote_device"),
+                         "paired": float(saved.get("paired") or now),
+                         "seen": float(saved.get("seen") or now)}
+            except Exception:
+                continue            # damaged, or copied from another computer: pair again
+            if phone["key"] and not self._idle(phone, now):
+                phones[self._device_id(dev) if upgrade else dev] = phone
+        if upgrade and phones:
+            self._save_devices(phones)
+        return phones
 
-    def _save_devices(self) -> None:
+    @staticmethod
+    def _idle(phone: dict, now: float) -> bool:
+        return now - phone["seen"] > DEVICE_IDLE_DAYS * 86400
+
+    def _save_devices(self, phones: dict | None = None) -> None:
+        from core.secret_store import seal, write_private
+        phones = self._device_sessions if phones is None else phones
         try:
-            self._devices_path.parent.mkdir(parents=True, exist_ok=True)
-            self._devices_path.write_text(json.dumps(self._device_sessions), encoding="utf-8")
+            out = {dev: {**p, "key": seal(p["key"], "remote_device")} for dev, p in phones.items()}
+            write_private(self._devices_path,
+                          json.dumps({"version": 2, "phones": out}).encode("utf-8"))
         except Exception as e:
             print(f"[Dashboard] Could not save paired phones: {e}")
 
+    @property
+    def paired_count(self) -> int:
+        return len(self._device_sessions)
+
     def forget_devices(self) -> None:
+        """Unpair every phone and end the sessions that are open right now."""
         self._device_sessions.clear()
+        self._pending_keys.clear()
+        self._tokens.clear()
+        self._token_keys.clear()
+        self._aes_cache.clear()
         self._save_devices()
+        if self._loop and self._loop.is_running():
+            asyncio.run_coroutine_threadsafe(self._drop_clients(), self._loop)
+
+    async def _drop_clients(self) -> None:
+        for ws in list(self._clients):
+            try:
+                await ws.close(code=4001)
+            except Exception:
+                pass
 
     def _issue_token(self, session_key: str) -> str:
         tok = secrets.token_urlsafe(32)
@@ -432,7 +605,15 @@ class DashboardServer:
         ip = _local_ip()
         if ip != "127.0.0.1":
             self._ip = ip
+        self._open_port()
         return key
+
+    def get_trust_url(self) -> str:
+        return f"{self.get_url()}/trust"
+
+    def get_fingerprint(self) -> str:
+        """What the phone must show for the certificate it is about to trust."""
+        return fingerprint(self._ca_cert) if self._ca_cert else ""
 
     def get_url(self) -> str:
         return f"https://{self._ip}:{self.port}"
@@ -450,7 +631,8 @@ class DashboardServer:
         if self._ip == "127.0.0.1":
             return "No Wi-Fi network found. Connect this PC to Wi-Fi first."
         return ("Phone must be on the same Wi-Fi as this PC. The first time, it warns "
-                "about the certificate: tap Advanced (or Show Details) and continue.")
+                "about the certificate: tap Advanced (or Show Details) and continue, "
+                "or press STOP THE WARNING below.")
 
     def _aes_key(self, session_key: str) -> bytes:
         if session_key not in self._aes_cache:
@@ -556,6 +738,18 @@ class DashboardServer:
                     .replace("__PORT__", str(self.port)))
             return HTMLResponse(html, headers=no_store)
 
+        @app.get("/trust", response_class=HTMLResponse)
+        async def trust_page():
+            return HTMLResponse(_read("trust.html"), headers=no_store)
+
+        @app.get("/auron-remote.crt")
+        async def ca_certificate():
+            from cryptography.hazmat.primitives.serialization import Encoding
+            if not self._ca_cert:
+                return JSONResponse({"error": "Not found"}, status_code=404)
+            return Response(self._ca_cert.public_bytes(Encoding.DER),
+                            media_type="application/x-x509-ca-cert", headers=no_store)
+
         @app.post("/login")
         async def login(req: Request):
             try:
@@ -577,7 +771,8 @@ class DashboardServer:
                 self._login_limiter.reset(ip)
                 tok = self._issue_token(entered)
                 device_token = secrets.token_urlsafe(32)
-                self._device_sessions[device_token] = {"key": entered, "paired": now}
+                self._device_sessions[self._device_id(device_token)] = {
+                    "key": entered, "paired": now, "seen": now}
                 self._save_devices()
                 self._connected()
                 asyncio.create_task(self.broadcast(
@@ -596,10 +791,17 @@ class DashboardServer:
             except Exception:
                 body = {}
             dev = str(body.get("device_token", "")).strip()
-            sess = self._device_sessions.get(dev) if dev else None
+            now  = time.time()
+            sess = self._device_sessions.get(self._device_id(dev)) if dev else None
+            if sess and self._idle(sess, now):
+                del self._device_sessions[self._device_id(dev)]
+                self._save_devices()
+                sess = None
             if not sess:
                 return JSONResponse({"ok": False, "error": "Phone not paired"},
                                     status_code=401, headers=no_store)
+            sess["seen"] = now
+            self._save_devices()
             tok = self._issue_token(sess["key"])
             self._connected()
             return JSONResponse({"ok": True, "token": tok, "key": sess["key"]},
@@ -712,6 +914,9 @@ class DashboardServer:
             try:
                 while True:
                     data = await websocket.receive_json()
+                    if tok not in self._tokens:      # unpaired meanwhile
+                        await websocket.close(code=4001)
+                        break
                     if data.get("type") == "command":
                         enc = data.get("enc", "")
                         t   = self._decrypt(tok, enc) if enc else (data.get("text") or "")
@@ -728,11 +933,15 @@ class DashboardServer:
         return app
 
     async def serve(self) -> None:
-        if not self._sock or not self._cert_path:
+        if not self._cert_path:
             print(f"[Dashboard] {self.error}")
             return
-        cfg = uvicorn.Config(self.app, log_level="warning", ws="auto",
-                             ssl_certfile=str(self._cert_path))
+        self._loop = asyncio.get_running_loop()
+        while not self._sock:                # no phone paired yet: keep the port closed
+            await asyncio.sleep(0.25)
+        # proxy_headers off: a header must never decide where a request came from.
+        cfg = uvicorn.Config(LocalNetworkOnly(self.app), log_level="warning", ws="auto",
+                             proxy_headers=False, ssl_certfile=str(self._cert_path))
         server = uvicorn.Server(cfg)
         # Uvicorn's own signal handlers would steal Ctrl+C from AURON.
         server.install_signal_handlers = lambda: None

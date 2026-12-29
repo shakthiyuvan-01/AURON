@@ -506,6 +506,7 @@ _ICON_SVG: dict[str, str] = {
     "key":         '<path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/>',
     "map-pin":     '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
     "shield":      '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    "lock":        '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
     "speaker":     '<path d="M12 2a3 3 0 0 1 3 3v7a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/>',
     "volume-2":    '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>',
     "volume-x":    '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>',
@@ -2905,11 +2906,11 @@ class SetupOverlay(QWidget):
 class RemoteKeyOverlay(QWidget):
     closed = pyqtSignal()
 
-    _OW, _OH = 400, 520
+    _OW, _OH = 400, 560
 
     def __init__(self, url: str, key: str, auto_login_url: str = "",
                  manual_url: str = "", expiry_secs: int = 600, status: str = "",
-                 parent=None):
+                 trust_url: str = "", fingerprint: str = "", parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(f"""
@@ -2924,6 +2925,10 @@ class RemoteKeyOverlay(QWidget):
         self._on_new_key      = None
         self._auto_login_url  = auto_login_url
         self._manual_url      = manual_url or url
+        self._trust_url       = trust_url
+        self._fingerprint     = fingerprint
+        self._trusting        = False
+        self._status          = status or "Phone must be on the same Wi-Fi as this PC."
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(26, 18, 26, 18)
@@ -2957,9 +2962,10 @@ class RemoteKeyOverlay(QWidget):
 
         self._update_qr(auto_login_url)
 
-        lay.addWidget(_lbl("Scan with your phone camera to connect", 8, color=C.TEXT_DIM))
-        self._status_lbl = _lbl(status or "Phone must be on the same Wi-Fi as this PC.",
-                                8, color=C.TEXT_MED)
+        self._scan_lbl = _lbl("", 8, color=C.TEXT_DIM)
+        lay.addWidget(self._scan_lbl)
+        self._status_lbl = _lbl("", 8, color=C.TEXT_MED)
+        self._status_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         lay.addWidget(self._status_lbl)
 
         sep2 = QFrame(); sep2.setFrameShape(QFrame.Shape.HLine)
@@ -3017,6 +3023,15 @@ class RemoteKeyOverlay(QWidget):
         new_btn.clicked.connect(self._refresh_key)
         btn_row.addWidget(new_btn)
 
+        self._trust_btn = QPushButton()
+        self._trust_btn.setFixedHeight(30)
+        self._trust_btn.setFont(new_btn.font())
+        self._trust_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._trust_btn.setStyleSheet(new_btn.styleSheet())
+        self._trust_btn.clicked.connect(lambda: self._show_trust(not self._trusting))
+        self._trust_btn.setVisible(bool(trust_url and fingerprint))
+        btn_row.addWidget(self._trust_btn)
+
         close_btn = QPushButton("DISMISS")
         close_btn.setFixedHeight(30)
         close_btn.setFont(_font(7, QFont.Weight.DemiBold))
@@ -3036,6 +3051,21 @@ class RemoteKeyOverlay(QWidget):
         self._ctimer.timeout.connect(self._tick)
         self._ctimer.start(1000)
         self._tick()
+        self._show_trust(False)
+
+    def _show_trust(self, on: bool) -> None:
+        """Swap between the pairing QR and the one that installs AURON's certificate."""
+        self._trusting = on
+        self._trust_btn.setText("BACK TO PAIRING" if on else "STOP THE WARNING")
+        if on:
+            self._scan_lbl.setText("Scan to install this computer's certificate, then pair")
+            half = self._fingerprint.replace(":", " ")
+            self._status_lbl.setText("Trust it only if the phone shows this SHA-256 fingerprint:\n"
+                                     f"{half[:47]}\n{half[48:]}")
+        else:
+            self._scan_lbl.setText("Scan with your phone camera to connect")
+            self._status_lbl.setText(self._status)
+        self._update_qr(self._trust_url if on else (self._auto_login_url or self._manual_url))
 
     def set_new_key_callback(self, fn) -> None:
         self._on_new_key = fn
@@ -3104,6 +3134,7 @@ class RemoteKeyOverlay(QWidget):
         self._qr_label.setStyleSheet(
             f"color: {C.GREEN}; background: #00140A; border-radius: 12px;"
         )
+        self._trust_btn.hide()
         self._timer_lbl.setText("Phone connected — AURON ready")
         self._timer_lbl.setStyleSheet(f"color: {C.GREEN}; background: transparent;")
 
@@ -3116,14 +3147,17 @@ class RemoteKeyOverlay(QWidget):
                 auto   = result[2] if len(result) >= 3 else ""
                 manual = result[3] if len(result) >= 4 else url
                 if len(result) >= 5 and result[4]:
-                    self._status_lbl.setText(result[4])
+                    self._status = result[4]
+                if len(result) >= 7:
+                    self._trust_url, self._fingerprint = result[5], result[6]
                 self._manual_url     = manual or url
                 self._url_lbl.setText(self._manual_url)
                 self._key_lbl.setText(key)
                 self._auto_login_url = auto
                 self._qr_label.setStyleSheet(
                     "background: white; border-radius: 12px; padding: 4px;")
-                self._update_qr(auto or url)
+                self._trust_btn.setVisible(bool(self._trust_url and self._fingerprint))
+                self._show_trust(False)
                 self._expiry = time.time() + 600
                 self._key_lbl.setStyleSheet(f"""
                     color: {C.ACC};
@@ -3489,6 +3523,7 @@ class SettingsOverlay(QWidget):
     reset_onboarding_requested = None  # callable: () -> None
     performance_changed = None  # callable: (quality, fps, ambient_glow) -> None
     check_updates_requested = None  # callable: () -> None (runs the updater now)
+    forget_phones_requested = None  # callable: () -> int (phones that were unpaired)
 
     _OW, _OH = 820, 600
 
@@ -3659,6 +3694,7 @@ class SettingsOverlay(QWidget):
                             ("file-text", "Notes"),
                             ("volume-2", "Audio"),
                             ("smartphone", "Remote"),
+                            ("lock", "Security"),
                             ("users", "Social"),
                             ("refresh", "Updates")]:
             btn = _NavButton(icon, label)
@@ -3685,6 +3721,7 @@ class SettingsOverlay(QWidget):
         self._build_notes_page()
         self._build_audio_page()
         self._build_remote_page()
+        self._build_security_page()
         self._build_social_page()
         self._build_updates_page()
         body.addWidget(self._stack, stretch=1)
@@ -4651,7 +4688,99 @@ class SettingsOverlay(QWidget):
         btn.clicked.connect(self.remoteRequested.emit)
         rl.addWidget(btn)
         lay.addWidget(rbox)
+
+        box, bl = self._make_field(
+            "x", "PAIRED PHONES",
+            "Lost a phone, or lent one? This signs every phone out at once. "
+            "A phone that isn't used for 30 days is forgotten on its own.")
+        self._forget_btn = self._ghost_btn("FORGET PAIRED PHONES")
+        self._forget_btn.clicked.connect(self._on_forget_phones)
+        self._forget_armed = False
+        self._forget_note = self._note()
+        bl.addWidget(self._forget_btn)
+        bl.addWidget(self._forget_note)
+        lay.addWidget(box)
         lay.addStretch(1)
+
+    def _on_forget_phones(self):
+        if not self._forget_armed:
+            self._forget_armed = True
+            self._forget_btn.setText("CLICK TO CONFIRM")
+            QTimer.singleShot(4000, self._disarm_forget)
+            return
+        self._disarm_forget()
+        if not self.forget_phones_requested:
+            self._set_note(self._forget_note, False, "The phone remote is not running.")
+            return
+        n = self.forget_phones_requested()
+        self._set_note(self._forget_note, True,
+                       f"{n} phone{'s' if n != 1 else ''} signed out." if n else "No phone was paired.")
+
+    def _disarm_forget(self):
+        self._forget_armed = False
+        try:
+            self._forget_btn.setText("FORGET PAIRED PHONES")
+        except RuntimeError:          # settings closed meanwhile
+            pass
+
+    _LOCKS = [("off", "Off — AURON opens straight away"),
+              ("password", "Password"),
+              ("face", "Face, or the password")]
+
+    def _build_security_page(self):
+        scroll, lay = self._page()
+        self._stack.addWidget(scroll)
+        lay.addLayout(self._page_title(
+            "SECURITY", "Keep other people who use this computer out of AURON."))
+
+        from core import face_lock
+        box, bl = self._make_field(
+            "lock", "START-UP LOCK",
+            "AURON does not listen, answer or connect to your phone until it is unlocked. "
+            "Face scans stay on this computer; a photo of you may fool the camera, so "
+            "choose Password if that matters.")
+        self._lock_mode = self._choice(self._LOCKS, face_lock.lock_mode())
+        bl.addWidget(self._lock_mode)
+        lay.addWidget(box)
+
+        self._lock_current = self._secret(placeholder="Current password")
+        self._lock_new = self._secret(placeholder=f"New password ({face_lock.MIN_PASSWORD} characters or more)")
+        self._lock_repeat = self._secret(placeholder="New password again")
+        box, bl = self._make_field("key", "PASSWORD", "Leave the new password empty to keep the one you have.")
+        for field in (self._lock_current, self._lock_new, self._lock_repeat):
+            bl.addWidget(field)
+        lay.addWidget(box)
+
+        apply_btn = self._ghost_btn("APPLY LOCK")
+        apply_btn.clicked.connect(self._apply_lock)
+        self._lock_note = self._note()
+        lay.addWidget(apply_btn)
+        lay.addWidget(self._lock_note)
+        self._sync_lock()
+        lay.addStretch(1)
+
+    def _sync_lock(self):
+        from core import face_lock
+        self._lock_current.setVisible(face_lock.lock_mode() != "off")
+        for field in (self._lock_current, self._lock_new, self._lock_repeat):
+            field.clear()
+
+    def _apply_lock(self):
+        from core import face_lock
+        mode = self._lock_mode.currentData()
+        try:
+            face_lock.set_lock(mode, self._lock_new.text(), self._lock_repeat.text(),
+                               self._lock_current.text())
+        except (ValueError, OSError) as e:
+            self._set_note(self._lock_note, False, str(e))
+            return
+        self._sync_lock()
+        self._set_note(self._lock_note, True, {
+            "off": "Lock is off.",
+            "password": "AURON asks for your password the next time it starts.",
+            "face": "The next time AURON starts, enter your password once and it records your face.",
+        }[mode] if mode != "face" or not face_lock.is_enrolled()
+            else "AURON looks for your face the next time it starts.")
 
     def _build_social_page(self):
         scroll, lay = self._page()
@@ -5478,6 +5607,7 @@ class MainWindow(QMainWindow):
 
         self.on_text_command  = None
         self.on_remote_clicked = None   # callable: () -> (url, key) | None
+        self.on_forget_phones  = None   # callable: () -> int
         self.on_screen_captured = None  # callable: (image_bytes, mime) -> None
         self.on_interrupt       = None  # callable: () -> None
         self.on_live_screen     = None  # callable: (image_bytes, mime) -> None
@@ -5576,9 +5706,13 @@ class MainWindow(QMainWindow):
         self.on_onboarded = None          # callable(greeting) set by main.py
         self._pending_greeting = ""
         self._ready = self._check_config() and not self._needs_onboarding()
-        # AURON opens straight to the main window: no face scan or password.
-        self._unlocked = True
-        if not self._ready:
+        # The lock is optional and off by default (Settings → Security).
+        from core import face_lock
+        self._face_lock: QWidget | None = None
+        self._unlocked = face_lock.lock_mode() == "off"
+        if not self._unlocked:
+            self._show_face_lock(face_lock.lock_mode())
+        elif not self._ready:
             self._show_setup()
 
         sc_mute = QShortcut(QKeySequence("F4"), self)
@@ -5635,7 +5769,7 @@ class MainWindow(QMainWindow):
             toast.reposition()
         if hasattr(self, '_ambient'):
             self._ambient.setGeometry(cw.rect())
-        if getattr(self, '_face_lock', None) is not None and self._face_lock.isVisible():
+        if getattr(self, '_face_lock', None) is not None:
             self._face_lock.setGeometry(cw.rect())
         if self._overlay and self._overlay.isVisible():
             ow, oh = 460, 420
@@ -5786,6 +5920,7 @@ class MainWindow(QMainWindow):
         ov.autostart_requested = self._toggle_autostart
         ov.reset_onboarding_requested = self.reset_onboarding
         ov.performance_changed = self._apply_performance
+        ov.forget_phones_requested = self.on_forget_phones
         ov.check_updates_requested = (lambda: self._updates.check_now()) \
             if getattr(self, "_updates", None) else None
         ov.refresh_autostart()
@@ -6521,7 +6656,9 @@ class MainWindow(QMainWindow):
         cw  = self.centralWidget()
         ow, oh = RemoteKeyOverlay._OW, RemoteKeyOverlay._OH
         ov  = RemoteKeyOverlay(url, key, auto_login_url=auto, manual_url=manual,
-                               expiry_secs=600, status=status, parent=cw)
+                               expiry_secs=600, status=status,
+                               trust_url=result[5] if len(result) >= 7 else "",
+                               fingerprint=result[6] if len(result) >= 7 else "", parent=cw)
         ov.set_new_key_callback(self.on_remote_clicked)
         ov.setGeometry(
             (cw.width()  - ow) // 2,
@@ -6635,25 +6772,34 @@ class MainWindow(QMainWindow):
         except Exception:
             return False
 
-    def _show_face_lock(self):
-        try:
-            from core.face_lock_ui import FaceLockOverlay
-        except Exception as e:
-            # Never leave the owner locked out because of a missing dependency.
-            print(f"[FaceLock] Disabled: {e}")
-            self._on_face_unlocked("unavailable")
-            return
+    def _set_covered(self, covered: bool):
+        """While locked, nothing under the lock screen takes the keyboard either."""
+        for w in self.centralWidget().findChildren(
+                QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly):
+            if w is not self._face_lock:
+                w.setEnabled(not covered)
+        for sc in self.findChildren(QShortcut):
+            sc.setEnabled(not covered)
+
+    def _show_face_lock(self, mode: str):
+        from core.face_lock_ui import FaceLockOverlay
         cw = self.centralWidget()
-        ov = FaceLockOverlay(cw)
+        ov = FaceLockOverlay(cw, mode)
         ov.setGeometry(cw.rect())
         ov.unlocked.connect(self._on_face_unlocked)
         self._face_lock = ov
+        self._set_covered(True)
+        # Shortcuts are created after this, at the end of __init__.
+        QTimer.singleShot(0, lambda: self._set_covered(not self._unlocked))
         ov.start()
 
     def _on_face_unlocked(self, how: str):
+        self._unlocked = True
+        self._set_covered(False)
         if self._face_lock is not None:
             self._face_lock.hide()
-        self._unlocked = True
+            self._face_lock.deleteLater()
+            self._face_lock = None
         from core.user_profile import address_name as _user_name
         msg = {
             "enrolled": f"SYS: Face enrolled. Welcome, {_user_name()}.",
@@ -6885,6 +7031,14 @@ class JarvisUI:
     @on_remote_clicked.setter
     def on_remote_clicked(self, cb):
         self._win.on_remote_clicked = cb
+
+    @property
+    def on_forget_phones(self):
+        return self._win.on_forget_phones
+
+    @on_forget_phones.setter
+    def on_forget_phones(self, cb):
+        self._win.on_forget_phones = cb
 
     @property
     def on_screen_captured(self):

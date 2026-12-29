@@ -48,7 +48,8 @@ def _load_json(path: Path, fallback: dict[str, Any] | None = None) -> dict[str, 
 
 
 def _get_api_key() -> str:
-    data = _load_json(API_CONFIG_PATH)
+    from core.safe_store import read_json
+    data = read_json(API_CONFIG_PATH)
     return str(data.get("gemini_api_key", "")).strip()
 
 

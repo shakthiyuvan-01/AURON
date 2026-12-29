@@ -60,8 +60,10 @@ def _replace(src: Path, dst: Path) -> None:
 
 def _write_text(path: Path, text: str) -> None:
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    mode = 0o600 if _holds_secrets(path) else 0o666
+    tmp.unlink(missing_ok=True)       # left by a crash: its access mode may differ
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), "w", encoding="utf-8") as f:
             f.write(text)
             f.flush()
             os.fsync(f.fileno())      # the rename must never land before the data
@@ -71,13 +73,47 @@ def _write_text(path: Path, text: str) -> None:
 
 
 def write_json(path: Path | str, data: Any, indent: int = 2) -> None:
-    """Save ``data``; a crash at any moment leaves a readable copy. Raises OSError."""
+    """Save ``data``; a crash at any moment leaves a readable copy. Raises OSError.
+    API keys are encrypted on the way out and decrypted by ``load_json``."""
     path = Path(path)
+    with _lock:
+        if _holds_secrets(path) and isinstance(data, dict):
+            data = _sealed(path, data)
+        _write_both(path, data, indent)
+
+
+def _write_both(path: Path, data: Any, indent: int = 2) -> None:
     text = json.dumps(data, indent=indent, ensure_ascii=False) + "\n"
     with _lock:
         path.parent.mkdir(parents=True, exist_ok=True)
         _write_text(backup_path(path), text)
         _write_text(path, text)
+
+
+# ── API keys inside a JSON file (see core/secret_store.py) ───────────────────
+
+def _holds_secrets(path: Path) -> bool:
+    return path.name.startswith("api_keys.json")
+
+
+def _sealed(path: Path, data: dict) -> dict:
+    from core import secret_store
+    try:
+        locked = secret_store.open_settings(_parse(path, dict))[1]
+    except (OSError, ValueError):
+        locked = {}
+    try:
+        data = secret_store.seal_settings(data)
+    except Exception as e:            # losing the user's keys would be worse
+        print(f"[Secrets] {path.name} is saved without encryption: {e}")
+    return secret_store.keep_locked(data, locked)
+
+
+def _opened(path: Path, data: Any) -> Any:
+    if not (_holds_secrets(path) and isinstance(data, dict)):
+        return data
+    from core import secret_store
+    return secret_store.open_settings(data)[0]
 
 
 def _read_bytes(path: Path) -> bytes:
@@ -122,7 +158,7 @@ def load_json(path: Path | str, kind: type | tuple[type, ...] = dict) -> Any:
         try:
             data = _parse(path, kind)
             _refresh_copy(path)
-            return data
+            return _opened(path, data)
         except FileNotFoundError:
             return empty()
         except ValueError as e:       # JSONDecodeError and UnicodeDecodeError too
@@ -137,10 +173,10 @@ def load_json(path: Path | str, kind: type | tuple[type, ...] = dict) -> Any:
             print(f"[Storage] {path.name} was unreadable ({reason}) and had no good copy. "
                   f"It is kept as {kept.name}; starting with defaults.")
             return empty()
-        write_json(path, data)
+        _write_both(path, data)
         print(f"[Storage] {path.name} was unreadable ({reason}); restored the last good copy. "
               f"The damaged file is kept as {kept.name}.")
-        return data
+        return _opened(path, data)
 
 
 def read_json(path: Path | str, kind: type | tuple[type, ...] = dict) -> Any:

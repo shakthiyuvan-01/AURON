@@ -32,8 +32,14 @@ import os as _genai_os
 _genai_os.environ.setdefault("GOOGLE_GENAI_API_VERSION", "v1beta")
 
 # ── Load .env for multi-provider support ──────────────────────────────────
-from dotenv import load_dotenv
-load_dotenv()
+from dotenv import find_dotenv, load_dotenv
+_env_path = find_dotenv()
+load_dotenv(_env_path)
+# Keys are encrypted on disk: open them for this run, and encrypt any that an
+# earlier version saved, or a person typed in, as plain text.
+from core import secret_store as _secret_store
+_secret_store.open_environment()
+_secret_store.protect_saved_keys(Path(__file__).resolve().parent / "config", _env_path)
 # Also merge existing api_keys.json values into os.environ
 try:
     _api_config = Path(__file__).resolve().parent / "config" / "api_keys.json"
@@ -170,8 +176,8 @@ def _get_api_key() -> str:
     key = _os.environ.get("GEMINI_API_KEY", "").strip()
     if key:
         return key
-    with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)["gemini_api_key"]
+    from core.safe_store import read_json
+    return read_json(API_CONFIG_PATH)["gemini_api_key"]
 
 
 def _load_system_prompt() -> str:
@@ -1567,8 +1573,8 @@ class JarvisLive:
         # long. Two minutes was too short: every new reply got chopped again.
         self._barge_echo_hold_s = 900.0
         try:
-            import json as _json
-            _voice_cfg = _json.loads(API_CONFIG_PATH.read_text(encoding="utf-8"))
+            from core.safe_store import read_json
+            _voice_cfg = read_json(API_CONFIG_PATH)
             self._barge_in_enabled = bool(_voice_cfg.get("barge_in", True))
             self._barge_cut_s = float(_voice_cfg.get("barge_in_cut_seconds", 1.1))
             self._barge_pause_s = float(_voice_cfg.get("barge_in_pause_seconds", 0.35))
@@ -1595,6 +1601,7 @@ class JarvisLive:
         except Exception as galaxy_error:
             print(f"[Galaxy] host hooks skipped: {galaxy_error}")
         self.ui.on_remote_clicked = self._make_remote_key
+        self.ui.on_forget_phones = self._forget_phones
         self.ui.on_screen_captured = self._on_screen_captured
         self.ui.on_interrupt       = self.interrupt
         self.ui.on_live_screen     = self._on_live_screen_captured
@@ -1662,13 +1669,15 @@ class JarvisLive:
     def _make_remote_key(self):
         """Called from Qt main thread when user presses Remote Control.
 
-        Returns (url, key, auto_login_url, manual_url, status) or None.
+        Returns (url, key, auto_login_url, manual_url, status, trust_url,
+        certificate fingerprint) or None.
         """
         if self._dashboard is None:
             reason = getattr(self, "_dashboard_error", "") or (
                 'Run: pip install fastapi "uvicorn[standard]" cryptography')
             self.ui.write_log(f"SYS: Phone remote unavailable. {reason}")
             return None
+        key = self._dashboard.new_key()      # also opens the port, the first time
         if self._dashboard.error:
             self.ui.write_log(f"SYS: Phone remote unavailable. {self._dashboard.error}")
             return None
@@ -1688,11 +1697,19 @@ class JarvisLive:
                 elif result.startswith("error"):
                     print(f"[Dashboard] firewall check: {result}")
             ensure_firewall_rule_async(_report)
-        key    = self._dashboard.new_key()
         url    = self._dashboard.get_url()
         auto   = self._dashboard.get_auto_login_url(key)
         manual = self._dashboard.get_manual_url()
-        return url, key, auto, manual, self._dashboard.status_text()
+        return (url, key, auto, manual, self._dashboard.status_text(),
+                self._dashboard.get_trust_url(), self._dashboard.get_fingerprint())
+
+    def _forget_phones(self) -> int:
+        """Settings → Remote: unpair every phone. Returns how many there were."""
+        if self._dashboard is None:
+            return 0
+        count = self._dashboard.paired_count
+        self._dashboard.forget_devices()
+        return count
 
     def _transcription_config(self):
         """Transcriber settings: hint English when English-only listening is on.
@@ -1926,7 +1943,8 @@ class JarvisLive:
         # Honor the TTS provider selected in api_keys.json.
         try:
             cfg_path = BASE_DIR / "core" / "config" / "api_keys.json"
-            tts_config = _json.loads(cfg_path.read_text(encoding="utf-8"))
+            from core.safe_store import read_json
+            tts_config = read_json(cfg_path)
         except Exception as e:
             print(f"[TTS] Could not load configured voice provider: {e}")
             return "configured", {"tts_engine": "kokoro"}
@@ -2254,8 +2272,8 @@ class JarvisLive:
         """Warm the configured engine or its local Kokoro fallback at startup."""
         try:
             cfg_path = BASE_DIR / "core" / "config" / "api_keys.json"
-            import json as _json
-            config = _json.loads(cfg_path.read_text(encoding="utf-8"))
+            from core.safe_store import read_json
+            config = read_json(cfg_path)
             engine_name = str(config.get("tts_engine", "")).strip().lower()
             if engine_name in {"gemini", "kokoro"}:
                 kokoro_config = (
@@ -2705,7 +2723,8 @@ class JarvisLive:
 
             # Read API key and voice config
             cfg_path = BASE_DIR / "core" / "persona" / "persona_config.json"
-            api_cfg = _json.loads((BASE_DIR / "core" / "config" / "api_keys.json").read_text(encoding="utf-8"))
+            from core.safe_store import read_json
+            api_cfg = read_json(BASE_DIR / "core" / "config" / "api_keys.json")
             api_key = api_cfg.get("elevenlabs_api_key", "")
 
             if not api_key:
@@ -5271,8 +5290,8 @@ class JarvisLive:
         """Microphone Live models; a "gemini_live_model" in api_keys.json goes first."""
         models = list(self._GEMINI_MIC_MODELS)
         try:
-            with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
-                custom = str(json.load(f).get("gemini_live_model", "") or "").strip()
+            from core.safe_store import read_json
+            custom = str(read_json(API_CONFIG_PATH).get("gemini_live_model", "") or "").strip()
         except Exception:
             custom = ""
         if custom.startswith("models/"):

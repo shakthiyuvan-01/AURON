@@ -12,20 +12,81 @@ def _tmp_store(tmp_path, monkeypatch):
     monkeypatch.setenv("AURON_FACE_LOCK_DIR", str(tmp_path))
 
 
-def test_password_seeded_as_hash_only():
-    fl.ensure_password_seeded()
-    rec = json.loads(fl._password_file().read_text(encoding="utf-8"))
-    assert set(rec) == {"algo", "iterations", "salt", "hash"}
-    assert rec["hash"] == fl._SEED["hash"]
-    assert not fl.check_password("")
-    assert not fl.check_password("wrong-password")
+def test_no_password_works_until_the_owner_sets_one():
+    assert not fl.password_is_set() and fl.lock_mode() == "off"
+    assert not fl.check_password("") and not fl.check_password("anything")
 
 
-def test_set_password_replaces_seed():
+def test_built_in_password_of_earlier_versions_no_longer_counts():
+    fl._password_file().write_text(json.dumps(
+        {"salt": fl._RETIRED_SALT, "hash": "00" * 32, "iterations": 1}))
+    assert not fl.password_is_set()
+
+
+def test_password_is_stored_as_a_hash():
     fl.set_password("new-secret")
+    assert "new-secret" not in fl._password_file().read_text()
     assert fl.check_password("new-secret")
     assert not fl.check_password("new-secret ")
-    assert fl._load_password_record()["hash"] != fl._SEED["hash"]
+
+
+def test_lock_needs_a_password_and_the_current_one_to_change():
+    for bad in (("password",), ("face", "short", "short"), ("password", "secret-1", "secret-2")):
+        with pytest.raises(ValueError):
+            fl.set_lock(*bad)
+        assert fl.lock_mode() == "off"
+    fl.set_lock("password", "secret-1", "secret-1")
+    assert fl.lock_mode() == "password"
+    for current in ("", "wrong"):
+        with pytest.raises(ValueError):
+            fl.set_lock("off", current=current)
+        with pytest.raises(ValueError):
+            fl.set_lock("password", "stranger", "stranger", current=current)
+    fl.set_lock("face", current="secret-1")
+    assert fl.lock_mode() == "face" and fl.check_password("secret-1")
+    fl.set_lock("off", current="secret-1")
+    assert fl.lock_mode() == "off"
+
+
+def _qt():
+    pytest.importorskip("PyQt6.QtWidgets")
+    from PyQt6.QtWidgets import QApplication
+    global _app            # Qt crashes if its application object is collected
+    _app = QApplication.instance() or QApplication([])
+    return _app
+
+
+def test_lock_screen_opens_only_with_the_password(monkeypatch):
+    app = _qt()
+    from core.face_lock_ui import FaceLockOverlay
+    fl.set_lock("password", "secret-1", "secret-1")
+    ov, opened = FaceLockOverlay(None, "password"), []
+    monkeypatch.setattr(ov, "_start_worker", lambda: pytest.fail("password lock used the camera"))
+    ov.unlocked.connect(opened.append)
+    ov.start()
+    ov._pw.setText("wrong")
+    ov._submit_password()
+    assert not ov._finished
+    ov._pw.setText("secret-1")
+    ov._submit_password()
+    assert ov._finished
+    from PyQt6.QtTest import QTest
+    QTest.qWait(600)
+    assert opened == ["password"]
+    app.processEvents()
+
+
+def test_a_stranger_cannot_record_their_face_first(monkeypatch):
+    _qt()
+    from core.face_lock_ui import FaceLockOverlay
+    fl.set_lock("face", "secret-1", "secret-1")
+    ov, scans = FaceLockOverlay(None, "face"), []
+    monkeypatch.setattr(ov, "_start_worker", lambda: scans.append(1))
+    ov.start()
+    assert not scans
+    ov._pw.setText("secret-1")
+    ov._submit_password()
+    assert scans == [1] and not ov._finished
 
 
 def test_enrollment_round_trip_and_reset():
@@ -60,10 +121,9 @@ def test_unreadable_enrollment_fails_closed():
     assert fl.load_enrollment() is None   # the lock screen then refuses face unlock
 
 
-def test_old_enrollment_needs_password_before_re_enrolling():
+def test_old_enrollment_is_never_trusted():
     fl._legacy_face_file().write_bytes(b"v1")
     assert not fl.is_enrolled()
-    assert fl.needs_password_to_enroll()
 
 
 def test_inconsistent_enrollment_is_rejected():

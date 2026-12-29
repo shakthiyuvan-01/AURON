@@ -95,10 +95,13 @@ class PhoneRemoteTests(unittest.TestCase):
         import threading
         import requests
         server = self.server
+        server.new_key()                # the port stays closed until a phone is wanted
         thread = threading.Thread(target=lambda: asyncio.run(server.serve()), daemon=True)
         thread.start()
         base = f"127.0.0.1:{server.port}"
-        cert = str(server._cert_path)
+        from cryptography.hazmat.primitives.serialization import Encoding
+        cert = str(Path(self.tmp.name) / "ca.pem")       # what a phone installs from /trust
+        Path(cert).write_bytes(server._ca_cert.public_bytes(Encoding.PEM))
         with requests.Session() as http:
             http.trust_env = False
             self.assertTrue(http.get(f"https://{base}/health", verify=cert, timeout=10).json()["ok"])
@@ -113,6 +116,105 @@ class PhoneRemoteTests(unittest.TestCase):
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         path.write_text("broken")
         self.assertIn(b"BEGIN CERTIFICATE", self.srv.ensure_cert().read_bytes())
+
+    def test_port_opens_only_when_a_phone_needs_it(self):
+        self.assertIsNone(self.server._sock)
+        self.server.new_key()
+        self.assertIsNotNone(self.server._sock)
+        self._login_with_qr()
+        self.server._sock.close()
+        restarted = self.srv.DashboardServer()       # a paired phone may come back
+        self.assertIsNotNone(restarted._sock)
+        restarted._sock.close()
+
+    def test_certificate_is_signed_by_an_authority_limited_to_private_addresses(self):
+        import datetime
+        import ipaddress
+        from cryptography import x509
+        from cryptography.x509 import verification as v
+        ca_key, ca = self.srv.ensure_ca()
+        self.assertEqual(self.srv.ensure_ca()[1], ca)
+        got = self.client.get("/auron-remote.crt")
+        self.assertEqual(x509.load_der_x509_certificate(got.content), ca)
+        self.assertNotIn(b"PRIVATE", got.content)
+        self.assertNotIn("PRIVATE", self.srv._ca_file().read_text())
+        self.assertEqual(self.server.get_fingerprint().count(":"), 31)
+        self.assertEqual(self.client.get("/trust").status_code, 200)
+
+        verifier = lambda subject: (v.PolicyBuilder().store(v.Store([ca])).build_server_verifier(subject))
+        leaf = x509.load_pem_x509_certificate(self.server._cert_path.read_bytes())
+        verifier(x509.IPAddress(ipaddress.ip_address("127.0.0.1"))).verify(leaf, [])
+        # The same authority must not be able to vouch for a real website.
+        from cryptography.hazmat.primitives import hashes
+        fake = (self.srv._new_cert("x", ca.subject, leaf.public_key(), 30)
+                .add_extension(x509.SubjectAlternativeName([x509.DNSName("google.com")]), False)
+                .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), False)
+                .add_extension(x509.ExtendedKeyUsage([x509.oid.ExtendedKeyUsageOID.SERVER_AUTH]), False)
+                .sign(ca_key, hashes.SHA256()))
+        with self.assertRaises(v.VerificationError):
+            verifier(x509.DNSName("google.com")).verify(fake, [])
+
+    def test_certificate_follows_the_address_and_keeps_known_ones(self):
+        from unittest import mock
+        from cryptography import x509
+        def ips(at):
+            with mock.patch.object(self.srv, "_candidate_ips", return_value=[at]):
+                return self.srv._cert_ips(x509.load_pem_x509_certificate(self.srv.ensure_cert().read_bytes()))
+        self.assertIn("192.168.1.5", ips("192.168.1.5"))
+        self.assertLessEqual({"10.0.0.9", "192.168.1.5"}, set(ips("10.0.0.9")))
+        before = self.server._cert_path.read_bytes()
+        ips("192.168.1.5")
+        self.assertEqual(self.server._cert_path.read_bytes(), before)
+
+    def test_only_the_local_network_gets_an_answer(self):
+        def status(host):
+            c = TestClient(self.srv.LocalNetworkOnly(self.server.app), client=(host, 5000))
+            return c.get("/health", headers={"X-Forwarded-For": "192.168.1.5"}).status_code
+        for host in ("192.168.1.5", "10.0.0.2", "127.0.0.1"):
+            self.assertEqual(status(host), 200, host)
+        for host in ("8.8.8.8", "100.64.0.1", "169.254.1.1", ""):
+            self.assertEqual(status(host), 403, host)
+        from starlette.websockets import WebSocketDisconnect
+        c = TestClient(self.srv.LocalNetworkOnly(self.server.app), client=("8.8.8.8", 5000))
+        with self.assertRaises(WebSocketDisconnect):
+            with c.websocket_connect("/ws"):
+                pass
+
+    def test_forgetting_phones_signs_them_out_now(self):
+        _, r = self._login_with_qr()
+        hdr = {"Authorization": f"Bearer {r['token']}"}
+        self.assertEqual(self.client.get("/api/events", headers=hdr).status_code, 200)
+        self.assertEqual(self.server.paired_count, 1)
+        self.server.forget_devices()
+        self.assertEqual(self.client.get("/api/events", headers=hdr).status_code, 401)
+        self.assertEqual(self._device_login(r).status_code, 401)
+
+    def _device_login(self, r):
+        return self.client.post("/api/device-login", json={"device_token": r["device_token"]})
+
+    def test_unused_phone_has_to_pair_again(self):
+        _, r = self._login_with_qr()
+        phone = next(iter(self.server._device_sessions.values()))
+        phone["seen"] -= (self.srv.DEVICE_IDLE_DAYS - 1) * 86400
+        self.assertEqual(self._device_login(r).status_code, 200)     # and is fresh again
+        self.assertEqual(self._device_login(r).status_code, 200)
+        phone["seen"] -= (self.srv.DEVICE_IDLE_DAYS + 1) * 86400
+        self.assertEqual(self._device_login(r).status_code, 401)
+
+    def test_saved_phones_cannot_be_used_by_whoever_reads_the_file(self):
+        key, r = self._login_with_qr()
+        text = self.srv._devices_file().read_text()
+        self.assertNotIn(r["device_token"], text)
+        self.assertNotIn(f'"{key}"', text)
+
+    def test_phones_paired_with_an_earlier_version_stay_paired(self):
+        import json
+        self.srv._devices_file().write_text(json.dumps({"old-token": {"key": "ABC234", "paired": 1.0}}))
+        server = self.srv.DashboardServer()
+        server._sock.close()
+        d = TestClient(server.app).post("/api/device-login", json={"device_token": "old-token"}).json()
+        self.assertEqual(d["key"], "ABC234")
+        self.assertNotIn("old-token", self.srv._devices_file().read_text())
 
     def test_no_plain_http_fallback_without_certificate(self):
         from unittest import mock

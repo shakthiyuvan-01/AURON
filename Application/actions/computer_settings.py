@@ -1,5 +1,4 @@
 #computer_settings.py
-import json
 import re
 import os
 import sys
@@ -41,8 +40,8 @@ def _get_base_dir() -> Path:
 
 def _get_api_key() -> str:
     path = _get_base_dir() / "core" / "config" / "api_keys.json"
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)["gemini_api_key"]
+    from core.safe_store import read_json
+    return read_json(path)["gemini_api_key"]
 
 def _get_macos_wifi_interface() -> str:
     try:

@@ -26,7 +26,7 @@ AURON is Yuvan's project. Parts of it are adapted from open projects by FatihMak
 
 ## 1. What AURON is
 
-AURON is an AI assistant that lives on your Windows PC. You talk to it with your voice or type to it, and it answers out loud in its own voice, **Iris**. AURON opens straight to its main screen: there is no face scan or password to get in. It uses online AI services (Gemini and Xkiro) for its brain, and can also use a free AI model that runs on your own computer (Ollama), so it keeps working when the internet doesn't. The first time AURON starts on a new computer, it asks who you are and how you'd like it to talk. After that it calls you by your name.
+AURON is an AI assistant that lives on your Windows PC. You talk to it with your voice or type to it, and it answers out loud in its own voice, **Iris**. AURON opens straight to its main screen, or, if you turn the lock on, asks for your password or face first. It uses online AI services (Gemini and Xkiro) for its brain, and can also use a free AI model that runs on your own computer (Ollama), so it keeps working when the internet doesn't. The first time AURON starts on a new computer, it asks who you are and how you'd like it to talk. After that it calls you by your name.
 
 ### What AURON can do
 
@@ -173,7 +173,7 @@ It finds Python 3.11 or 3.12 (and installs it with Homebrew if you have Homebrew
 
 ## 3. First-run setup (what you will see)
 
-When AURON starts on a new computer, a **Welcome to AURON** window walks you through five short steps. There is no face scan or password: after this, AURON opens straight to its main screen every time. It takes about 5 minutes and only happens once.
+When AURON starts on a new computer, a **Welcome to AURON** window walks you through six short steps. One of them offers an optional start-up lock; if you leave it off, AURON opens straight to its main screen every time. It takes about 5 minutes and only happens once.
 
 ![AURON's first-run window](docs/images/onboarding-first-run.png)
 
@@ -187,7 +187,7 @@ AURON's brain runs on online AI services. Each service gives you a free **API ke
 | **Xkiro API key** | Backup brain when Gemini is busy | [Section 5](#5-how-to-get-an-xkiro-api-key) |
 | **Another API** (optional) | Pick one: OpenRouter (free models), Groq (fast screen vision), AI/ML API, or Composio (Gmail, Drive and other apps) | The **How to get it?** link beside the field |
 
-Each field has a **How to get it?** link that opens the right page. You can skip any key (AURON warns you once) and add it later in **Settings → Providers**. Keys are saved only on your computer, in `Application\core\config\api_keys.json` and `Application\.env`.
+Each field has a **How to get it?** link that opens the right page. You can skip any key (AURON warns you once) and add it later in **Settings → Providers**. Keys are saved only on your computer, in `Application\core\config\api_keys.json` and `Application\.env`, and are encrypted there (see [Security](#security)).
 
 ![Step 1: API keys](docs/images/onboarding-step1.png)
 
@@ -221,23 +221,27 @@ Pick how AURON should talk to you:
 
 ![Step 4: Personality](docs/images/onboarding-step4.png)
 
-### Step 5: Check and enter
+### Step 5: Security
+
+If other people use your computer, choose **Password** or **Face, or the password** here. Leave it **Off** and AURON opens straight away. You can change this later in **Settings → Security**.
+
+### Step 6: Check and enter
 
 A summary shows everything you chose. Click **Edit** to change any step, then **Enter AURON**. AURON greets you by name in the personality you picked, and the main screen opens.
 
 ![Step 5: Summary](docs/images/onboarding-step5.png)
 
-### Step 6: Pair your phone (remote control)
+### Step 7: Pair your phone (remote control)
 
 Control AURON from your phone: type commands, get the answers, and send files to the PC.
 
 1. Put your **phone and PC on the same Wi-Fi**.
 2. In AURON open **Settings → Remote → OPEN REMOTE CONTROL**. A QR code and a 6-letter key appear.
 3. The first time, Windows asks to change the firewall so your phone can reach AURON. Click **Yes**.
-4. Scan the QR code with your phone's camera and tap the link. The first time, your phone warns that the connection isn't private, because AURON makes its own HTTPS certificate. Tap **Advanced → Proceed** (Android) or **Show Details → visit this website** (iPhone). The phone shows **Connected** and the PC shows **CONNECTED**.
+4. Scan the QR code with your phone's camera and tap the link. The first time, your phone warns that the connection isn't private, because AURON makes its own HTTPS certificate. Tap **Advanced → Proceed** (Android) or **Show Details → visit this website** (iPhone), or press **STOP THE WARNING** on the PC to install AURON's certificate on the phone (see [Security](#security)). The phone shows **Connected** and the PC shows **CONNECTED**.
 5. Test it: send *"what time is it"* from the phone.
 
-The phone stays paired: open the same address again later (bookmark it) and it reconnects, even after AURON restarts. Each QR works once, for 10 minutes; press **NEW KEY** for another. After 5 wrong keys in a minute, that phone has to wait up to a minute. Phones paired before AURON used HTTPS need to scan a new QR code once, and old `http://` bookmarks need to be changed to `https://`. If the page doesn't load, check the phone isn't on mobile data or a guest Wi-Fi, then open Remote Control again and accept the firewall prompt. Office and hotel Wi-Fi often block phones from reaching PCs.
+The phone stays paired: open the same address again later (bookmark it) and it reconnects, even after AURON restarts. A phone that isn't used for 30 days has to pair again, and **Settings → Remote → FORGET PAIRED PHONES** signs every phone out at once. Each QR works once, for 10 minutes; press **NEW KEY** for another. After 5 wrong keys in a minute, that phone has to wait up to a minute. After an update that changes the certificate, the phone may warn once more. Phones paired before AURON used HTTPS need to scan a new QR code once, and old `http://` bookmarks need to be changed to `https://`. If the page doesn't load, check the phone isn't on mobile data or a guest Wi-Fi, then open Remote Control again and accept the firewall prompt. Office and hotel Wi-Fi often block phones from reaching PCs.
 
 ### Changing your answers later
 
@@ -521,6 +525,19 @@ AURON can move and click your mouse, but only while you allow it. Mouse control 
 ### Connected apps (Composio)
 
 AURON can reach Gmail, Google Calendar, Drive, Docs, Sheets, GitHub and other apps connected in your Composio account. Put your Composio key in `Application\.env` as `COMPOSIO_API_KEY` (or choose Composio as the "another API" in the welcome window), then ask AURON, for example, "connect Google Drive". Ask "which apps are connected?" to see what it can use. AURON asks before sending, deleting or publishing anything.
+
+### Security
+
+**API keys.** Keys, passwords and sign-in tokens in `api_keys.json`, `.env`, `youtube_token.json`, `youtube_client_secret.json` and `gmail_token.json` are encrypted (AES-256-GCM). The key that opens them is kept in **Windows Credential Manager** or the **macOS Keychain**, not in AURON's folder. If neither can be used, AURON keeps it in `secret.key` in its user data folder, tied to this computer. You can still type a key into `.env` by hand: AURON encrypts it the next time it starts.
+
+- A copy of AURON's folder, for example in a backup or a ZIP you share, does not give your keys away. It also means you must enter your keys again after moving AURON to another computer.
+- This does not stop malware that already runs under your own account, because it can ask Windows or macOS for the same key.
+
+**Start-up lock.** **Settings → Security** locks AURON with a password, or with your face and the password as a backup. It is off by default. While locked, AURON doesn't listen, answer or accept your phone. A photo of you may fool the camera, so use Password if that matters. The lock keeps other people at your computer out of AURON. It does not protect your files from someone who can already use your Windows or Mac account. Forgot the password? Close AURON and delete `password.json` in `%APPDATA%\AURON\face_lock` (Mac: `~/Library/Application Support/AURON/face_lock`), which turns the lock off.
+
+**Phone remote.** Nothing listens on the network until you pair a phone. After that, AURON uses one port (8000 to 8010), answers only devices with a private network address, and on Windows the firewall rule lets in only devices on the same network. Everything travels over HTTPS. Anyone on your Wi-Fi can open the sign-in page, but needs the one-time key to get further, so avoid pairing on public Wi-Fi.
+
+**The "not private" warning.** No public authority can issue a certificate for a computer in your home, so AURON makes its own and phones warn about it. To get rid of the warning, press **STOP THE WARNING** in Remote Control, scan the code and follow the steps on the phone. Install the certificate only if the phone shows the same SHA-256 fingerprint as your PC. It is limited to private network addresses, so it can't be used to imitate a website.
 
 ### Updating AURON
 
