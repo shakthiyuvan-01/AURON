@@ -42,6 +42,7 @@ _FILE_GROUPS = {
              ".cs", ".go", ".rs", ".sh", ".ps1"},
     "Installers": {".exe", ".msi"},
 }
+_BIN = "Trash" if sys.platform == "darwin" else "Recycle Bin"
 # Shortcuts are how people launch things from the desktop; tidying never moves them.
 _LEAVE_ON_DESKTOP = {".lnk", ".url", ".ini"}
 
@@ -84,6 +85,8 @@ def folder(key: str) -> Path:
     key = key.strip().lower()
     if key in ("home", "~", "user"):
         return Path.home()
+    if key == "videos" and sys.platform == "darwin":
+        key = "movies"
     return _known_folder(key) or Path.home() / key.capitalize()
 
 
@@ -188,7 +191,11 @@ def _undo_delete(original: Path):
                         return f"{original.name} is restored from the Recycle Bin."
             except Exception as e:
                 print(f"[files] Recycle Bin restore failed: {e}")
-        return f"{original.name} is in the Recycle Bin; restore it from there."
+        elif sys.platform == "darwin":
+            from core import mac_support
+            if mac_support.put_back(original):
+                return f"{original.name} is restored from the Trash."
+        return f"{original.name} is in the {_BIN}; restore it from there."
     return run
 
 
@@ -244,10 +251,10 @@ def delete(a: dict) -> str:
     try:
         from send2trash import send2trash
     except ImportError:
-        raise FileError("The Recycle Bin helper (send2trash) isn't installed, so I won't delete anything.")
+        raise FileError(f"The {_BIN} helper (send2trash) isn't installed, so I won't delete anything.")
     send2trash(str(target))
     push_undo(f"deleted {target.name}", _undo_delete(target))
-    return f"Moved {target.name} to the Recycle Bin."
+    return f"Moved {target.name} to the {_BIN}."
 
 
 def _destination(a: dict, src: Path) -> Path:

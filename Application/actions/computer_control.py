@@ -47,6 +47,12 @@ def _mouse():
     return mouse_control
 
 
+def _chord(*keys: str) -> tuple[str, ...]:
+    """Key names for this system: "ctrl" is Command on a Mac."""
+    from core.screenact import normalise_key
+    return tuple(normalise_key(k) for k in keys)
+
+
 def _short(text: str) -> str:
     return text if len(text) <= 60 else text[:57] + "..."
 
@@ -79,7 +85,7 @@ def paste_text(text: str) -> None:
     before = clipboard_text()
     set_clipboard(text)
     time.sleep(0.05)
-    _keys().hotkey("ctrl", "v")
+    _keys().hotkey(*_chord("ctrl", "v"))
     time.sleep(0.15)
     set_clipboard(before)
 
@@ -89,7 +95,7 @@ def type_text(text: str, clear_first: bool = False) -> str:
         raise ControlError("There's no text to type.")
     keys = _keys()
     if clear_first:
-        keys.hotkey("ctrl", "a")
+        keys.hotkey(*_chord("ctrl", "a"))
         keys.press("delete")
     if len(text) > _TYPE_DIRECTLY_MAX or not text.isascii():
         paste_text(text)
@@ -120,7 +126,7 @@ def focus_window(title: str) -> str:
             raise ControlError(f"No open app matches '{name}'.")
         return f"Switched to {hit}."
     if sys.platform != "win32":
-        raise ControlError("Focusing windows only works on Windows.")
+        raise ControlError("Focusing windows only works on Windows and macOS.")
     wanted = title.strip().lower()
     if not wanted:
         raise ControlError("Which window?")
@@ -177,6 +183,8 @@ def find_on_screen(description: str) -> tuple[int, int] | None:
 
     shot = _keys().screenshot()
     width, height = shot.size
+    if sys.platform == "darwin":        # a Retina screenshot has two pixels per mouse point
+        width, height = _keys().size()
     buf = io.BytesIO()
     shot.save(buf, format="PNG")
     prompt = (f"Find this on the screenshot: {description}. Reply with JSON only: "
@@ -273,6 +281,8 @@ def _hotkey(a: dict) -> str:
     keys = [k.strip().lower() for k in (raw.split("+") if isinstance(raw, str) else raw) if str(k).strip()]
     if not keys:
         raise ControlError("Which keys?")
+    if sys.platform == "darwin":
+        keys = list(_chord(*keys))
     _keys().hotkey(*keys)
     return f"Pressed {'+'.join(keys)}."
 
@@ -287,7 +297,7 @@ ACTIONS = {
     "smart_type": lambda a: type_text(str(a.get("text") or ""), clear_first=bool(a.get("clear_first", True))),
     "paste": lambda a: (paste_text(str(a.get("text") or "")), f"Pasted \"{_short(str(a.get('text') or ''))}\".")[1],
     "copy": lambda a: clipboard_text() or "The clipboard is empty.",
-    "clear_field": lambda a: (_keys().hotkey("ctrl", "a"), _keys().press("delete"), "Cleared the field.")[2],
+    "clear_field": lambda a: (_keys().hotkey(*_chord("ctrl", "a")), _keys().press("delete"), "Cleared the field.")[2],
     "hotkey": _hotkey,
     "press": lambda a: (_keys().press(str(a.get("key") or "enter").lower()), f"Pressed {a.get('key') or 'Enter'}.")[1],
     "click": lambda a: _click(a), "left_click": lambda a: _click(a),
