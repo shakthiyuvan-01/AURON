@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -190,6 +191,8 @@ def review_project(parameters=None, response=None, player=None, speak=None) -> s
     try:
         if os.name == "nt":
             os.startfile(str(root))
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(root)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         elif shutil.which("code"):
             subprocess.Popen(["code", str(root)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         else:

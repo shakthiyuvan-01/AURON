@@ -42,6 +42,10 @@ BROWSER_NAMES = {
 }
 _EXE_NAMES = {"chrome": "chrome.exe", "edge": "msedge.exe", "firefox": "firefox.exe",
               "brave": "brave.exe", "opera": "opera.exe", "vivaldi": "vivaldi.exe"}
+_MAC_APPS = {"chrome": ("Google Chrome", "com.google.chrome"), "edge": ("Microsoft Edge", "com.microsoft.edgemac"),
+             "firefox": ("Firefox", "org.mozilla.firefox"), "brave": ("Brave Browser", "com.brave.browser"),
+             "opera": ("Opera", "com.operasoftware.opera"), "vivaldi": ("Vivaldi", "com.vivaldi.vivaldi"),
+             "safari": ("Safari", "com.apple.safari")}
 _PLAYWRIGHT_CHANNELS = {"chrome": "chrome", "edge": "msedge"}
 _CALL_TIMEOUT = 60
 _BUSY_WAIT = 10          # how long a step waits for one that already ran out of time
@@ -101,6 +105,10 @@ def browser_key(name: str | None) -> str | None:
 
 def find_browser(key: str) -> str | None:
     """Path of an installed browser, from App Paths in the registry or PATH."""
+    if sys.platform == "darwin":
+        from core import mac_support
+        app = mac_support.find_app_path(_MAC_APPS[key][0]) if key in _MAC_APPS else None
+        return str(Path(app) / "Contents" / "MacOS" / _MAC_APPS[key][0]) if app else None
     exe = _EXE_NAMES.get(key)
     if not exe:
         return None
@@ -134,7 +142,17 @@ def default_browser() -> str:
                     return key
         except OSError:
             pass
+    elif sys.platform == "darwin":
+        from core import mac_support
+        chosen = mac_support.default_browser_id()
+        # A Mac whose owner never picked a browser uses Safari.
+        return next((key for key, (_name, bundle) in _MAC_APPS.items() if bundle == chosen), "safari")
     return "chrome"
+
+
+def _start_browser(key: str, exe: str, url: str = "") -> None:
+    command = ["open", "-a", _MAC_APPS[key][0]] if sys.platform == "darwin" else [exe]
+    subprocess.Popen(command + ([url] if url else []), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def open_in_browser(url: str, browser: str | None = None) -> str:
@@ -144,14 +162,15 @@ def open_in_browser(url: str, browser: str | None = None) -> str:
     if key:
         exe = find_browser(key)
         if exe:
-            subprocess.Popen([exe] + ([url] if url else []), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            _start_browser(key, exe, url)
             return f"Opened {url} in {key.title()}." if url else f"Opened {key.title()}."
         if not url:
             return f"{key.title()} isn't installed."
     if not url:
-        exe = find_browser(default_browser())
+        key = default_browser()
+        exe = find_browser(key)
         if exe:
-            subprocess.Popen([exe], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            _start_browser(key, exe)
             return "Opened your browser."
         return "I couldn't find a browser to open."
     if sys.platform == "win32":
@@ -364,6 +383,8 @@ class Browsers:
 
     def get(self, key: str | None = None) -> DrivenBrowser:
         key = key or self._active or default_browser()
+        if key == "safari":             # it opens pages, but only these can be driven
+            key = next((k for k in ("chrome", "edge", "brave", "vivaldi", "opera") if find_browser(k)), "chrome")
         with self._lock:
             if key not in self._open:
                 self._open[key] = DrivenBrowser(key)

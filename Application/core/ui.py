@@ -50,6 +50,7 @@ _LEFT_W  = 200
 _RIGHT_W = 368   # widened — gives the activity log more room
 
 _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
+_OS_LABEL = {"Darwin": "macOS"}.get(_OS, _OS)
 
 # Stylesheet assets (QSS needs a file URL; forward slashes work on Windows too)
 _CHEVRON_DOWN = (BASE_DIR / "assets" / "ui" / "chevron-down.svg").as_posix()
@@ -962,19 +963,10 @@ class _SysMetrics:
                 pass
 
         if _OS == "Darwin":
-            try:
-                r = subprocess.run(
-                    ["sudo", "-n", "powermetrics", "-n", "1", "-i", "500",
-                     "--samplers", "gpu_power"],
-                    capture_output=True, text=True, timeout=2
-                )
-                if r.returncode == 0 and "GPU" in r.stdout:
-                    import re
-                    m = re.search(r'GPU\s+Active:\s+([\d.]+)%', r.stdout)
-                    if m:
-                        return float(m.group(1))
-            except Exception:
-                pass
+            from core import mac_support
+            load = mac_support.gpu_percent()
+            if load is not None:
+                return load
         return -1.0
 
     def _get_temp(self) -> float:
@@ -3685,6 +3677,8 @@ class SettingsOverlay(QWidget):
         nav.setContentsMargins(4, 6, 14, 6)
         nav.setSpacing(4)
         self._nav_buttons = []
+        from core import platform_support
+        mac_notes = platform_support.mac_notes()
         for icon, label in [("sparkles", "Gemini"),
                             ("bot", "xKiro"),
                             ("palette", "Appearance"),
@@ -3696,7 +3690,8 @@ class SettingsOverlay(QWidget):
                             ("smartphone", "Remote"),
                             ("lock", "Security"),
                             ("users", "Social"),
-                            ("refresh", "Updates")]:
+                            ("refresh", "Updates"),
+                            *([("monitor", "On this Mac")] if mac_notes else [])]:
             btn = _NavButton(icon, label)
             btn.setFixedWidth(150)
             btn.clicked.connect(lambda _, b=btn: self._switch(b))
@@ -3724,6 +3719,8 @@ class SettingsOverlay(QWidget):
         self._build_security_page()
         self._build_social_page()
         self._build_updates_page()
+        if mac_notes:
+            self._build_mac_page(mac_notes)
         body.addWidget(self._stack, stretch=1)
 
         self._nav_buttons[0].set_active(True)
@@ -4318,7 +4315,7 @@ class SettingsOverlay(QWidget):
             f"QPushButton:hover {{ color: {C.PRI}; border-color: {C.BORDER_B}; }}"
         )
         self._autostart_btn.clicked.connect(self._on_autostart_click)
-        box, bl = self._make_field("power", "AUTO-START ON BOOT", "Launch AURON when Windows starts")
+        box, bl = self._make_field("power", "AUTO-START ON BOOT", "Launch AURON when you log in")
         bl.addWidget(self._autostart_btn)
         lay.addWidget(box)
 
@@ -4538,14 +4535,14 @@ class SettingsOverlay(QWidget):
         self._stack.addWidget(scroll)
         lay.addLayout(self._page_title(
             "SYSTEM AUDIO",
-            "AURON uses the Windows default microphone and speaker. When unmuted, microphone audio and spoken reply text are sent to Gemini.",
+            f"AURON uses the {_OS_LABEL} default microphone and speaker. When unmuted, microphone audio and spoken reply text are sent to Gemini.",
         ))
 
-        box, bl = self._make_field("speaker", "SPEAKER", "Windows default output — no device selection needed")
+        box, bl = self._make_field("speaker", "SPEAKER", f"{_OS_LABEL} default output — no device selection needed")
         bl.addWidget(QLabel("Automatic"))
         lay.addWidget(box)
 
-        box, bl = self._make_field("mic", "MICROPHONE", "Windows default input — mute with the microphone button")
+        box, bl = self._make_field("mic", "MICROPHONE", f"{_OS_LABEL} default input — mute with the microphone button")
         bl.addWidget(QLabel("Automatic"))
         lay.addWidget(box)
 
@@ -4903,6 +4900,24 @@ class SettingsOverlay(QWidget):
         "failed":   (C.ERROR, "224, 85, 85"),
         "unknown":  (C.MUTED, "122, 127, 135"),
     }
+
+    def _build_mac_page(self, notes):
+        """macOS only: what AURON can't do here, or does differently than on Windows."""
+        scroll, lay = self._page()
+        self._stack.addWidget(scroll)
+        lay.addLayout(self._page_title(
+            "ON THIS MAC", "What AURON can't do on a Mac, or does differently than on Windows."))
+        for heading, available in (("NOT AVAILABLE ON MACOS", False), ("WORKS DIFFERENTLY", True)):
+            title = QLabel(heading)
+            title.setFont(_font(10, QFont.Weight.Bold))
+            title.setStyleSheet(f"color: {C.PRI if available else C.WARN}; background: transparent; "
+                                "letter-spacing: 0.8px;")
+            lay.addWidget(title)
+            for n in notes:
+                if n.available == available:
+                    box, _ = self._make_field("monitor", n.feature, n.note)
+                    lay.addWidget(box)
+        lay.addStretch(1)
 
     def _build_updates_page(self):
         scroll, lay = self._page()
@@ -5322,7 +5337,7 @@ class SettingsOverlay(QWidget):
     # ── Audio test methods ────────────────────────────────────────────────
 
     def _test_audio_output(self):
-        """Play a test tone through the Windows default output device."""
+        """Play a test tone through the default output device."""
         try:
             import sounddevice as sd
             import numpy as np
@@ -5334,14 +5349,14 @@ class SettingsOverlay(QWidget):
             from core.audio_devices import in_use
             with in_use():
                 sd.play(tone, samplerate=sr, device=None, blocking=True)
-            self._status.setText("Test played through the Windows default speaker")
+            self._status.setText(f"Test played through the {_OS_LABEL} default speaker")
             self._status.setStyleSheet(f"color: {C.GREEN}; background: transparent;")
         except Exception as e:
             self._status.setText(f"Test failed: {e}")
             self._status.setStyleSheet(f"color: {C.ERROR}; background: transparent;")
 
     def _test_audio_input(self):
-        """Check the Windows default microphone input level."""
+        """Check the default microphone input level."""
         try:
             import sounddevice as sd
             import numpy as np
@@ -5354,7 +5369,7 @@ class SettingsOverlay(QWidget):
                                    device=None, blocking=True)
             rms = np.sqrt(np.mean(recording.astype(np.float32) ** 2))
             db = 20 * np.log10(max(rms, 1e-10))
-            self._status.setText(f"Windows default microphone level: {db:.1f} dBFS")
+            self._status.setText(f"{_OS_LABEL} default microphone level: {db:.1f} dBFS")
             self._status.setStyleSheet(f"color: {C.GREEN}; background: transparent;")
         except Exception as e:
             self._status.setText(f"Test failed: {e}")

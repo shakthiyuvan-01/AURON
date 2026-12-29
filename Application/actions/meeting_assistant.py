@@ -5,6 +5,7 @@ import hashlib
 import io
 import os
 import re
+import sys
 import threading
 import time
 import wave
@@ -89,11 +90,27 @@ def _wav_bytes(pcm_bytes: bytes, channels: int, sample_rate: int) -> bytes:
     return buf.getvalue()
 
 
+# macOS lets no app record the sound other apps play, unless a virtual sound
+# device hands it over as a microphone.
+_MAC_LOOPBACKS = ("blackhole", "loopback audio", "soundflower", "vb-cable")
+NO_SOUND_ON_MAC = ("Hearing the other people in a meeting is not available on macOS by itself. "
+                   "It works when the BlackHole sound driver is installed and the meeting plays through it.")
+
+
 def _audio_input_source() -> dict:
     try:
         devices = sd.query_devices()
     except Exception:
         devices = []
+
+    if sys.platform == "darwin":
+        for idx, dev in enumerate(devices):
+            name = str(dev.get("name") or "")
+            inputs = int(dev.get("max_input_channels") or 0)
+            if inputs > 0 and any(k in name.lower() for k in _MAC_LOOPBACKS):
+                return {"device": idx, "channels": min(2, inputs), "loopback": False, "label": name,
+                        "samplerate": int(dev.get("default_samplerate") or AUD_SAMPLE_RATE)}
+        return {}
 
     for idx, dev in enumerate(devices):
         name = (dev.get("name") or "").lower()

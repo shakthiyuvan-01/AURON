@@ -155,11 +155,15 @@ It finds Python 3.11 or 3.12 (and installs it with Homebrew if you have Homebrew
 | Camera | camera vision, hand gestures, face lock |
 | Accessibility | typing and clicking for you, and knowing which window is in front |
 | Screen Recording | screenshots and "look at my screen" |
-| Automation | music controls, wallpaper, switching windows (asked per app, such as Music or System Events) |
+| Automation | music controls, wallpaper, switching windows, Safari tabs in workspace snapshots (asked per app, such as Music or System Events) |
 | Input Monitoring | push-to-talk on F8, F9, Space or Caps Lock (Ctrl and Option work without it) |
 
 **What works differently on a Mac**
 
+- Workspace snapshots save the open apps that show in your Dock, your Chrome, Edge and Safari tabs, and your VS Code folders. macOS asks once before AURON may read Safari's tabs.
+- When you connect AirPods or pick another microphone, AURON moves to it by itself.
+- Phone calls go through FaceTime and your iPhone. AURON needs the number, and you press **Call** to confirm.
+- Shortcuts you ask for with Ctrl use Command.
 - Music keys (play, pause, next) control Spotify or Apple Music, whichever is open.
 - Reminders show a macOS notification, even when AURON is closed.
 - **Settings → Profile → Auto-start** adds AURON to your login items.
@@ -167,7 +171,13 @@ It finds Python 3.11 or 3.12 (and installs it with Homebrew if you have Homebrew
 - The app updates itself like on Windows: it downloads the new AURON.dmg and swaps the app when you close AURON. The Terminal install updates its files in place.
 - Your settings and memory are in `~/Library/Application Support/AURON` for the app, or in `~/AURON` for the Terminal install.
 
-**Not available on a Mac yet:** workspace snapshots (saving and restoring which apps and windows are open), the Windows-only microphone path for some Bluetooth headsets, and the Windows desktop shortcuts and folder tidying.
+**Not available on a Mac.** AURON shows this list under **Settings → On this Mac**, and says so when you ask for one of these:
+
+- Hearing the other people in meeting mode. macOS doesn't let an app record the sound of other apps. It works if you install the free BlackHole sound driver and play the meeting through it.
+- CPU temperature.
+- Your exact location. AURON uses the city from your profile, or an approximate place from your internet connection.
+- Pressing Install for you in Steam.
+- Changing the brightness of a monitor that isn't built in or made by Apple.
 
 ---
 

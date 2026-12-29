@@ -1,8 +1,9 @@
 """Named desktop setups: "save my workspace as coding", "bring back coding".
 
-A setup records the programs that have a visible window, the tabs Chrome and
-Edge last saved to disk, and the folders VS Code has open. Restoring reopens
-whatever is not already running. Setups are stored in the user's data folder
+A setup records the programs that have a visible window (on macOS, the apps
+with a Dock icon), the tabs Chrome and Edge last saved to disk, Safari's tabs on
+macOS, and the folders VS Code has open. Restoring reopens whatever is not
+already running. Setups are stored in the user's data folder
 (config/workspace_snapshots.json), keyed by name.
 """
 from __future__ import annotations
@@ -20,6 +21,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Iterable
 
+from core import mac_support
 from core.user_paths import get_user_data_dir
 
 MAX_TABS_SAVED = 20
@@ -34,6 +36,14 @@ _SKIP_PROGRAMS = {
     "llama-server.exe", "rtkauduservice64.exe", "securityhealthsystray.exe",
 }
 _SYSTEM_DIRS = ("\\windows\\system32\\", "\\windows\\syswow64\\", "\\windows\\systemapps\\")
+# The same for macOS, by bundle id.
+_SKIP_MAC_APPS = {
+    "com.apple.finder", "com.apple.terminal", "com.apple.systempreferences",
+    "com.googlecode.iterm2", "org.python.python", "com.electron.ollama",
+    mac_support.BUNDLE_ID,
+}
+_MAC_CHROME, _MAC_EDGE, _MAC_SAFARI = "com.google.chrome", "com.microsoft.edgemac", "com.apple.safari"
+_MAC_VSCODE = "com.microsoft.vscode"
 _BROWSERS_AND_EDITORS = ("chrome.exe", "msedge.exe", "code.exe")
 _NOISE_URLS = re.compile(
     r"(google\.[a-z.]+/search\?|accounts\.google|gstatic|doubleclick|googletagmanager|"
@@ -84,7 +94,16 @@ def _pids_with_windows() -> set[int] | None:
     return found
 
 
+def _mac_programs() -> list[dict]:
+    return [{"name": app["name"], "title": app["title"], "exe_path": app["exe_path"],
+             "bundle_id": app["bundle_id"], "cwd": ""}
+            for app in mac_support.open_apps()
+            if app["bundle_id"].lower() not in _SKIP_MAC_APPS and app["pid"] != os.getpid()]
+
+
 def open_programs() -> list[dict]:
+    if mac_support.IS_MAC:
+        return _mac_programs()
     import psutil
     windowed = _pids_with_windows()
     programs: dict[str, dict] = {}
@@ -127,20 +146,35 @@ def _session_urls(session_dirs: Iterable[Path]) -> list[str]:
     return []
 
 
+def _browser_data(windows: tuple[str, ...], mac: tuple[str, ...]) -> Path:
+    if mac_support.IS_MAC:
+        return Path.home().joinpath("Library", "Application Support", *mac, "Default", "Sessions")
+    return _local(*windows, "User Data", "Default", "Sessions")
+
+
 def _local(*parts: str) -> Path:
     return Path(os.environ.get("LOCALAPPDATA", "")).joinpath(*parts)
 
 
 def chrome_tabs() -> list[str]:
-    return _session_urls([_local("Google", "Chrome", "User Data", "Default", "Sessions")])
+    return _session_urls([_browser_data(("Google", "Chrome"), ("Google", "Chrome"))])
 
 
 def edge_tabs() -> list[str]:
-    return _session_urls([_local("Microsoft", "Edge", "User Data", "Default", "Sessions")])
+    return _session_urls([_browser_data(("Microsoft", "Edge"), ("Microsoft Edge",))])
+
+
+def safari_tabs(programs: list[dict]) -> list[str]:
+    """Safari's open tabs; asked only while it runs, because asking starts it."""
+    if not any(p.get("bundle_id", "").lower() == _MAC_SAFARI for p in programs):
+        return []
+    return [u for u in mac_support.safari_tabs() if not _NOISE_URLS.search(u)][:MAX_TABS_SAVED]
 
 
 def vscode_folders() -> list[str]:
-    storage = Path(os.environ.get("APPDATA", "")) / "Code" / "User" / "globalStorage" / "storage.json"
+    settings = (Path.home() / "Library" / "Application Support" if mac_support.IS_MAC
+                else Path(os.environ.get("APPDATA", "")))
+    storage = settings / "Code" / "User" / "globalStorage" / "storage.json"
     try:
         state = json.loads(storage.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -150,6 +184,8 @@ def vscode_folders() -> list[str]:
         if not uri.startswith("file:///"):
             continue
         path = urllib.parse.unquote(uri[len("file:///"):])
+        if os.name != "nt":
+            path = "/" + path
         path = os.path.normpath(path)
         if Path(path).exists():
             folders.append(path)
@@ -161,13 +197,15 @@ def vscode_folders() -> list[str]:
 def save(name: str, notes: str = "") -> dict:
     name = name.strip() or "My workspace"
     now = time.time()
+    programs = open_programs()
     entry = {
         "name": name,
         "created_at": now,
         "created_str": time.strftime("%Y-%m-%d %H:%M", time.localtime(now)),
-        "apps": open_programs(),
+        "apps": programs,
         "chrome_tabs": chrome_tabs(),
         "edge_tabs": edge_tabs(),
+        "safari_tabs": safari_tabs(programs),
         "vscode_workspaces": vscode_folders(),
         "notes": notes,
     }
@@ -206,13 +244,48 @@ def _launch(args: list[str], cwd: str | None = None) -> bool:
         return False
 
 
+def _restore_mac(entry: dict) -> list[str]:
+    """Reopen what is missing; tabs come back in a new window, as on Windows."""
+    running = {a["bundle_id"].lower() for a in mac_support.open_apps()}
+    opened: list[str] = []
+    handled: set[str] = set()
+
+    for bundle, label, key in ((_MAC_CHROME, "Chrome", "chrome_tabs"), (_MAC_EDGE, "Edge", "edge_tabs"),
+                               (_MAC_SAFARI, "Safari", "safari_tabs")):
+        tabs = (entry.get(key) or [])[:MAX_TABS_REOPENED]
+        if not tabs:
+            continue
+        # Safari takes addresses as documents. Chromium needs them as arguments, and
+        # -n so that a copy that is already running receives them too.
+        ok = (mac_support.open_with("-b", bundle, *tabs) if bundle == _MAC_SAFARI
+              else mac_support.open_with("-n", "-b", bundle, "--args", "--new-window", *tabs))
+        if ok:
+            opened.append(f"{label} ({len(tabs)} tabs)")
+            handled.add(bundle)
+
+    for folder in entry.get("vscode_workspaces") or []:
+        if Path(folder).exists() and mac_support.open_with("-b", _MAC_VSCODE, folder):
+            opened.append(f"VS Code ({Path(folder).name})")
+            handled.add(_MAC_VSCODE)
+
+    for app in entry.get("apps") or []:
+        bundle, path = app.get("bundle_id") or "", app.get("exe_path") or ""
+        if not bundle or bundle.lower() in running | handled:
+            continue
+        if (Path(path).is_dir() and mac_support.open_with(path)) or mac_support.open_with("-b", bundle):
+            opened.append(app.get("title") or Path(path).stem)
+    return opened
+
+
 def restore(name: str) -> dict:
-    import psutil
     data = _load()
     key = _find(name, data)
     if key is None:
         return {"ok": False, "message": f"I don't have a workspace called '{name}'."}
     entry = data[key]
+    if mac_support.IS_MAC:
+        return {"ok": True, "name": key, "opened": _restore_mac(entry)}
+    import psutil
     running = set()
     for p in psutil.process_iter(["exe"]):
         if p.info.get("exe"):
@@ -261,7 +334,7 @@ def workspace_snapshot(parameters: dict | None = None, player=None) -> str:
 
     if action == "save":
         e = save(name, str(args.get("notes") or ""))
-        tabs = len(e["chrome_tabs"]) + len(e["edge_tabs"])
+        tabs = len(e["chrome_tabs"]) + len(e["edge_tabs"]) + len(e["safari_tabs"])
         return (f"Saved '{e['name']}': {len(e['apps'])} apps, {tabs} browser tabs, "
                 f"{len(e['vscode_workspaces'])} VS Code folders.")
     if action == "restore":
@@ -285,7 +358,7 @@ def workspace_snapshot(parameters: dict | None = None, player=None) -> str:
 TOOL = {
     "name": "workspace_snapshot",
     "description": (
-        "Save the current desktop setup (open apps, Chrome and Edge tabs, VS Code folders) "
+        "Save the current desktop setup (open apps, browser tabs, VS Code folders) "
         "under a name, and restore it later. Also lists or deletes saved setups."
     ),
     "parameters": {

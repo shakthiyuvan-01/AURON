@@ -3471,7 +3471,7 @@ class JarvisLive:
     def _chat_system_prompt(self) -> str:
         """The system prompt for text chat. It changes only when the prompt file
         or learned rules change, so local models can keep it cached."""
-        from core import learned_rules
+        from core import learned_rules, platform_support
         return (
             self._build_system_prompt()
             + "\nWhen asked to write standalone source code, return the complete "
@@ -3480,6 +3480,7 @@ class JarvisLive:
             + "\nWhen you use a tool, report only facts that appear in its result. "
             "If a tool says it is showing something on screen, tell the user it is "
             "on screen instead of inventing figures."
+            + platform_support.prompt_block()
             + learned_rules.prompt_section()
         )
 
@@ -3763,6 +3764,8 @@ class JarvisLive:
                     Path("C:/Program Files (x86)/Microsoft VS Code/Code.exe"),
                 ]
                 executable = next((str(candidate) for candidate in candidates if candidate.is_file()), None)
+            if executable is None and sys.platform == "darwin":
+                executable = _mac_support.vscode_cli()
             if executable is None and _os.name == "nt":
                 shortcut = (
                     Path(_os.environ.get("APPDATA", ""))
@@ -4270,7 +4273,8 @@ class JarvisLive:
                 if action == "delete":
                     target = str(args.get("name") or args.get("path") or "the selected item")
                     result = self._request_user_confirmation(
-                        "Move this item to the Recycle Bin?",
+                        "Move this item to the Trash?" if sys.platform == "darwin"
+                        else "Move this item to the Recycle Bin?",
                         "Delete file or folder",
                         target,
                         run=lambda a=dict(args): file_controller(parameters=a, player=self.ui),
@@ -4779,7 +4783,12 @@ class JarvisLive:
                         title=args.get("title", "Meeting"),
                         context=args.get("context", ""),
                     )
-                    result = "Meeting assistant started. I'm watching and listening."
+                    from actions.meeting_assistant import NO_SOUND_ON_MAC
+                    if sys.platform == "darwin" and not self._meeting_assistant._audio_source:
+                        result = "Meeting assistant started. I'm watching the screen. " + NO_SOUND_ON_MAC
+                        self.ui.write_log(f"SYS: {NO_SOUND_ON_MAC}")
+                    else:
+                        result = "Meeting assistant started. I'm watching and listening."
                 elif action == "stop":
                     if hasattr(self, '_meeting_assistant') and self._meeting_assistant:
                         self._meeting_assistant.stop()
@@ -5313,7 +5322,7 @@ class JarvisLive:
         )
 
     async def _run_gemini_microphone(self) -> None:
-        """Stream the Windows default microphone to Gemini transcription."""
+        """Stream the default microphone to Gemini transcription."""
         from core.audio_devices import MicStream
 
         live_session: dict = {}
@@ -5334,7 +5343,8 @@ class JarvisLive:
         push_to_talk.on_change(on_talk_key)
 
         from core import audio_devices
-        from core.mic_recovery import SILENT_HINT, ConnectionEnded, MicrophoneLost, Recovery
+        from core.mic_recovery import (SILENT_HINT, ConnectionEnded, MicrophoneChanged,
+                                       MicrophoneLost, Recovery)
         recovery = Recovery()
         silence_told = False
 
@@ -5500,6 +5510,8 @@ class JarvisLive:
                         while True:
                             await asyncio.sleep(1)
                             problem = mic.problem()
+                            if problem == audio_devices.DEFAULT_CHANGED:
+                                raise MicrophoneChanged(problem)
                             if problem:
                                 raise MicrophoneLost(problem)
                             if (not silence_told and mic.only_silence and not self.ui.muted

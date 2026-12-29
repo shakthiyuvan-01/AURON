@@ -22,7 +22,7 @@ try:
 except ImportError:
     _PYPERCLIP = False
 
-from core import confirm
+from core import confirm, mac_support
 from core.undo import push_undo
 
 _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
@@ -213,6 +213,8 @@ def brightness_get() -> int | None:
                 capture_output=True, text=True, timeout=5, **_WIN_HIDE
             )
             return max(0, min(100, int(r.stdout.strip())))
+        if _OS == "Darwin":
+            return mac_support.brightness()
         if _OS == "Linux" and subprocess.run(
                 ["which", "brightnessctl"], capture_output=True).returncode == 0:
             cur = int(subprocess.run(["brightnessctl", "get"],
@@ -236,6 +238,8 @@ def brightness_set(value: int) -> None:
              f".WmiSetBrightness(1, {value})"],
             capture_output=True, timeout=5, **_WIN_HIDE
         )
+    elif _OS == "Darwin":
+        mac_support.set_brightness(value)
     elif _OS == "Linux":
         subprocess.run(["brightnessctl", "set", f"{value}%"], capture_output=True)
 
@@ -259,11 +263,14 @@ def volume_set(value: int):
         subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{value}%"],
             capture_output=True)
 
+def _mac_step_brightness(delta: int) -> None:
+    now = mac_support.brightness()
+    if now is None or not mac_support.set_brightness(now + delta):
+        raise RuntimeError("macOS can only change the brightness of a built-in or Apple display")
+
 def brightness_up():
     if _OS == "Darwin":
-        subprocess.run(["osascript", "-e",
-            'tell application "System Events" to key code 144'],
-            capture_output=True)
+        _mac_step_brightness(10)
     elif _OS == "Linux":
         if subprocess.run(["which", "brightnessctl"],
                 capture_output=True).returncode == 0:
@@ -306,9 +313,7 @@ def _adjust_xrandr_brightness(delta: float) -> None:
 
 def brightness_down():
     if _OS == "Darwin":
-        subprocess.run(["osascript", "-e",
-            'tell application "System Events" to key code 145'],
-            capture_output=True)
+        _mac_step_brightness(-10)
     elif _OS == "Linux":
         if subprocess.run(["which", "brightnessctl"],
                 capture_output=True).returncode == 0:
@@ -358,16 +363,16 @@ def maximize_window():
         except Exception:
             pyautogui.hotkey("super", "up")
 
+def _mac_tile(side: str) -> None:
+    if not mac_support.tile_front_window(side):
+        raise RuntimeError("macOS didn't let AURON move that window. Turn AURON on in System Settings > "
+                           "Privacy & Security > Accessibility")
+
 def snap_left():
     if _OS == "Windows":
         pyautogui.hotkey("win", "left")
     elif _OS == "Darwin":
-        # macOS has no built-in snap; try Rectangle app shortcut if installed
-        try:
-            subprocess.run(["open", "-a", "Rectangle"], capture_output=True, timeout=1)
-        except Exception:
-            pass
-        pyautogui.hotkey("ctrl", "option", "left")
+        _mac_tile("left")
     else:  # Linux
         try:
             subprocess.run(["wmctrl", "-r", ":ACTIVE:", "-e", "0,0,0,960,1080"],
@@ -379,11 +384,7 @@ def snap_right():
     if _OS == "Windows":
         pyautogui.hotkey("win", "right")
     elif _OS == "Darwin":
-        try:
-            subprocess.run(["open", "-a", "Rectangle"], capture_output=True, timeout=1)
-        except Exception:
-            pass
-        pyautogui.hotkey("ctrl", "option", "right")
+        _mac_tile("right")
     else:  # Linux
         try:
             subprocess.run(["wmctrl", "-r", ":ACTIVE:", "-e", "0,960,0,960,1080"],
@@ -428,6 +429,11 @@ def _media_key(key: str, playerctl_verb: str) -> None:
     if _OS == "Linux" and shutil.which("playerctl"):
         subprocess.run(["playerctl", playerctl_verb], capture_output=True, timeout=5)
         return
+    if _OS == "Darwin":
+        verb = {"play-pause": "play_pause"}.get(playerctl_verb, playerctl_verb)
+        if not mac_support.media_key(verb):
+            raise RuntimeError("Spotify or Music didn't answer; macOS asks once to let AURON control them")
+        return
     pyautogui.press(key)
 
 
@@ -449,11 +455,11 @@ def new_tab():
     else:               pyautogui.hotkey("ctrl", "t")
 
 def next_tab():
-    if _OS == "Darwin": pyautogui.hotkey("command", "shift", "bracketright")
+    if _OS == "Darwin": pyautogui.hotkey("command", "shift", "]")
     else:               pyautogui.hotkey("ctrl", "tab")
 
 def prev_tab():
-    if _OS == "Darwin": pyautogui.hotkey("command", "shift", "bracketleft")
+    if _OS == "Darwin": pyautogui.hotkey("command", "shift", "[")
     else:               pyautogui.hotkey("ctrl", "shift", "tab")
 
 def go_back():
@@ -465,12 +471,12 @@ def go_forward():
     else:               pyautogui.hotkey("alt", "right")
 
 def zoom_in():
-    if _OS == "Darwin": pyautogui.hotkey("command", "equal")
-    else:               pyautogui.hotkey("ctrl", "equal")
+    if _OS == "Darwin": pyautogui.hotkey("command", "=")
+    else:               pyautogui.hotkey("ctrl", "=")
 
 def zoom_out():
-    if _OS == "Darwin": pyautogui.hotkey("command", "minus")
-    else:               pyautogui.hotkey("ctrl", "minus")
+    if _OS == "Darwin": pyautogui.hotkey("command", "-")
+    else:               pyautogui.hotkey("ctrl", "-")
 
 def zoom_reset():
     if _OS == "Darwin": pyautogui.hotkey("command", "0")
@@ -562,7 +568,8 @@ def lock_screen():
     if _OS == "Windows":
         pyautogui.hotkey("win", "l")
     elif _OS == "Darwin":
-        subprocess.run(["pmset", "displaysleepnow"], capture_output=True)
+        if not mac_support.lock_screen():       # no Accessibility permission yet
+            subprocess.run(["pmset", "displaysleepnow"], capture_output=True)
     else:
         for cmd in [
             ["gnome-screensaver-command", "-l"],
@@ -577,7 +584,7 @@ def open_system_settings():
     if _OS == "Windows":
         pyautogui.hotkey("win", "i")
     elif _OS == "Darwin":
-        subprocess.Popen(["open", "-a", "System Preferences"])
+        subprocess.Popen(["open", "-b", "com.apple.systempreferences"])
     else:
         for cmd in [["gnome-control-center"], ["xfce4-settings-manager"], ["kcmshell5"]]:
             if subprocess.run(["which", cmd[0]], capture_output=True).returncode == 0:
@@ -611,6 +618,8 @@ def sleep_display():
 def open_run():
     if _OS == "Windows":
         pyautogui.hotkey("win", "r")
+    elif _OS == "Darwin":                       # Spotlight is the Mac's Run box
+        pyautogui.hotkey("command", "space")
 
 def dark_mode():
     if _OS == "Darwin":
