@@ -18,7 +18,10 @@ class MarkToolTests(unittest.TestCase):
 
     def test_keys_refused_when_app_not_in_front(self):
         from actions import screen_agent
-        with mock.patch.object(screen_agent, "_focus", return_value=""), \
+        from core import screenact, screenview
+        with mock.patch.object(screenact, "available", return_value=(True, "")), \
+                mock.patch.object(screenview, "missing_packages", return_value=[]), \
+                mock.patch.object(screen_agent, "_focus", return_value=""), \
                 mock.patch.object(screen_agent, "_front_is", return_value=False), \
                 mock.patch("time.sleep"):
             out = screen_agent.screen_agent({"action": "type", "app": "notepad", "text": "hi"})

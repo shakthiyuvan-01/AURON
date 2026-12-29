@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 from typing import Callable, Generator
 
+import requests
 
 
 def _get_base_dir() -> Path:
