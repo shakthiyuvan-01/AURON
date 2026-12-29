@@ -9,11 +9,12 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from smart_home import phrases, service as service_module, storage as storage_module  # noqa: E402
+from smart_home import phrases, service as service_module  # noqa: E402
 from smart_home.changes import Applied, Change  # noqa: E402
 from smart_home.drivers import Driver, LoginField, atomberg, load_drivers  # noqa: E402
 from smart_home.drivers.kasa import Kasa  # noqa: E402
 from smart_home.service import SmartHomeService  # noqa: E402
+from smart_home.storage import SmartHomeStorage  # noqa: E402
 
 
 def device(name, room="Home", kind="light", maker="Acme", **more):
@@ -118,13 +119,10 @@ class ServiceTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        for target, value in ((storage_module, {"CONFIG_DIR": root}), (service_module, {"PAUSE": 0})):
-            patch = mock.patch.multiple(target, **value)
-            patch.start()
-            self.addCleanup(patch.stop)
-        vault = storage_module.CredentialVault(root / "home.key")
-        with mock.patch.object(storage_module, "CredentialVault", lambda *a, **k: vault):
-            store = storage_module.SmartHomeStorage(db_path=root / "home.sqlite3")
+        patch = mock.patch.object(service_module, "PAUSE", 0)
+        patch.start()
+        self.addCleanup(patch.stop)
+        store = SmartHomeStorage(root / "home.sqlite3", root / "home.key")
         self.driver = RecordingDriver()
         self.home = SmartHomeService(store, {"rec": self.driver})
 

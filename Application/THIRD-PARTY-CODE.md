@@ -85,7 +85,6 @@ See that project's license. Its trademark notice forbids presenting a fork as an
 - `actions/ppt_builder.py`
 - `actions/ppt_template_workflow.py`
 - `core/agent/task_queue.py`
-- `smart_home/storage.py`
 
 ## Brahma AI Lite by titechprabhasolutions
 

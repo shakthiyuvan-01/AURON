@@ -10,7 +10,7 @@ The strongest answer is the true one, because anyone can open the repo and check
 
 ## What not to say
 
-- "I wrote every line" or "100% original". 60 files are adapted from other projects, and many commits are signed by Claude.
+- "I wrote every line" or "100% original". 59 files are adapted from other projects, and many commits are signed by Claude.
 - "I own all the code". You own your own work. The borrowed files belong to their authors.
 
 Don't delete credits or rewrite the Git history to hide this. It would break the licences and make an honest project
