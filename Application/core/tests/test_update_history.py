@@ -34,10 +34,11 @@ class HistoryTests(unittest.TestCase):
 
     def test_reads_commit_messages_and_marks_status(self):
         raw = [
-            _commit("c3", "Add update history to settings\n\nShows each update."),
+            _commit("c3", "Merge pull request #45 from a/c\n\nAdd update history to settings\n\nShows each update."),
             _commit("c2", "Merge pull request #44 from a/b\n\nFaster voice\n\nCo-Authored-By: x"),
             _commit("m1", "Merge remote-tracking branch 'origin/main' into b"),
-            _commit("c1", "Fix wake word"),
+            _commit("d1", "Fix wake word"),
+            _commit("c1", "Merge pull request #43 from a/d\n\nFix wake word"),
         ]
         with mock.patch.object(updater, "_get_json", return_value=raw):
             commits = uh.fetch_commits()
@@ -46,9 +47,12 @@ class HistoryTests(unittest.TestCase):
         local = [{"event": "install", "ok": False, "sha": "c3", "time": 1.0},
                  {"event": "install", "ok": True, "sha": "c2", "time": 2.0}]
         rows = uh.classify(commits, "c2", local)
-        self.assertEqual([r["sha"] for r in rows], ["c3", "c2", "c1"])     # merge noise dropped
+        self.assertEqual([r["sha"] for r in rows], ["c3", "c2", "c1"])     # only pull requests
         self.assertEqual([r["status"] for r in rows], [uh.FAILED, uh.CURRENT, uh.INCLUDED])
         self.assertEqual(rows[1]["installed_at"], 2.0)
+        # A build made from a commit that is not a pull request still splits new from old.
+        rows = uh.classify(commits, "d1", [])
+        self.assertEqual([r["status"] for r in rows], [uh.NEW, uh.NEW, uh.INCLUDED])
 
     def test_installer_writes_history(self):
         updates = self.tmp / "updates"

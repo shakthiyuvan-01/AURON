@@ -148,15 +148,15 @@ class HealProposeTests(unittest.TestCase):
         # Point the traceback at an existing AURON file we can edit.
         target = APP_ROOT / "actions" / "web_search.py"
         source = target.read_text(encoding="utf-8")
-        line_hint = source.splitlines().index("def _get_base_dir() -> Path:") + 1
+        line_hint = source.splitlines().index("def _ddgs():") + 1
         fake_tb = (f'Traceback (most recent call last):\n'
-                   f'  File "{target}", line {line_hint}, in _get_base_dir\n'
+                   f'  File "{target}", line {line_hint}, in _ddgs\n'
                    f'    None.bad\n'
                    f'AttributeError: bogus attribute\n')
         fake_reply = {
             "explanation": "Guard the call against None.",
-            "find": "def _get_base_dir() -> Path:",
-            "replace": "def _get_base_dir() -> Path:  # verified",
+            "find": "def _ddgs():",
+            "replace": "def _ddgs():  # verified",
         }
         fake_ai = types.SimpleNamespace(
             generate_json=lambda *a, **k: fake_reply,

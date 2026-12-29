@@ -101,10 +101,10 @@ def _split_message(msg: str) -> tuple[str, str]:
     return title.strip(), "\n".join(rest).strip()
 
 
-def _is_noise(msg: str) -> bool:
-    """Merges of one branch into another say nothing about what changed."""
-    first = (msg or "").strip().splitlines()[0] if (msg or "").strip() else ""
-    return first.startswith(("Merge branch", "Merge remote-tracking branch"))
+def _is_pr_merge(msg: str) -> bool:
+    """True for GitHub's pull request merge commits (checked on the raw message,
+    because _split_message swaps their first line for the pull request's title)."""
+    return (msg or "").lstrip().startswith("Merge pull request")
 
 
 def fetch_commits(limit: int = 30) -> list[dict]:
@@ -115,9 +115,6 @@ def fetch_commits(limit: int = 30) -> list[dict]:
         info = c.get("commit") or {}
         msg = info.get("message") or ""
         title, details = _split_message(msg)
-        # Only include merged pull requests as requested by user
-        if not title.startswith("Merge pull request"):
-            continue
         out.append({
             "sha": c.get("sha", ""),
             "title": title or "(no message)",
@@ -126,7 +123,7 @@ def fetch_commits(limit: int = 30) -> list[dict]:
                     or (info.get("author") or {}).get("date") or "",
             "author": (info.get("author") or {}).get("name", ""),
             "url": c.get("html_url", ""),
-            "noise": _is_noise(msg),
+            "is_pr": _is_pr_merge(msg),
         })
     return out
 
@@ -159,16 +156,13 @@ def classify(commits: list[dict], installed_sha: str, local: list[dict]) -> list
             row["status"] = FAILED
         row["installed_at"] = installed_at.get(c["sha"])
         rows.append(row)
-    # Filter to show only merged pull requests and deduplicate entries.
-    # This ensures that the update history clearly shows only significant PR merges.
+    # Show only merged pull requests. This runs after the statuses are set, so an
+    # installed build that is not a pull request merge still splits new from old.
     out, seen = [], set()
     for r in rows:
-        # Only consider entries that are clearly merged pull requests
-        if not r.get("title", "").startswith("Merge pull request"):
+        if not r.get("is_pr"):
             continue
-            
-        # Deduplicate entries based on title and whether they represent an installed/current version.
-        # This prevents showing the same PR merge multiple times if it appears in both GitHub commits and local logs.
+        # The same pull request can be merged more than once; show it once.
         key = (r["title"], r["status"] in (CURRENT, INCLUDED))
         if key in seen and r["status"] != CURRENT:
             continue
