@@ -279,7 +279,8 @@ class MeetingAssistant:
                 pass
 
         try:
-            with sd.InputStream(
+            from core.audio_devices import in_use
+            with in_use(), sd.InputStream(
                 device=device,
                 samplerate=samplerate,
                 channels=channels,

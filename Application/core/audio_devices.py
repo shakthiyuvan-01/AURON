@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import threading
 import time
+from contextlib import contextmanager
 from typing import Callable, Optional
 
 import sounddevice as sd
@@ -35,6 +36,41 @@ import sounddevice as sd
 
 # Device names that are OS meta-devices, never a real headset.
 _META_KEYWORDS = ("sound mapper", "primary sound", "primary sound driver")
+
+
+# PortAudio lists the devices once, when it starts. A headset plugged in later
+# does not exist for it until it is restarted, which ends every open stream, so
+# code that opens its own stream holds in_use() meanwhile.
+_portaudio = threading.Lock()
+_users = 0
+
+
+@contextmanager
+def in_use():
+    """Keep rescan() away while a stream opened outside core/tts.py is running."""
+    global _users
+    with _portaudio:
+        _users += 1
+    try:
+        yield
+    finally:
+        with _portaudio:
+            _users -= 1
+
+
+def rescan() -> bool:
+    """Look for audio devices again. Close the microphone first. Returns False,
+    changing nothing, while AURON is speaking or something else is recording."""
+    from core import tts
+    with _portaudio:
+        if _users:
+            return False
+        return tts.with_output_closed(_restart_portaudio)
+
+
+def _restart_portaudio() -> None:
+    sd._terminate()
+    sd._initialize()
 
 
 def list_devices(kind: str = "all") -> list[dict]:
@@ -264,12 +300,39 @@ class MicStream:
         self._wasapi_thread: Optional[threading.Thread] = None
         self._wasapi_stop = threading.Event()
         self._using_wasapi = False
+        self._last_frame = time.monotonic()
+        self._heard_sound = False        # any sample other than digital silence
+
+    def problem(self, limit: float = 4.0) -> str:
+        """Why no sound is arriving, or "". PortAudio reports nothing when a
+        microphone is unplugged: its callback just stops being called."""
+        stream = self._pa_stream
+        if stream is not None and not stream.active:
+            return "the microphone was disconnected"
+        if time.monotonic() - self._last_frame > limit:
+            return "the microphone stopped sending sound"
+        return ""
+
+    @property
+    def only_silence(self) -> bool:
+        """True while every sample so far was exactly zero (muted or blocked)."""
+        return not self._heard_sound
+
+    def _deliver(self, data: bytes, frames, time_info, status) -> None:
+        self._last_frame = time.monotonic()
+        if not self._heard_sound:
+            self._heard_sound = data.count(0) != len(data)
+        try:
+            self._callback(data, frames, time_info, status)
+        except Exception:
+            pass
 
     @property
     def using_wasapi(self) -> bool:
         return self._using_wasapi
 
     def start(self) -> None:
+        self._last_frame = time.monotonic()
         # Try PortAudio first.
         try:
             self._pa_stream = sd.InputStream(
@@ -285,6 +348,8 @@ class MicStream:
             print(f"[Mic] PortAudio input stream open (device={dev})")
             return
         except Exception as e:
+            if self._pa_stream is not None:
+                self._pa_stream.close(ignore_errors=True)
             print(f"[Mic] PortAudio input failed ({e}); trying WASAPI fallback…")
             try:
                 self._pa_stream = None
@@ -294,10 +359,7 @@ class MicStream:
                 raise RuntimeError(f"Mic capture unavailable: PortAudio={e}; WASAPI={e2}")
 
     def _pa_callback(self, indata, frames, time_info, status):
-        try:
-            self._callback(indata.tobytes(), frames, time_info, status)
-        except Exception:
-            pass
+        self._deliver(indata.tobytes(), frames, time_info, status)
 
     def _start_wasapi(self) -> None:
         from core.wasapi_mic import WasapiMicCapture, WasapiMicError
@@ -324,10 +386,7 @@ class MicStream:
             if not chunk:
                 continue
             frames = len(chunk) // (self._channels * 2)
-            try:
-                self._callback(chunk, frames, None, None)
-            except Exception:
-                pass
+            self._deliver(chunk, frames, None, None)
 
     def stop(self) -> None:
         if self._pa_stream is not None:
