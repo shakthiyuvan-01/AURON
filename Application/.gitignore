@@ -97,3 +97,7 @@ core/persona/contacts.json
 
 # ---- Neural Memory: on-device embedding model (downloaded on first run) ----
 core/data/models/
+
+# Phone remote: paired phones and HTTPS private key (fallback location)
+core/config/remote_devices.json
+core/config/remote_tls.*

@@ -63,6 +63,11 @@
           location.replace('/');
           return;
         }
+        if (r.status === 429) {
+          // The key was not checked, so it still works after the wait.
+          location.replace('/login?wait=' + d.retry_after);
+          return;
+        }
       } catch (_) {}
       // Expired or used key: a phone that was paired before still gets in.
       location.replace(localStorage.getItem('auron_device_token') ? '/login' : '/login?expired=1');

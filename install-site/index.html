@@ -265,7 +265,7 @@ Runtime\.venv\Scripts\python.exe Application\core\kokoro_setup.py</code></pre>
     <li>Connect your <strong>phone and PC to the same Wi-Fi</strong>. (Not mobile data, and not a "guest" Wi-Fi.)</li>
     <li>In AURON, open <strong>Settings → Remote</strong> and click <strong>OPEN REMOTE CONTROL</strong>. A QR code and a 6-letter key appear.</li>
     <li>The first time, Windows may ask <em>"Do you want to allow this app to make changes?"</em> for the firewall. Click <strong>Yes</strong>. This lets your phone reach AURON.</li>
-    <li>Open your phone's <strong>camera</strong>, point it at the QR code and tap the link that appears. The AURON remote opens and says <strong>Connected</strong>; the PC shows <strong>CONNECTED</strong> too.</li>
+    <li>Open your phone's <strong>camera</strong>, point it at the QR code and tap the link that appears. The first time, your phone warns that the connection isn't private, because AURON makes its own HTTPS certificate. Tap <strong>Advanced → Proceed</strong> (Android) or <strong>Show Details → visit this website</strong> (iPhone). The AURON remote opens and says <strong>Connected</strong>; the PC shows <strong>CONNECTED</strong> too.</li>
     <li>Test it: type <em>"what time is it"</em> on your phone and tap <strong>SEND</strong>. AURON answers on the PC and on your phone.</li>
   </ol>
   <div class="callout tip"><strong>Next time:</strong> your phone stays paired. Just open the same address again (bookmark it or add it to your home screen) and it reconnects, even after AURON restarts. To talk instead of typing, tap the microphone on your phone's keyboard.</div>
@@ -274,7 +274,7 @@ Runtime\.venv\Scripts\python.exe Application\core\kokoro_setup.py</code></pre>
       <li><strong>Same Wi-Fi?</strong> The phone must be on the same network as the PC. Turn off mobile data on the phone if it keeps switching.</li>
       <li><strong>Firewall:</strong> close the QR window and click <strong>OPEN REMOTE CONTROL</strong> again, then click <strong>Yes</strong> on the Windows prompt.</li>
       <li><strong>"Expired or already used":</strong> each QR works once, for 10 minutes. Click <strong>NEW KEY</strong> on the PC and scan again.</li>
-      <li><strong>Camera can't read it:</strong> type the address shown under the QR (like <code>http://192.168.1.5:8000</code>) into your phone's browser, then type the 6-letter key.</li>
+      <li><strong>Camera can't read it:</strong> type the address shown under the QR (like <code>https://192.168.1.5:8000</code>) into your phone's browser, then type the 6-letter key.</li>
       <li><strong>Office or hotel Wi-Fi</strong> often blocks devices from seeing each other. Use your phone's hotspot for the PC instead.</li>
     </ul>
   </details>

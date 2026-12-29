@@ -208,6 +208,13 @@
       setPhase('Key expired', 'err');
     }
 
+    const waitSecs = parseInt(new URLSearchParams(location.search).get('wait'), 10);
+    if (waitSecs > 0) {
+      document.getElementById('err').textContent =
+        `Too many wrong keys. Wait ${waitSecs} seconds, then scan the QR code again.`;
+      setPhase('Locked', 'err');
+    }
+
     const inp   = document.getElementById('key');
     const wrap  = document.getElementById('key-wrap');
     const cells = Array.from(document.querySelectorAll('.cell'));
@@ -259,7 +266,7 @@
         inp.value = '';
         paint();
         inp.focus();
-        document.getElementById('err').textContent = 'Invalid or expired key';
+        document.getElementById('err').textContent = data.error || 'Invalid or expired key';
         setPhase('Access denied', 'err');
         shake();
       }
