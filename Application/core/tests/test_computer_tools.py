@@ -1,5 +1,6 @@
 """The PC itself: health, warnings, music keys, where it is, keyboard, clipboard, messages and the webcam."""
 import sys
+import time
 from types import SimpleNamespace as NS
 
 import psutil
@@ -209,7 +210,8 @@ def hands(monkeypatch):
     monkeypatch.setattr(computer_control, "_chord", lambda *k: k)
     monkeypatch.setattr(computer_control, "clipboard_text", lambda: board.text)
     monkeypatch.setattr(computer_control, "set_clipboard", lambda t: setattr(board, "text", t))
-    monkeypatch.setattr(computer_control.time, "sleep", lambda s: log.append(("wait", s)) if s >= 1 else None)
+    # Its own clock, so that a thread left running by another test isn't written down too.
+    monkeypatch.setattr(computer_control, "time", NS(sleep=lambda s: log.append(("wait", s)) if s >= 1 else None, strftime=time.strftime))
     return NS(log=log, board=board, mouse=mouse)
 
 
