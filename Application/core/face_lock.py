@@ -259,7 +259,7 @@ def ensure_models(progress=None) -> dict:
             tmp = path.with_suffix(".part")
             try:
                 req = urllib.request.Request(spec["url"], headers={"User-Agent": "AURON-face-lock"})
-                with urllib.request.urlopen(req, timeout=60) as resp, open(tmp, "wb") as fh:  # fixed address, checked by SHA-256  # nosec B310
+                with urllib.request.urlopen(req, timeout=60) as resp, open(tmp, "wb") as fh:  # fixed address, checked by SHA-256  # nosec B310  # nosemgrep: dynamic-urllib-use-detected
                     while True:
                         chunk = resp.read(1 << 16)
                         if not chunk:

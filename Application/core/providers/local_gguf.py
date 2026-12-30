@@ -67,7 +67,7 @@ class LocalGGUFProvider(Provider):
                 elif device:
                     launch_args.extend(["--device", device])
                 self.__class__._process = subprocess.Popen(
-                    launch_args,
+                    launch_args,  # the owner's own server and settings  # nosemgrep: dangerous-subprocess-use-tainted-env-args
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),

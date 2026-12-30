@@ -3086,7 +3086,7 @@ def website_builder(parameters: dict[str, Any], player=None) -> str:
     chrome_ok = _open_chrome(url)
 
     try:
-        urllib.request.urlopen(url, timeout=2).read(1)  # the local preview  # nosec B310
+        urllib.request.urlopen(url, timeout=2).read(1)  # the local preview  # nosec B310  # nosemgrep: dynamic-urllib-use-detected
     except Exception:
         pass
 

@@ -697,7 +697,7 @@ class Chat:
                     ).TargetPath
             if executable:
                 subprocess.Popen(
-                    [executable, "--reuse-window", *(str(path) for path in paths)],
+                    [executable, "--reuse-window", *(str(path) for path in paths)],  # VS Code, found on this PC  # nosemgrep: dangerous-subprocess-use-tainted-env-args
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),

@@ -323,7 +323,7 @@ class MeetingAssistant:
                         continue
                     try:
                         wav_bytes = _wav_bytes(pcm, channels, samplerate)
-                        digest = hashlib.sha1(wav_bytes, usedforsecurity=False).hexdigest()
+                        digest = hashlib.sha256(wav_bytes).hexdigest()
                         if digest == self._last_audio_hash:
                             continue
                         speech = self._transcribe_audio(client, wav_bytes)
@@ -368,7 +368,7 @@ class MeetingAssistant:
         while not self._stop_event.is_set():
             try:
                 image_bytes = _capture_screen()
-                digest = hashlib.sha1(image_bytes, usedforsecurity=False).hexdigest()
+                digest = hashlib.sha256(image_bytes).hexdigest()
                 if digest == self._last_hash:
                     time.sleep(self._interval)
                     continue

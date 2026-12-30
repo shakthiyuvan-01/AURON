@@ -352,7 +352,7 @@ def set_wallpaper_from_url(url: str) -> str:
         fd, name = tempfile.mkstemp(suffix=Path(url.split("?")[0]).suffix or ".jpg")
         os.close(fd)
         tmp = Path(name)
-        urllib.request.urlretrieve(url, str(tmp))  # web addresses only, checked above  # nosec B310
+        urllib.request.urlretrieve(url, str(tmp))  # web addresses only, checked above  # nosec B310  # nosemgrep: dynamic-urllib-use-detected
         result = set_wallpaper(str(tmp))
         try:
             tmp.unlink()

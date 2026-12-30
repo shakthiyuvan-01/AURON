@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import statistics
 import time
-import xml.etree.ElementTree as ET
 from typing import Callable
 
 import requests
+from defusedxml.ElementTree import fromstring as parse_xml
 
 _HEADERS = {"User-Agent": "AURON-desktop-assistant/1.0"}
 _SPEED_HOST = "https://speed.cloudflare.com"
@@ -96,7 +96,7 @@ def share_price(symbol: str) -> str:
 
 
 def cricket_scores(limit: int = 5) -> str:
-    feed = ET.fromstring(_get("https://static.cricinfo.com/rss/livescores.xml").content)  # expat limits entity expansion  # nosec B314
+    feed = parse_xml(_get("https://static.cricinfo.com/rss/livescores.xml").content)
     matches = [" ".join((item.findtext("title") or "").split()) for item in feed.iter("item")]
     matches = [m for m in matches if m][:limit]
     if not matches:

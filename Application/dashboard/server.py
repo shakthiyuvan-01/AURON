@@ -135,7 +135,7 @@ def _decrypt_cbc(aes_key: bytes, enc_b64: str) -> str:
     from cryptography.hazmat.primitives import padding as sym_pad
     raw      = base64.b64decode(enc_b64)
     iv, ct   = raw[:16], raw[16:]
-    dec      = Cipher(algorithms.AES(aes_key), modes.CBC(iv)).decryptor()
+    dec      = Cipher(algorithms.AES(aes_key), modes.CBC(iv)).decryptor()  # inside HTTPS, which checks it wasn't changed  # nosemgrep: crypto-mode-without-authentication
     padded   = dec.update(ct) + dec.finalize()
     unpadder = sym_pad.PKCS7(128).unpadder()
     return (unpadder.update(padded) + unpadder.finalize()).decode('utf-8')
@@ -263,7 +263,7 @@ def ensure_ca() -> tuple:
     except Exception as e:
         print(f"[Dashboard] The remote's certificate authority is replaced: {e}")
 
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP256R1())  # P-256, which every phone supports  # nosemgrep: insufficient-ec-key-size
     # Different per install, so a phone paired with two computers can tell them apart.
     subject = f"AURON Phone Remote {secrets.token_hex(3).upper()}"
     allowed = [x509.IPAddress(net) for net in _PRIVATE_NETS]
@@ -325,7 +325,7 @@ def ensure_cert() -> Path:
         return path
 
     ips = list(dict.fromkeys(current + listed))[:12]
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP256R1())  # P-256, which every phone supports  # nosemgrep: insufficient-ec-key-size
     cert = (_new_cert("AURON Phone Remote", ca_cert.subject, key.public_key(), CERT_DAYS)
             .add_extension(x509.SubjectAlternativeName(
                 [x509.DNSName("localhost")]
@@ -447,7 +447,7 @@ class RequestGuard:
 def _bind_socket() -> "socket.socket | None":
     """Bind the first free port in PORT_RANGE on all interfaces."""
     for port in PORT_RANGE:
-        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)  # nosemgrep: avoid-bind-to-all-interfaces
         try:
             if sys.platform != "win32":
                 s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

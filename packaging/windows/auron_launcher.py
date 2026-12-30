@@ -157,7 +157,7 @@ def _python_shim(args: list[str]) -> bool:
     if head == "-c" and len(rest) >= 2:
         sys.argv = ["-c", *rest[2:]]
         code = compile(rest[1], "<string>", "exec")
-        exec(code, {"__name__": "__main__", "__builtins__": __builtins__})  # runs the installed app  # nosec B102
+        exec(code, {"__name__": "__main__", "__builtins__": __builtins__})  # runs the installed app  # nosec B102  # nosemgrep: exec-detected
         return True
 
     if head == "-m" and len(rest) >= 2:

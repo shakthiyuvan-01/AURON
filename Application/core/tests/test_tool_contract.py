@@ -146,6 +146,34 @@ def test_every_declared_tool_gets_the_types_it_declares():
             assert isinstance(fitted[name], RIGHT[kind]), f"{declaration['name']}.{name}"
 
 
+@needs_app
+def test_the_ai_is_told_about_exactly_what_each_tool_file_accepts():
+    """A setting missing from the list can't be used, and an extra one is silently ignored."""
+    registry, _ = _registry()
+    listed = {d["name"]: d.get("parameters") or {} for d in auron_main.TOOL_DECLARATIONS}
+    for declaration in registry.get_tool_declarations():
+        name = declaration["name"]
+        if name in listed:
+            theirs, ours = declaration["parameters"], listed[name]
+            assert set(theirs.get("properties", {})) == set(ours.get("properties", {})), name
+            assert theirs.get("required", []) == ours.get("required", []), name
+
+
+def test_xml_with_its_own_entities_is_not_opened(tmp_path):
+    from actions import file_processor, live_info
+    bomb = '<!DOCTYPE a [<!ENTITY b "x"><!ENTITY c "&b;&b;">]><a>&c;</a>'
+    results = {}
+    for name, text in {"good": "<a>1</a>", "bad": "<a>", "bomb": bomb}.items():
+        path = tmp_path / f"{name}.xml"
+        path.write_text(text, encoding="utf-8")
+        results[name] = file_processor.handle_json(path, "validate", {})
+    assert "is well-formed" in results["good"]
+    assert "isn't well-formed" in results["bad"]
+    assert "didn't open it" in results["bomb"]
+    with mock.patch.object(live_info, "_get", lambda url: NS(content=bomb.encode())), pytest.raises(ValueError):
+        live_info.cricket_scores()
+
+
 def _call(name, args):
     ui = mock.MagicMock(muted=True)
     app = NS(ui=ui, speak=mock.MagicMock(), speak_error=mock.MagicMock())

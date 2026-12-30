@@ -108,7 +108,7 @@ def _ensure_hand_model() -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     import urllib.request
     print(f"[HandGesture] Downloading hand model -> {path}")
-    urllib.request.urlretrieve(_HAND_MODEL_URL, path)  # fixed https address  # nosec B310
+    urllib.request.urlretrieve(_HAND_MODEL_URL, path)  # fixed https address  # nosec B310  # nosemgrep: dynamic-urllib-use-detected
     return path
 
 
