@@ -12,9 +12,9 @@ page credits them. Please keep this file with any copy of AURON.
 |---|---|---|---|
 | Mark-LVII and Mark-LIII | FatihMakes ([GitHub](https://github.com/FatihMakes), [YouTube](https://www.youtube.com/@FatihMakes)) | Mark-LVII: [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), copy in `Application/MARK-LVII-LICENSE.txt`. Mark-LIII: not confirmed | Voice engine base, background tasks, screen reading, wake word, phone remote base and more. Modified for AURON |
 | Mark 56 (ULTRON) | FatihMakes | CC BY-NC 4.0 | Ideas only, rewritten. See `Application/MARK-LVI-ULTRON-ATTRIBUTION.md` |
-| Brahma Echo, Brahma Sol, Brahma AI Lite | titechprabhasolutions | Conflicting: Brahma Sol has a GPL-3.0 licence file, but its README says personal use only. Its trademark notice restricts rebranded forks | Office and PDF builders, planner, smart home, PC settings and more. Modified for AURON |
+| Brahma Echo, Brahma Sol, Brahma AI Lite | titechprabhasolutions | Conflicting: Brahma Sol has a GPL-3.0 licence file, but its README says personal use only. Its trademark notice restricts rebranded forks | Office and PDF builders, planner and more. Modified for AURON |
 
-The exact file list (59 files) is in
+The exact file list (57 files) is in
 [Application/THIRD-PARTY-CODE.md](Application/THIRD-PARTY-CODE.md). AURON is not
 endorsed by any of these authors.
 
