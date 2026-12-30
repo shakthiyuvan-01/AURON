@@ -10,9 +10,6 @@
 #      the browser for web tasks, and the offline Kokoro voice
 #   4. adds AURON to ~/Applications, so it is in Launchpad and Spotlight
 #
-# Prefer a normal app? Download AURON.dmg instead:
-#   https://github.com/shakthiyuvan01-create/AURON/releases/latest/download/AURON.dmg
-#
 # Options (set before the line, e.g.  AURON_DIR=~/Apps/AURON curl ... | bash):
 #   AURON_DIR     where to install (default: ~/AURON)
 #   AURON_BRANCH  which branch to download (default: main)

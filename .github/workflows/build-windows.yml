@@ -1,12 +1,10 @@
 # Builds AURON.exe (PyInstaller) and AURON-Setup.exe (Inno Setup) on Windows.
 #
 # - Every push to main: build, self-test, upload a workflow artifact, and
-#   create the GitHub Release "build-N" with AURON-Setup.exe, AURON-portable.zip,
-#   SHA256SUMS.txt and version.json. It is NOT marked latest yet: that happens
-#   once build-macos.yml has added AURON.dmg (packaging/release/release.py), so
-#   the download links and the auto-updater never point at a half release.
-#   The install site links to releases/latest/download/AURON-Setup.exe and the
-#   updater reads releases/latest/download/version.json: keep those names stable.
+#   publish the GitHub Release "build-N" (marked latest) with AURON-Setup.exe,
+#   AURON-portable.zip, SHA256SUMS.txt and version.json. The install site links to
+#   releases/latest/download/AURON-Setup.exe and the auto-updater reads
+#   releases/latest/download/version.json, so keep those names stable.
 # - Pull requests that touch packaging: build + self-test + artifact, no release.
 # - Manual runs (Actions tab → Build Windows app → Run workflow): same as a PR.
 name: Build Windows app
@@ -164,7 +162,7 @@ jobs:
             dist/installer/AURON-Setup.exe
             dist/AURON-portable.zip
 
-      - name: Publish release (latest once the Mac app is in)
+      - name: Publish release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
@@ -173,20 +171,15 @@ jobs:
           $tag = "build-${{ github.run_number }}"
           $notes = "Automatic build of AURON $env:AURON_VERSION from commit ${{ github.sha }}.`n`nDownload **AURON-Setup.exe** and run it. No Python needed."
           gh release create $tag dist\installer\AURON-Setup.exe dist\AURON-portable.zip dist\version.json dist\SHA256SUMS.txt `
-            --target ${{ github.sha }} --title "AURON $env:AURON_VERSION" --notes $notes --latest=false
+            --target ${{ github.sha }} --title "AURON $env:AURON_VERSION" --notes $notes --latest
           if ($LASTEXITCODE -ne 0) { throw "creating the release failed" }
 
-      - name: Keep only the 5 newest builds (and the latest release)
+      - name: Keep only the 5 newest builds
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Never delete the release people download, even when newer builds are
-          # still waiting for their Mac app.
-          $latest = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" --jq .tag_name
-          if ($LASTEXITCODE -ne 0) { throw "could not read the latest release" }
           $old = gh release list --limit 100 --json tagName,createdAt | ConvertFrom-Json |
-            Where-Object { $_.tagName -like "build-*" } | Sort-Object createdAt -Descending | Select-Object -Skip 5 |
-            Where-Object { $_.tagName -ne $latest }
+            Where-Object { $_.tagName -like "build-*" } | Sort-Object createdAt -Descending | Select-Object -Skip 5
           foreach ($r in $old) { gh release delete $r.tagName --yes --cleanup-tag }

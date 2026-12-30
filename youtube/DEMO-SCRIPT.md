@@ -91,6 +91,6 @@ OpenStreetMap credit visible when a map is open.
 
 ### 8:50 Install and close (50 s)
 SHOW: the install site, then the big download button.
-SAY: "It's free for Windows and Mac. Windows may warn you, because the app isn't signed with a paid certificate yet; the
+SAY: "It's free for Windows. Windows may warn you, because the app isn't signed with a paid certificate yet; the
 guide shows what to do. You need a free Gemini key. If you find a bug, open an issue on GitHub. I'm Yuvan, thanks for
 watching."

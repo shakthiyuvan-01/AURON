@@ -1,7 +1,7 @@
-# Runs AURON's full test suite on Windows and macOS.
+# Runs AURON's full test suite on Windows.
 #
 # - Every pull request, and every push to main.
-# - Nothing is built or published here; see build-windows.yml and build-macos.yml.
+# - Nothing is built or published here; see build-windows.yml.
 name: Tests
 
 on:
@@ -19,14 +19,8 @@ concurrency:
 
 jobs:
   tests:
-    name: Tests (${{ matrix.name }})
-    strategy:
-      fail-fast: false          # a failure on one system must not hide the other's result
-      matrix:
-        include:
-          - { name: Windows, os: windows-latest }
-          - { name: macOS, os: macos-15 }
-    runs-on: ${{ matrix.os }}
+    name: Tests (Windows)
+    runs-on: windows-2025
     timeout-minutes: 20
     env:
       PYTHONUTF8: "1"

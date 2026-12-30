@@ -55,15 +55,15 @@ API    = f"https://api.github.com/repos/{REPO}"
 # AURON-Setup.exe; a source install swaps its files in place.
 FROZEN      = bool(getattr(sys, "frozen", False))
 IS_MAC      = sys.platform == "darwin"
-# The packaged Mac app updates from AURON.dmg (built by build-macos.yml and
-# attached to the same release); Windows runs AURON-Setup.exe.
+# Mac apps are no longer built. An installed one finds no AURON.dmg in new
+# releases, so it simply stays on its version.
 SETUP_ASSET = "AURON.dmg" if IS_MAC else "AURON-Setup.exe"
 
 APP_DIR     = Path(__file__).resolve().parent.parent       # .../AURON/Application
 ROOT_DIR    = APP_DIR.parent                               # .../AURON
 if FROZEN:
     # The Mac app runs AURON's code from a writable copy (AURON_APP_DIR); see
-    # packaging/macos/auron_mac_launcher.py.
+    # core/mac_support.py.
     _EXE_DIR    = Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).resolve().parent)
     if IS_MAC:
         RUNTIME_DIR = Path.home() / "Library" / "Application Support" / "AURON"
