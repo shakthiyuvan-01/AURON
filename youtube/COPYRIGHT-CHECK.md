@@ -24,7 +24,6 @@ Keep the credits in the description: AURON grew from those projects, and saying 
 | Kokoro voice | Apache-2.0 | **Use this voice in the video** |
 | Microsoft Edge voice (online fallback) | Reached through an unofficial package; no clear right to use it commercially | Avoid. Choose Kokoro |
 | Gemini voice | Google's terms apply | Kokoro is simpler |
-| "Hey Jarvis" wake word model | Non-commercial (CC BY-NC-SA 4.0) | Leave it off |
 | Map view | OpenStreetMap | Keep the credit visible |
 | Earth pictures on the globe | From three-globe's examples, MIT | Fine to show |
 | NASA picture-of-the-day wallpaper | Some pictures belong to photographers | Don't show it |

@@ -49,7 +49,6 @@ miniaudio
 PyQt6-WebEngine
 yt-dlp                       # video_player: turns a YouTube link or search into a playable stream
 tinytuya
-openwakeword
 kokoro-onnx>=0.4               # offline voice (Kokoro on ONNX Runtime, Python 3.10 to 3.13); model files: core/kokoro_setup.py
 soundfile
 langdetect
