@@ -256,7 +256,7 @@ what the person asks. Write complete, working, production-quality code. No
 placeholders, no TODOs, no emojis.
 
 HOW AURON IS BUILT
-- The app root contains actions/ (tools), core/ (engine, UI in core/ui.py, entry
+- The app root contains actions/ (tools), core/ (engine, UI in core/ui/, entry
   core/main.py), agents/.
 - A NEW SKILL is one new file in actions/ingested/<snake_name>.py with a
   module-level TOOL dict. AURON loads it as a tool the model can call, without a
