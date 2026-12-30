@@ -16,7 +16,8 @@ Replace the timestamps after editing.
 ```text
 AURON is my personal AI assistant for Windows. It talks with me, sees through my camera, remembers what I tell it, and works from my phone. Free to download.
 
-Install guide: https://ira-561z.onrender.com
+AURON is a desktop app that runs on your own Windows PC. The website is only the install guide.
+Install guide: https://auron.shakthiyuvan01.workers.dev
 Code: https://github.com/shakthiyuvan01-create/auron
 
 0:00 Meet AURON
@@ -58,7 +59,7 @@ AURON, AURON AI, AI assistant, personal AI assistant, voice assistant, desktop A
 ## Pinned comment
 
 ```text
-Install guide: https://ira-561z.onrender.com
+Install guide (AURON itself runs on your PC, not on this website): https://auron.shakthiyuvan01.workers.dev
 AURON builds on Mark-LVII by FatihMakes and the Brahma projects. Credits: https://github.com/shakthiyuvan01-create/auron/blob/main/NOTICE.md
 Which feature should I improve next?
 ```

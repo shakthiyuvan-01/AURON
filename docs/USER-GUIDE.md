@@ -38,6 +38,8 @@ AURON (Autonomous Unified Reasoning Operating Network) is a personal AI assistan
 
 ## 2. Download and install AURON
 
+AURON is a desktop app that runs on your own PC. The [installation website](https://auron.shakthiyuvan01.workers.dev) only has the steps and download links. You can't use AURON there.
+
 You need a Windows 10 or 11 PC with a microphone and speakers, about **10 GB of free disk space** (more if you install Ollama), and an internet connection for setup.
 
 ### Step 1: Install Python 3.11
