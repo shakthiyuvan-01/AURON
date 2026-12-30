@@ -17,6 +17,7 @@ from pathlib import Path
 
 _children: list = []
 _children_lock = threading.Lock()
+_stopping = threading.Event()
 
 
 # ── Programs AURON started ───────────────────────────────────────────────────
@@ -27,6 +28,11 @@ def track(proc):
         _children[:] = [p for p in _children if p.poll() is None]
         _children.append(proc)
     return proc
+
+
+def is_stopping() -> bool:
+    """True once AURON is closing: a program that ended must not be started again."""
+    return _stopping.is_set()
 
 
 def stop_process_tree(proc) -> None:
@@ -55,6 +61,8 @@ def stop_process_tree(proc) -> None:
 
 def stop_helpers(timeout: float = 6.0) -> None:
     """End everything AURON started. Never raises and never takes longer than timeout."""
+    _stopping.set()
+
     def loaded(name: str):
         return sys.modules.get(name)      # never import anything while closing
 
