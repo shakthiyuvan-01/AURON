@@ -12,12 +12,13 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))      # as main.py is started
 
 from core.action_loader import ActionRecord, ActionRegistry, _validate, discover_actions  # noqa: E402
-from core.tool_arguments import fit, fit_call  # noqa: E402
+from core.tool_arguments import fit  # noqa: E402
 
 ACTIONS = Path(__file__).resolve().parents[2] / "actions"
 
 try:
     from core import main as auron_main
+    from core.assistant import live_tools
 except BaseException as _error:               # GUI packages or a display missing
     auron_main, WHY = None, repr(_error)[:120]
 else:
@@ -54,7 +55,6 @@ def test_unusable_values_are_explained(sent):
 
 
 def test_tools_without_a_declaration_get_what_was_sent():
-    assert fit_call([{"name": "a", "parameters": SCHEMA}], "b", {"text": 5}) == {"text": 5}
     assert fit(None, {"text": 5}) == {"text": 5}
 
 
@@ -140,8 +140,7 @@ def test_every_declared_tool_gets_the_types_it_declares():
         assert declaration["description"].strip(), declaration["name"]
         properties = (declaration.get("parameters") or {}).get("properties") or {}
         kinds = {name: str(p["type"]).upper() for name, p in properties.items()}
-        fitted = fit_call(auron_main.TOOL_DECLARATIONS, declaration["name"],
-                          {name: WRONG[kind] for name, kind in kinds.items()})
+        fitted = fit(declaration.get("parameters"), {name: WRONG[kind] for name, kind in kinds.items()})
         for name, kind in kinds.items():
             assert isinstance(fitted[name], RIGHT[kind]), f"{declaration['name']}.{name}"
 
@@ -176,7 +175,7 @@ def test_xml_with_its_own_entities_is_not_opened(tmp_path):
 
 def _call(name, args):
     ui = mock.MagicMock(muted=True)
-    app = NS(ui=ui, speak=mock.MagicMock(), speak_error=mock.MagicMock())
+    app = NS(ui=ui, speak=mock.MagicMock(), speak_error=mock.MagicMock(), _live_tools=None)
     app._request_user_confirmation = lambda key, title, detail, run: f"ASKED {title}\n{detail}"
     with mock.patch("core.companion.get_companion", side_effect=RuntimeError("not in tests")):
         response = asyncio.run(auron_main.JarvisLive._execute_tool(app, NS(id="1", name=name, args=args)))
@@ -186,14 +185,14 @@ def _call(name, args):
 @needs_app
 def test_a_tool_never_sees_the_wrong_type():
     seen = []
-    with mock.patch.object(auron_main, "scheduler", lambda parameters, **_: seen.append(parameters) or "ok"):
+    with mock.patch.object(live_tools, "scheduler", lambda parameters, **_: seen.append(parameters) or "ok"):
         assert _call("scheduler", {"action": 5})[0] == "ok"
     assert seen == [{"action": "5"}]
 
 
 @needs_app
 def test_an_unusable_value_is_returned_to_the_ai():
-    with mock.patch.object(auron_main, "flight_finder", lambda **_: pytest.fail("ran")):
+    with mock.patch.object(live_tools, "flight_finder", lambda **_: pytest.fail("ran")):
         result, _ = _call("flight_finder", {"passengers": "several"})
     assert "'passengers' must be a whole number" in result
 
@@ -202,7 +201,7 @@ def test_an_unusable_value_is_returned_to_the_ai():
 def test_a_tool_that_raises_is_reported_and_auron_carries_on():
     def crash(**_):
         raise RuntimeError("no disk")
-    with mock.patch.object(auron_main, "scheduler", crash):
+    with mock.patch.object(live_tools, "scheduler", crash):
         result, app = _call("scheduler", {"action": "list"})
     assert result == "Tool 'scheduler' failed: no disk"
     app.speak_error.assert_called_once()
@@ -217,7 +216,7 @@ def test_what_the_ai_sends_is_not_printed(capsys):
 
 @needs_app
 def test_risky_calls_ask_first():
-    with mock.patch.object(auron_main, "game_updater", lambda **_: "updated"):
+    with mock.patch.object(live_tools, "game_updater", lambda **_: "updated"):
         assert _call("game_updater", {"shutdown_when_done": True})[0].startswith("ASKED")
         assert _call("game_updater", {"shutdown_when_done": "false"})[0] == "updated"
     with mock.patch("core.composio_integration.run_composio", lambda args: "ran"):
