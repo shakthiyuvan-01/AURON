@@ -78,11 +78,3 @@ def fit(parameters: dict | None, args: dict) -> dict:
                 raise ValueError(f"'{name}' must be {wanted}. Nothing was done; call the tool again.") from None
         fitted[name] = value
     return fitted
-
-
-def fit_call(declarations: list[dict], tool: str, args: dict) -> dict:
-    """``fit`` for a tool in the list the AI was given."""
-    for declaration in declarations:
-        if declaration.get("name") == tool:
-            return fit(declaration.get("parameters"), args)
-    return dict(args)

@@ -75,11 +75,10 @@ def test_unsupported_platform_keeps_mic_open(monkeypatch):
 
 def test_sound_actions_and_amounts():
     cs = pytest.importorskip("actions.computer_settings")
-    assert cs._as_int("by 30%") == 30 and cs._as_int(12.6) == 13 and cs._as_int("loud") is None
-    assert cs.ACTION_MAP["unmute"] is cs.volume_unmute
-    assert cs.ACTION_MAP["toggle_mute"] is cs.volume_toggle_mute
-    assert cs._detect_action("next song")["action"] == "next_track"
-    assert cs._detect_action("sound on")["action"] == "unmute"
+    assert cs._number("by 30%") == 30 and cs._number(12.6) == 13 and cs._number("loud") is None
+    assert {"mute", "unmute", "toggle_mute"} <= set(cs.ACTIONS)
+    assert cs.understand("next song") == ("next_track", None)
+    assert cs.understand("sound on") == ("unmute", None)
 
 
 def test_video_time_parsing_and_local_files(tmp_path):
