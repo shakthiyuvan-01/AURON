@@ -19,8 +19,15 @@ FLOORS = {
     "core/assistant/live_tools.py": 90,
     "core/action_loader.py": 85,
     "dashboard/server.py": 85,
+    "actions/browser_control.py": 80,
+    "actions/file_controller.py": 80,
+    "core/main.py": 75,
+    "core/assistant/chat.py": 85,
+    "core/assistant/speech.py": 80,
+    "core/memory/memory_engine.py": 85,
+    "core/updater.py": 80,
 }
-TOTAL_FLOOR = 31
+TOTAL_FLOOR = 70        # the README's coverage badge states this number; change both together
 
 
 def main(report: str) -> int:

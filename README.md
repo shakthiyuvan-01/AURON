@@ -11,6 +11,7 @@
 <a href="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/security.yml"><img src="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/security.yml/badge.svg?branch=main" alt="Security scan status"/></a>
 <a href="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/build-windows.yml"><img src="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/build-windows.yml/badge.svg?branch=main" alt="Windows build status"/></a>
 <a href="https://github.com/shakthiyuvan01-create/AURON/releases/latest"><img src="https://img.shields.io/github/v/release/shakthiyuvan01-create/AURON?label=release" alt="Latest release"/></a>
+<a href="packaging/check_coverage.py"><img src="https://img.shields.io/badge/coverage-over%2070%25-brightgreen" alt="Test coverage: over 70%, checked on every change"/></a>
 <img src="https://img.shields.io/badge/python-3.11-blue" alt="Python 3.11"/>
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-CC%20BY--NC%204.0-lightgrey" alt="Licence: CC BY-NC 4.0"/></a>
 </p>
