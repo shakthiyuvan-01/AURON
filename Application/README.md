@@ -67,7 +67,7 @@ and [Architecture](../docs/ARCHITECTURE.md#adding-things) shows how to add one.
 | **Web** | `web_search`, `browser_control`, `scrape_web`, `collect_rss`, `flight_finder`, `weather_report`, `live_info` |
 | **Files** | `file_controller`, `file_processor`, `analyze_folder`, `folder_organizer` |
 | **Documents** | `word_document`, `create_pdf`, `create_presentation`, `create_spreadsheet`, `write_content`, `draft_content` |
-| **Messages and accounts** | `send_message`, `read_gmail`, `read_emails`, `telegram_send`, `slack_send`, `discord_send`, `youtube_account`, `instagram_account`, `composio` |
+| **Messages and accounts** | `send_message`, `whatsapp_call`, `read_gmail`, `read_emails`, `telegram_send`, `slack_send`, `discord_send`, `youtube_account`, `instagram_account`, `composio` |
 | **Planning** | `reminder`, `scheduler`, `routines`, `task_manager`, `track_expenses`, `meeting_assistant` |
 | **Memory** | `neural_memory`, `memory`, `session_search`, `quick_notes`, `learned_rules`, `knowledge_galaxy` |
 | **Media** | `spotify_controller`, `youtube_video`, `video_player`, `generate_images`, `nasa_wallpaper` |

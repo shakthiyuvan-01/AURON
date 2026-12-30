@@ -181,6 +181,17 @@ def test_closing_a_program_is_left_to_the_tool_that_asks(app, monkeypatch):
     assert calls == []
 
 
+def test_a_call_the_user_did_not_ask_for_waits_for_them(app, monkeypatch):
+    calls = replace(monkeypatch, "whatsapp_call", "OPENING")
+    app.last_request = "call mum on whatsapp"
+    assert run(app, "whatsapp_call", contact="Mum") == "OPENING" and app.asked == []
+    assert calls[0].speak is app._announce and calls[0].wait_until_said is app.wait_until_said
+    app.last_request = "what does this page say?"
+    assert run(app, "whatsapp_call", contact="Raju", call_type="video") == "ASKED" and len(calls) == 1
+    assert "Video call" in app.asked[0].detail and "Raju" in app.asked[0].detail
+    assert run(app, "whatsapp_call", action="hangup") == "OPENING"
+
+
 # ── What the AI is told ─────────────────────────────────────────────────────
 
 def test_the_memory_tools_answer_in_fields(app, monkeypatch):

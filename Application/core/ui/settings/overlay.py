@@ -21,17 +21,19 @@ from core.ui.settings.profile_pages import ProfilePages
 from core.ui.settings.saving import Saving
 from core.ui.settings.social_page import SocialPage
 from core.ui.settings.updates_page import UpdatesPage
+from core.ui.settings.whatsapp_page import WhatsAppPage
 from core.ui.theme import C
 
 
 class SettingsOverlay(
         FormParts, AiPages, LookPages, ProfilePages, NotesPage, AudioPage, AccessPages,
-        SocialPage, UpdatesPage, Saving, QWidget):
+        SocialPage, WhatsAppPage, UpdatesPage, Saving, QWidget):
     """Modal settings dialog — the one place for AURON's configuration:
     Gemini, xKiro, appearance, performance, profile, rules, audio, remote."""
     closed = pyqtSignal()
     remoteRequested = pyqtSignal()
     _socialStatus = pyqtSignal(str, bool)   # (text, ok) from the YouTube sign-in thread
+    _whatsappChecked = pyqtSignal(bool, str)     # (ok, report) from the check's thread
     _testDone = pyqtSignal(str, bool, str)       # (which, ok, message) from worker threads
     _modelsDone = pyqtSignal(str, list, str)     # (which, models, error)
     _historyDone = pyqtSignal(object)            # update_history.load() result
@@ -133,6 +135,7 @@ class SettingsOverlay(
                             ("bell", "Notifications"),
                             ("lock", "Security"),
                             ("users", "Social"),
+                            ("message", "WhatsApp"),
                             ("refresh", "Updates"),
                             *([("monitor", "On this Mac")] if mac_notes else [])]:
             btn = _NavButton(icon, label)
@@ -162,6 +165,7 @@ class SettingsOverlay(
         self._build_notifications_page()
         self._build_security_page()
         self._build_social_page()
+        self._build_whatsapp_page()
         self._build_updates_page()
         if mac_notes:
             self._build_mac_page(mac_notes)

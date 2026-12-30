@@ -480,6 +480,7 @@ class Chat:
         """
         import time as _time  # for monotonic timing
         self._last_user_speech = _time.monotonic()
+        self.last_request = text
         try:
             from core.companion import get_companion
             get_companion().observe_user(text)

@@ -26,6 +26,7 @@ CONFIG_DIR = BASE_DIR / "core" / "config"
 API_FILE   = CONFIG_DIR / "api_keys.json"
 ENV_FILE   = BASE_DIR / ".env"
 UI_FILE    = CONFIG_DIR / "ui_settings.json"
+WHATSAPP_FILE = CONFIG_DIR / "whatsapp.json"
 
 # Profile keys written to memory/USER.md as "key: value" entries.
 PROFILE_KEYS = ("name", "city", "language", "dob", "favorites", "rules", "news_city")
@@ -396,6 +397,52 @@ def load_phone_topic() -> str:
 def save_phone_topic(topic: str) -> None:
     """Turns phone notifications on, or off with "". Raises OSError."""
     update_json(API_FILE, {_PHONE_TOPIC: topic})
+
+
+# ── WhatsApp calls (core/whatsapp) ─────────────────────────────────────────
+
+WHATSAPP_DEFAULTS = {
+    "transport":      "auto",       # auto (the app, else WhatsApp Web) | desktop | web
+    "app_name":       "WhatsApp",   # how the system finds the app
+    "verify_contact": True,         # ask before calling when another chat opened
+    "launch_wait":    20.0,         # seconds WhatsApp may take to open
+    "search_wait":    6.0,          # seconds a chat may take to open
+}
+WHATSAPP_TRANSPORTS = ("auto", "desktop", "web")
+WHATSAPP_WAITS = {"launch_wait": (5.0, 120.0), "search_wait": (2.0, 30.0)}
+
+
+def clean_whatsapp(values: dict) -> dict:
+    """These WhatsApp settings with everything unusable replaced by its default."""
+    out = {**WHATSAPP_DEFAULTS, **{k: v for k, v in values.items() if k in WHATSAPP_DEFAULTS}}
+    if out["transport"] not in WHATSAPP_TRANSPORTS:
+        out["transport"] = WHATSAPP_DEFAULTS["transport"]
+    out["app_name"] = str(out["app_name"] or "").strip() or WHATSAPP_DEFAULTS["app_name"]
+    if not isinstance(out["verify_contact"], bool):
+        out["verify_contact"] = True
+    for key, (least, most) in WHATSAPP_WAITS.items():
+        try:
+            out[key] = min(most, max(least, float(out[key])))
+        except (TypeError, ValueError):
+            out[key] = WHATSAPP_DEFAULTS[key]
+    return out
+
+
+def load_whatsapp() -> dict:
+    return clean_whatsapp(_read_json(WHATSAPP_FILE))
+
+
+def save_whatsapp(updates: dict) -> dict:
+    """Returns {"saved": [...], "errors": [...]}."""
+    current = load_whatsapp()
+    wanted = clean_whatsapp({**current, **updates})
+    if wanted == current:
+        return {"saved": [], "errors": []}
+    try:
+        _write_json(WHATSAPP_FILE, wanted)
+        return {"saved": ["WhatsApp"], "errors": []}
+    except OSError as e:
+        return {"saved": [], "errors": [f"Could not save the WhatsApp settings: {e}"]}
 
 
 # ── User profile (memory/USER.md) ───────────────────────────────────────────

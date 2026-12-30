@@ -10,8 +10,8 @@ from core.ui.theme import C
 class Saving:
     """Fills the pages from the saved settings, then checks and saves what was changed.
 
-    Needs: _add_backup_row, _do_close, _select_data, _set_accents, _set_english_only,
-    _set_social_status.
+    Needs: _add_backup_row, _do_close, _gather_whatsapp, _select_data, _set_accents,
+    _set_english_only, _set_social_status, _show_whatsapp.
     """
 
     def _gather_providers(self) -> dict:
@@ -107,8 +107,9 @@ class Saving:
             chosen = dict(SPEECH_SPEEDS).get(self._speech_speed.currentText())
             if chosen is not None:
                 r1["errors"] += save_speech_speed(chosen)["errors"]
-        from core.settings_store import save_social
+        from core.settings_store import save_social, save_whatsapp
         r4 = save_social(self._gather_social())
+        r4["errors"] += save_whatsapp(self._gather_whatsapp())["errors"]
         r3 = save_ui_prefs(ui_prefs)
         if self.performance_changed and not r3["errors"]:
             try:
@@ -141,7 +142,8 @@ class Saving:
         QTimer.singleShot(1800 if colours_changed else 750, self._do_close)
 
     def load_current_values(self):
-        from core.settings_store import load_providers, load_profile
+        from core.settings_store import load_providers, load_profile, load_whatsapp
+        self._show_whatsapp(load_whatsapp())
         p = load_providers()
         prof = load_profile()
         self._gem_key.setText(p.get("gemini_api_key", ""))

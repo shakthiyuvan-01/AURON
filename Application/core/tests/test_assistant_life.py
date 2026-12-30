@@ -56,7 +56,7 @@ def test_social_and_call_shortcuts(live, monkeypatch):
     assert dispatch(live, "read my youtube comments") == "youtube_account comments"
     monkeypatch.setattr(task_agent, "start", lambda text, log, finished: (finished(NS(message="Called Raju.")), f"started {text}")[1])
     monkeypatch.setattr(call_intents, "match", lambda c: {"who": "Raju", "app": "phone"} if c.startswith("call") else None)
-    monkeypatch.setattr(call_intents, "handle", lambda command, log, start_task: (seen.append(command), start_task("call him"))[1])
+    monkeypatch.setattr(call_intents, "handle", lambda command, start_task, **_: (seen.append(command), start_task("call him"))[1])
     assert dispatch(live, "call Raju") == "started call him"
     assert live.spoken == ["Called Raju."] and live.chat_log == [("AURON", "Called Raju.")] and seen[0]["who"] == "Raju"
 

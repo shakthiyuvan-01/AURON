@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<!-- Stands in for WhatsApp in test_whatsapp_drivers.py. Laid out as WhatsApp Web and the Windows app are.
+     ?names=Mum|Dad   the contacts        ?style=menu    one call button that opens a choice
+     ?labels=a|b|c|d  the header buttons  ?signedout=1   the QR code -->
+<html><head><meta charset="utf-8"><title>WhatsApp</title><style>
+body{margin:0;font:15px sans-serif;display:flex;height:100vh}
+#side{width:360px;border-right:1px solid #ccc}
+#search{margin:14px;padding:8px;border:1px solid #999;min-height:18px}
+.cell{padding:12px;border-bottom:1px solid #eee}
+#main{flex:1;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:8px;padding:8px;height:44px;border-bottom:1px solid #ccc}
+header .who{flex:1} #messages{flex:1;padding:20px} #compose{margin:10px;padding:8px;border:1px solid #999;min-height:18px}
+#layer{position:fixed;right:30px;top:80px;background:#eee;padding:20px}
+</style></head><body><script>
+const q = new URLSearchParams(location.search), names = (q.get('names') || 'Mum|Dad|Yusuf Demir').split('|');
+const labels = (q.get('labels') || 'Video call|Voice call|Search|Menu').split('|');
+const phones = {'919876543210': names[0]};
+window.events = [];
+const make = (tag, attributes, parent, text) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attributes)) e.setAttribute(k, v);
+  if (text) e.textContent = text;
+  if (parent) parent.append(e);
+  return e;
+};
+const layer = () => { document.querySelector('#layer')?.remove(); return make('div', {id: 'layer'}, document.body); };
+function ring(kind, who) {
+  events.push(`${kind}:${who}`); document.title = `WhatsApp ${kind}:${who}`;
+  const l = layer(); make('span', {}, l, `Calling ${who}`);
+  make('button', {'aria-label': 'End call'}, l, 'x').onclick = () => { events.push('ended'); document.title = 'WhatsApp ended'; l.remove(); };
+}
+function open(who) {
+  document.querySelector('#main')?.remove();
+  const main = make('div', {id: 'main'}, document.body), header = make('header', {}, main);
+  make('div', {role: 'button', 'aria-label': 'Profile details'}, header, 'o');
+  const box = make('div', {class: 'who'}, header);
+  make('span', {dir: 'auto', 'data-testid': 'conversation-info-header-chat-title'}, make('div', {}, box), who);
+  make('span', {title: 'online'}, make('div', {}, box), 'online');
+  if (q.get('style') === 'menu') {
+    make('button', {'aria-label': 'Call'}, header, 'c').onclick = () => {
+      const m = make('div', {role: 'menu'}, layer());
+      for (const kind of ['Voice call', 'Video call'])
+        make('div', {role: 'menuitem', tabindex: 0}, m, kind).onclick = () => ring(kind.split(' ')[0].toLowerCase(), who);
+    };
+    make('button', {'aria-label': 'Search'}, header, 's'); make('button', {'aria-label': 'Menu'}, header, 'm');
+  } else labels.forEach((name, i) => {
+    make('button', {'aria-label': name}, header, '*').onclick = () => i < 2 ? ring(['video', 'voice'][i], who) : events.push(name);
+  });
+  const row = make('div', {'data-id': 'message-1'}, make('div', {id: 'messages'}, main));
+  make('button', {}, row, 'Voice call').onclick = () => events.push('pressed a message');
+  make('div', {id: 'compose', contenteditable: 'true', role: 'textbox', 'aria-label': 'Type a message'}, main)
+    .addEventListener('input', () => events.push('typed in a message'));
+}
+if (q.get('signedout')) make('canvas', {}, document.body);
+else {
+  const side = make('div', {id: 'side'}, document.body);
+  const search = make('div', {id: 'search', contenteditable: 'true', role: 'textbox', 'aria-label': 'Search or start a new chat'}, side);
+  const pane = make('div', {id: 'pane-side'}, side);
+  const list = () => {
+    pane.replaceChildren();
+    names.filter(n => n.toLowerCase().includes(search.textContent.trim().toLowerCase())).forEach(n => {
+      const cell = make('div', {class: 'cell'}, make('div', {role: 'listitem'}, pane));
+      make('span', {title: n}, make('div', {}, cell), n);
+      make('span', {}, make('div', {}, cell), `see you soon`);
+      cell.addEventListener('mousedown', () => setTimeout(() => open(q.get('opens') || n), 100));  // as WhatsApp does
+    });
+  };
+  search.addEventListener('input', list); list();
+  if (q.get('phone')) setTimeout(() => open(phones[q.get('phone')] || '+' + q.get('phone')), 200);
+}
+</script></body></html>

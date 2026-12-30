@@ -195,8 +195,8 @@ def _paste(text: str) -> None:
         pyperclip.copy(before)
 
 
-def type_text(text: str, *, target=None, clear_first: bool = False) -> Act:
-    """Types into ``target``, or wherever the cursor is."""
+def type_text(text: str, *, target=None, clear_first: bool = False, paste: bool = False) -> Act:
+    """Types into ``target``, or wherever the cursor is. ``paste``: through the clipboard, however short."""
     def work() -> str:
         if isinstance(target, Element) and target.secret:
             raise _Refused("that is a password field. The user has to fill it in")
@@ -207,7 +207,7 @@ def type_text(text: str, *, target=None, clear_first: bool = False) -> Act:
         if clear_first:
             pyautogui.hotkey("command" if sys.platform == "darwin" else "ctrl", "a", interval=0.03)
             pyautogui.press("backspace")
-        if len(text) <= _TYPE_UP_TO and re.fullmatch(r"[A-Za-z0-9 .,]*", text):
+        if not paste and len(text) <= _TYPE_UP_TO and re.fullmatch(r"[A-Za-z0-9 .,]*", text):
             pyautogui.write(text, interval=0.01)
         else:
             _paste(text)

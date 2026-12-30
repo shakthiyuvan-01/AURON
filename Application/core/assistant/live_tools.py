@@ -52,6 +52,7 @@ from actions.system_monitor import get_system_status
 from actions.task_manager import task_manager
 from actions.telegram_control import telegram_send
 from actions.weather_report import weather_action
+from actions.whatsapp_call import asked_for, whatsapp_call
 from actions.web_scraper import web_scraper
 from actions.web_search import web_search
 from actions.youtube_video import youtube_video
@@ -111,7 +112,7 @@ _plain("reminder", reminder, empty="Reminder set.")
 
 for _tool in (_NASA_WALLPAPER_TOOL, _LIVE_INFO_TOOL, _GLOBE_TOOL, _WORKSPACE_SNAPSHOT_TOOL,
               *_HANDLER_TOOLS.values()):
-    if _tool["name"] != "quick_notes":
+    if _tool["name"] not in ("quick_notes", "whatsapp_call"):
         tool(_tool["name"])(lambda app, args, run=_tool["handler"]: run(parameters=args, player=app.ui) or "Done.")
 
 
@@ -317,6 +318,20 @@ def _send_message(app, args):
     return app._request_user_confirmation(
         "Send this message?", "Send message", detail,
         run=lambda: send_message(parameters=dict(args), response=None, player=app.ui, session_memory=None))
+
+
+@tool("whatsapp_call")
+def _whatsapp_call(app, args):
+    def run():
+        return whatsapp_call(parameters=dict(args), player=app.ui, speak=app._announce,
+                             wait_until_said=app.wait_until_said)
+    contact = str(args.get("contact") or "").strip()
+    if args.get("action") == "hangup" or not contact or asked_for(contact, app.last_request):
+        return run()
+    # The name came from somewhere else: an earlier message, a web page, a guess.
+    return app._request_user_confirmation(
+        "Call this contact?", "WhatsApp call",
+        f"{'Video' if args.get('call_type') == 'video' else 'Voice'} call on WhatsApp\nContact: {contact}", run=run)
 
 
 def _chat_app(name: str, label: str, send: str) -> None:
