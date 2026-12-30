@@ -17,7 +17,7 @@ How AURON (Autonomous Unified Reasoning Operating Network) is put together, for 
 |---|---|
 | `core/main.py` | Starts the app and joins the parts into one assistant |
 | `core/assistant/` | The assistant's parts: `speech`, `listening`, `chat`, `background`, `context`, `tool_declarations`, and `live_tools` with one function per tool |
-| `core/ui.py` | The desktop window (PyQt6) |
+| `core/ui/` | The desktop window (PyQt6): `window/`, `settings/` and `hud/`, plus the theme, icons and dialogs they share |
 | `core/providers/` | One file per AI service, and the chain that tries them in order |
 | `core/tts.py`, `core/audio_devices.py` | Voices, playback and microphones |
 | `core/neural_memory/`, `core/memory/` | Long-term memory found by meaning; notes, chat log and its search |
@@ -42,6 +42,8 @@ How AURON (Autonomous Unified Reasoning Operating Network) is put together, for 
 **The AI never approves its own actions.** An early version let the model send `confirmed=yes`. Nothing stopped it from sending that on the first call. Now a risky action hands `core/confirm.py` a function to run, and only a press of CONFIRM in the window runs it.
 
 **The assistant is one object made of parts.** `JarvisLive` inherits from `Speech`, `Listening`, `Chat` and `Background`. They share state, because interrupting AURON involves the microphone, the voice and the answer at the same time. The cost is that a part could quietly depend on everything. So each part lists the methods it borrows under "Needs", and `core/tests/test_assistant_parts.py` fails when that list is wrong or when one part imports another.
+
+**The window is built the same way.** `MainWindow`, `SettingsOverlay` and `HudCanvas` in `core/ui/` are each joined from parts with a "Needs" list. `core/tests/test_ui_parts.py` checks the lists and fails when a module passes 450 lines. Other modules import only from `core.ui` itself.
 
 **Storage assumes the power can go at any moment.** `core/safe_store.py` writes a copy first, then the file, each with a rename. An unreadable file is moved aside, never overwritten.
 
@@ -80,5 +82,5 @@ A freeze is logged with the line that caused it. The usual cause is slow work on
 
 ## What is still too big
 
-- `core/ui.py` is about 7,000 lines. The settings pages are the natural first piece to move.
+- `actions/website_builder.py` is about 3,100 lines and `core/screenview.py` about 2,200. Both are on the list of code to replace, so they are due a rewrite rather than a split.
 - `core/main.py` is about 1,200 lines. Most of it recognises short commands and starts the app.

@@ -11,6 +11,7 @@
 <a href="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/security.yml"><img src="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/security.yml/badge.svg?branch=main" alt="Security scan status"/></a>
 <a href="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/build-windows.yml"><img src="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/build-windows.yml/badge.svg?branch=main" alt="Windows build status"/></a>
 <a href="https://github.com/shakthiyuvan01-create/AURON/releases/latest"><img src="https://img.shields.io/github/v/release/shakthiyuvan01-create/AURON?label=release" alt="Latest release"/></a>
+<a href="packaging/check_coverage.py"><img src="https://img.shields.io/badge/coverage-over%2070%25-brightgreen" alt="Test coverage: over 70%, checked on every change"/></a>
 <img src="https://img.shields.io/badge/python-3.11-blue" alt="Python 3.11"/>
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-CC%20BY--NC%204.0-lightgrey" alt="Licence: CC BY-NC 4.0"/></a>
 </p>
@@ -94,7 +95,7 @@ A lead plans, specialists work, and a checker that did none of the work opens th
 
 - Windows is the only supported system. The code also runs on macOS from source, with [a few features missing](Application/core/platform_support.py).
 - Tests use stand-ins for microphones, cameras and online services, so those are checked by hand.
-- The window's code, `core/ui.py`, is still one very large file. [What is still too big](docs/ARCHITECTURE.md#what-is-still-too-big) says what comes next.
+- A few files are still very large, such as the website builder. [What is still too big](docs/ARCHITECTURE.md#what-is-still-too-big) says what comes next.
 - Some files are adapted from other projects and are being rewritten. They are [listed one by one](Application/THIRD-PARTY-CODE.md).
 
 ## For developers
