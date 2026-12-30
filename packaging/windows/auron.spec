@@ -34,7 +34,7 @@ VERSION = os.environ.get("AURON_VERSION", "1.0.0").strip() or "1.0.0"
 COMMIT = os.environ.get("AURON_COMMIT", "").strip()
 
 # What gets shipped (AURON's files, its modules, third-party data files) is
-# listed once in packaging/shared/auron_bundle.py for both Windows and macOS.
+# listed once in packaging/shared/auron_bundle.py.
 datas, binaries, hiddenimports = auron_bundle.third_party()
 hiddenimports += auron_bundle.app_modules()
 hiddenimports += auron_bundle.EXTRA_HIDDEN

@@ -170,7 +170,7 @@ class MemoryStore:
             return {}
         with self._lock:
             marks = ",".join("?" * len(ids))
-            rows = self._conn.execute(f"SELECT * FROM memories WHERE id IN ({marks})", ids).fetchall()
+            rows = self._conn.execute(f"SELECT * FROM memories WHERE id IN ({marks})", ids).fetchall()  # only question marks  # nosec B608
         return {row["id"]: _row_to_memory(row) for row in rows}
 
     def update(self, memory_id: int, *, text: str | None = None, kind: str | None = None,
@@ -189,7 +189,7 @@ class MemoryStore:
             return self.get(memory_id) is not None
         with self._lock:
             cur = self._conn.execute(
-                f"UPDATE memories SET {', '.join(sets)} WHERE id = ?", (*values, memory_id))
+                f"UPDATE memories SET {', '.join(sets)} WHERE id = ?", (*values, memory_id))  # fixed column names  # nosec B608
             if cur.rowcount and vectors is not None:
                 self._conn.execute("DELETE FROM vectors WHERE memory_id = ?", (memory_id,))
                 for engine, vec in vectors.items():
@@ -216,7 +216,7 @@ class MemoryStore:
             return 0
         with self._lock:
             marks = ",".join("?" * len(ids))
-            cur = self._conn.execute(f"DELETE FROM memories WHERE id IN ({marks})", ids)
+            cur = self._conn.execute(f"DELETE FROM memories WHERE id IN ({marks})", ids)  # only question marks  # nosec B608
             self._conn.commit()
             self._matrix.clear()
             self._forget_copy()
@@ -257,7 +257,7 @@ class MemoryStore:
         clause = ("WHERE " + " AND ".join(where)) if where else ""
         with self._lock:
             rows = self._conn.execute(
-                f"SELECT * FROM memories {clause} ORDER BY pinned DESC, updated DESC LIMIT ? OFFSET ?",
+                f"SELECT * FROM memories {clause} ORDER BY pinned DESC, updated DESC LIMIT ? OFFSET ?",  # fixed clauses  # nosec B608
                 (*values, limit, offset)).fetchall()
         return [_row_to_memory(r) for r in rows]
 

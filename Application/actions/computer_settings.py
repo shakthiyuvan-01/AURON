@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
 from actions import pc_health
-from core import confirm, mac_support, power_and_radio, sound
+from core import confirm, mac_support, mouse_control, power_and_radio, sound
 from core.undo import push_undo
 
 _MAC = sys.platform == "darwin"
@@ -404,6 +404,20 @@ def understand(sentence: str) -> tuple[str, Any]:
     return (close[0], None) if close else ("", None)
 
 
+# Enough to open the Run box and start a program, so they need the Computer control
+# switch, like the same actions in computer_control.
+_TYPING = {"open_run", "type_text", "press_key", "enter", "paste"}
+
+
+def _refusal(action: str) -> str:
+    """Why AURON may not do this right now, or ""."""
+    if action in _TYPING:
+        return mouse_control.refusal()
+    if action == "pause_video" and confirm.pending_title():
+        return mouse_control.WAITING_MESSAGE      # Space would press a focused CONFIRM button
+    return ""
+
+
 def _suggest(asked: str) -> str:
     near = difflib.get_close_matches(asked.lower().replace(" ", "_"), ACTIONS, n=5, cutoff=0.3)
     return (f"I don't know the computer action '{asked}'. Call computer_settings again with one of: "
@@ -418,6 +432,9 @@ def computer_settings(parameters: dict | None = None, response=None, player=None
     if not action:
         return _suggest(asked)
     params["action"] = action
+    refused = _refusal(action)
+    if refused:
+        return refused
     if player:
         player.write_log(f"[Settings] {action}")
     try:

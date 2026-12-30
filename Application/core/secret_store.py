@@ -462,6 +462,16 @@ def open_environment() -> None:
                 del os.environ[name]
 
 
+def environment_without_secrets(**extra: str) -> dict[str, str]:
+    """This process's environment for a child that runs commands or generated code.
+
+    AURON's own API keys are loaded there; a script has no business reading them.
+    """
+    env = {name: value for name, value in os.environ.items()
+           if not is_secret_name(re.sub(r"_\d+$", "", name))}
+    return {**env, **extra}
+
+
 def protect_env_file(path: Path | str) -> int:
     """Encrypt the keys a person typed into .env. Every other line stays as it is."""
     path = Path(path)

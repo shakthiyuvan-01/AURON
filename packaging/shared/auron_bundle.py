@@ -1,8 +1,8 @@
-"""What goes into a packaged AURON build — shared by the Windows and macOS specs.
+"""What goes into a packaged AURON build.
 
-Both PyInstaller specs (packaging/windows/auron.spec, packaging/macos/auron.spec)
-import this module, so the list of shipped files, AURON's own modules and the
-third-party packages that need their data files lives in one place.
+packaging/windows/auron.spec imports this module, so the list of shipped files,
+AURON's own modules and the third-party packages that need their data files
+lives in one place.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ MEMORY_DATA = {("core", "memory", "MEMORY.md"), ("core", "memory", "USER.md")}
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 # Third-party packages whose data files / binaries PyInstaller misses on its own.
-# Names that are not installed on the build machine are skipped (e.g. pycaw on a Mac).
+# Names that are not installed on the build machine are skipped.
 COLLECT_ALL = [
     "kokoro_onnx", "onnxruntime", "kokoro", "misaki", "espeakng_loader", "phonemizer", "en_core_web_sm",
     "spacy", "thinc", "language_tags", "mediapipe", "openwakeword",
@@ -68,8 +68,6 @@ EXTRA_HIDDEN = [
 ]
 if sys.platform == "win32":
     EXTRA_HIDDEN.append("win32timezone")
-if sys.platform == "darwin":
-    EXTRA_HIDDEN += ["AppKit", "ApplicationServices", "Quartz"]
 
 EXCLUDES = ["pytest", "IPython", "jupyter", "notebook", "PyQt5", "PySide2", "PySide6"]
 

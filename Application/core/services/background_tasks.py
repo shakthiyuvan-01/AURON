@@ -69,7 +69,7 @@ class BackgroundTaskManager:
                 if result and isinstance(result, dict) and result.get("updated"):
                     self._log("SYS: Heartbeat updated MEMORY.md")
             except Exception as e:
-                log.debug("heartbeat loop: %s", e)
+                log.warning("heartbeat loop: %s", e)
             # Sleep 15 minutes between checks (supervisor enforces actual interval)
             await asyncio.sleep(900)
 
@@ -87,7 +87,7 @@ class BackgroundTaskManager:
                 overall = result.get("overall", 0)
                 self._log(f"SYS: Eval baseline established: {overall}%")
         except Exception as e:
-            log.debug("startup eval: %s", e)
+            log.warning("startup eval: %s", e)
 
         while self._running:
             await asyncio.sleep(86400)  # 24 hours
@@ -103,7 +103,7 @@ class BackgroundTaskManager:
                         msg += f" ⚠️ {regression}"
                     self._log(msg)
             except Exception as e:
-                log.debug("eval loop: %s", e)
+                log.warning("eval loop: %s", e)
 
     # ── Self-optimize loop ────────────────────────────────────────────────
 
@@ -123,7 +123,7 @@ class BackgroundTaskManager:
                     self._log(f"SYS: Self-optimize tried ({result.get('target')}) "
                               f"but no gain — reverted")
             except Exception as e:
-                log.debug("optimize loop: %s", e)
+                log.warning("optimize loop: %s", e)
             await asyncio.sleep(604800)  # 7 days
 
     # ── Self-improve review loop ──────────────────────────────────────────
@@ -140,7 +140,7 @@ class BackgroundTaskManager:
                     suggestions = (result.get("suggestions") or "")[:100]
                     self._log(f"SYS: Self-improvement review complete: {suggestions}")
             except Exception as e:
-                log.debug("improve loop: %s", e)
+                log.warning("improve loop: %s", e)
             await asyncio.sleep(72000)  # 20 hours
 
     # ── Curator loop ─────────────────────────────────────────────────────────
@@ -160,7 +160,7 @@ class BackgroundTaskManager:
                 elif result.get("reviewed", 0) > 0:
                     self._log(f"SYS: Curator reviewed {result['reviewed']} entries, no stale found")
             except Exception as e:
-                log.debug("curator loop: %s", e)
+                log.warning("curator loop: %s", e)
             await asyncio.sleep(3600)  # Check hourly
 
     # ── Manual triggers ───────────────────────────────────────────────────

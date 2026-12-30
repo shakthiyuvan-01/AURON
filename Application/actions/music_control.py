@@ -199,4 +199,5 @@ TOOL = {
         },
         "required": ["action"],
     },
+    "handler": music_control,
 }

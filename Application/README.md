@@ -185,7 +185,16 @@ currently include a Xero connector.
 - **Deep research** — choose the `researcher` agent for multi-source research. It reads pages in full,
   checks quoted evidence against fetched page text, reviews for gaps, and saves a cited report in
   `reports/`.
-- **Editable agents** — Markdown profiles in `agents/` define the `general` and `researcher` roles.
+- **Agent team** — choose the `team` agent (complex multi-step requests use it by themselves). A lead
+  splits the task into steps and gives each to the `analyst`, `general` or `researcher` agent. Code
+  checks each result, then a separate checker opens the files and works the figures out again. A pass
+  counts only with a quote found in what the checker opened. Failed steps are sent back, then
+  replanned; what cannot be completed is reported as not finished. It asks the AI more often than a
+  single agent. See [the agent team guide](../docs/AGENT-TEAM.md).
+- **Limits for background agents** — every tool call goes through `core/tool_registry.py`, which checks
+  the arguments, applies a timeout and logs the call. These agents cannot control the computer, send
+  messages, or touch files outside the task's own folder.
+- **Editable agents** — Markdown profiles in `agents/` define the agents and their tools.
 - **Routines and quiet hours** — schedule a spoken reminder, a prompt, or a background task for a
   time, interval, startup, or quiet period. Set quiet hours by voice; routine state stays local.
 - **Task and routine panels** — task status, results, agent profiles, and routines display in AURON's
@@ -298,7 +307,8 @@ Dashboard (FastAPI, :8000) ── 22 forge routes · skill UI · remote control
 ```
 AURON/
 ├── core/                    # The brain — entry point, agents, memory, providers, services
-│   ├── main.py              # Entry point — JARVIS voice loop, tool routing, briefing
+│   ├── main.py              # Entry point — start-up, commands, tool routing
+│   ├── assistant/           # The assistant's parts — speech, listening, chat, background, tool list
 │   ├── ui.py                # JarvisUI — PyQt6 desktop interface
 │   ├── discord_bot.py       # Discord channel
 │   ├── or_client.py         # OpenRouter client

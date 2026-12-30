@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 pytest.importorskip("psutil")
 from actions import computer_settings as cs  # noqa: E402
-from core import confirm, power_and_radio, sound, undo  # noqa: E402
+from core import confirm, mouse_control, power_and_radio, sound, undo  # noqa: E402
 
 
 class Keyboard(types.ModuleType):
@@ -65,6 +65,7 @@ def pc(monkeypatch):
     monkeypatch.setattr(power_and_radio, "set_dark", lambda dark: setattr(state, "dark", dark))
     monkeypatch.setattr(power_and_radio, "shut_down", lambda restart=False: state.did.append(("off", restart)))
     monkeypatch.setattr(confirm, "request", lambda **k: state.asked.append(k) or "waiting")
+    monkeypatch.setattr(mouse_control, "is_enabled", lambda: True)
     undo.clear()
     yield state
     undo.clear()
@@ -169,6 +170,16 @@ def test_brightness_and_theme(pc, monkeypatch):
 def test_risky_actions_only_ask(pc, action):
     assert do(action, "yes", confirmed="yes") == "waiting"
     assert [a["key"] for a in pc.asked] == [action] and pc.did == []
+
+
+def test_typing_needs_the_switch_however_it_is_asked_for(pc, monkeypatch):
+    monkeypatch.setattr(mouse_control, "is_enabled", lambda: False)
+    for asked in ("write", "type_text", "open run", "press_key", "paste"):
+        assert do(asked, "win+r") == mouse_control.OFF_MESSAGE
+    assert do("pause_video") == "Done: pause_video."
+    monkeypatch.setattr(confirm, "pending_title", lambda: "Delete it?")
+    assert do("pause_video") == mouse_control.WAITING_MESSAGE
+    assert pc.keys.log == ["space"]
 
 
 def test_confirmed_restart_restarts(pc):

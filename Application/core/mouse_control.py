@@ -1,7 +1,8 @@
 """Safe mouse control for AURON.
 
-Every mouse action AURON takes on the user's behalf goes through this module, so
-one switch can stop all of it:
+Every mouse action AURON takes on the user's behalf goes through this module, and
+every tool that types or presses keys asks refusal() first, so one switch can stop
+all of it:
 
   * Mouse control is OFF every time AURON starts. Only the user at the PC can turn
     it on, with the COMPUTER CONTROL button or Ctrl+Shift+M. Voice or chat can only
@@ -44,6 +45,8 @@ class MouseControlOff(RuntimeError):
 
 OFF_MESSAGE = ("Computer control is off. Turn it on with the Computer control switch "
                "in AURON's right panel, or press Ctrl+Shift+M.")
+WAITING_MESSAGE = ("A confirmation is waiting on screen. I can't click or type until "
+                   "you have answered it yourself.")
 
 
 # ── Backend ─────────────────────────────────────────────────────────────────
@@ -128,9 +131,25 @@ def _release_held() -> None:
     _held_button = None
 
 
-def _require() -> None:
+def refusal() -> str:
+    """Why the assistant may not click or type right now, or "" when it may.
+
+    Covers the keyboard too: Win+R, a command and Enter runs a program just as a
+    click does. While AURON is asking the person to approve something, nothing
+    may be sent at all, or the assistant could press CONFIRM itself.
+    """
     if not is_enabled():
-        raise MouseControlOff(OFF_MESSAGE)
+        return OFF_MESSAGE
+    from core import confirm
+    if confirm.pending_title():
+        return WAITING_MESSAGE
+    return ""
+
+
+def _require() -> None:
+    reason = refusal()
+    if reason:
+        raise MouseControlOff(reason)
 
 
 # ── Screen geometry ─────────────────────────────────────────────────────────

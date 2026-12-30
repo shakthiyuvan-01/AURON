@@ -1,0 +1,718 @@
+"""core/tasks/orchestrator.py — a lead, its agents, and a checker nobody can talk round.
+
+One agent in one loop has two weaknesses: it decides for itself when it is done,
+and a wrong turn early on carries through to the end. Here the work is split
+between roles that see different things, and code decides what counts as done.
+
+    PLAN      the lead splits the task into steps, each with an agent, what a
+              correct result looks like, and checks code can run. Code validates
+              the plan and sends back what is wrong with it (core/tasks/plan.py).
+    EXECUTE   each agent works on its own step with its own tools. Steps that do
+              not need each other run side by side.
+    CHECK     first the step's checks, in code. Then the checker agent, in a
+              conversation of its own with read-only tools.
+    REPAIR    a failed step goes back to its agent with the reasons. After
+              MAX_ATTEMPTS the lead replans what is left, at most MAX_REPLANS times.
+    ACCEPT    a task of several steps is checked once more as a whole.
+
+WHAT IS DECIDED IN CODE, NOT ASKED FOR
+    A pass needs evidence. The checker must quote what convinced it, and the
+    quote is looked up in what the checker itself opened. A pass without one is
+    sent back, and then counts as a fail: the default is "not verified".
+
+    Checked work stays as it was checked. No other step may write to a file that
+    belongs to a finished or a running step.
+
+    The final report may not contain a figure that is in none of the checked
+    results. If it does twice, the checked results are given instead.
+
+    Done means checked. When a step cannot be completed, or the time runs out,
+    the task ends as `failed`, with what was completed and what was not. It is
+    never reported as finished.
+
+Every change of state is saved on the task and every agent's conversation is a
+checkpoint, so a restart carries on in the middle of the step it stopped in.
+"""
+from __future__ import annotations
+
+import json
+import queue
+import re
+import threading
+
+from core import outcome
+from core.tasks import data
+from core.tasks.brain import NoModel
+from core.tasks.engine import QUOTA_WAIT, trim_turns
+from core.tasks.plan import CHECKS, MAX_STEPS, describe_check, failed_checks, flatten, parse_plan
+from core.tasks.research import parse_json, quote_support
+from core.tool_registry import InvalidArguments, validate
+
+MAX_ATTEMPTS = 3              # tries per step before the lead replans
+MAX_REPLANS = 2
+MAX_PARALLEL = 2              # steps at once; more would mostly wait on model quota
+STEP_ROUNDS = 14              # model turns one agent gets for one attempt
+CHECK_ROUNDS = 12
+_CONTEXT = 6_000              # characters of another agent's work shown to an agent
+_MIN_QUOTE = 4
+WHOLE = "(whole)"             # not a valid step id, so no step can be called this
+
+VERDICT_DECL = {
+    "name": "submit_verdict",
+    "description": ("Give your verdict and end the check. evidence = short passages copied EXACTLY from "
+                    "the files you opened or the tool results you got, which show why (they are looked "
+                    "up). problems = for a fail, each thing that is wrong and what is right instead."),
+    "parameters": {"type": "OBJECT", "properties": {
+        "verdict": {"type": "STRING", "enum": ["pass", "fail"]},
+        "reason": {"type": "STRING", "description": "one or two sentences"},
+        "evidence": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "problems": {"type": "ARRAY", "items": {"type": "STRING"}}},
+        "required": ["verdict", "reason"]},
+}
+
+
+class _Stop(Exception):
+    """Cancelled by the user, or the app is closing."""
+
+
+class _Spent(Exception):
+    """No more work may start: the budget is used up, or the user said to finish."""
+
+
+def _line(text: str, limit: int = 200) -> str:
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def _numbers(text: str) -> set[str]:
+    """The figures in `text` that a reader would rely on: decimals, or two digits
+    and more. Single digits are mostly list numbers and counts of words."""
+    found = re.findall(r"\d+(?:\.\d+)?", flatten(text))
+    return {n.rstrip("0").rstrip(".") if "." in n else n for n in found if len(n) > 1}
+
+
+class TeamRunner:
+    def __init__(self, engine, tid: str, flags: dict, ask, profile):
+        self.e, self.tid, self.flags, self.ask, self.lead = engine, tid, flags, ask, profile
+        self.store = engine.store
+        self.workdir = self.store.workdir(tid)
+        self.workdir.mkdir(parents=True, exist_ok=True)
+        profiles = engine.agents()
+        self.members = {n: p for n, p in profiles.items() if p.mode not in ("team", "verify")}
+        self.checker = next((p for p in profiles.values() if p.mode == "verify"), None)
+        used = self.store.get(tid)["used"]
+        self._used_before = float(used["seconds"])
+        self._began = engine._clock()
+        self._rounds = int(used["rounds"])
+        self._lock = threading.Lock()
+
+    # ── state ────────────────────────────────────────────────────────────────
+    def _task(self) -> dict:
+        return self.store.get(self.tid)
+
+    def _state(self) -> dict:
+        return self._task().get("team") or {}
+
+    def _set(self, **fields) -> None:
+        self.store.mutate(self.tid, lambda t: t.setdefault("team", {}).update(fields))
+
+    def _steps(self) -> list[dict]:
+        return [s for s in self._state().get("steps") or [] if s["status"] != "dropped"]
+
+    def _step(self, sid: str) -> dict:
+        return next(s for s in self._state()["steps"] if s["id"] == sid)
+
+    def _mark(self, sid: str, **fields) -> None:
+        def change(task):
+            for step in task["team"]["steps"]:
+                if step["id"] == sid:
+                    step.update(fields)
+        self.store.mutate(self.tid, change)
+
+    def _say(self, who: str, text: str) -> None:
+        line = f"{who}: {_line(text)}"
+        self.e._event(self.tid, "progress", line)
+        self.e._notify("progress", self.tid, line)
+
+    # ── limits ───────────────────────────────────────────────────────────────
+    def _account(self, rounds: int = 0) -> None:
+        with self._lock:
+            self._rounds += rounds
+            self.e._account(self.tid, self._used(), self._rounds)
+
+    def _used(self) -> float:
+        return self._used_before + max(0.0, self.e._clock() - self._began)
+
+    def _check_stop(self) -> None:
+        if self.flags["halt"] or self.flags["cancel"]:
+            raise _Stop()
+
+    def _check_budget(self) -> None:
+        self._check_stop()
+        task = self._task()
+        if self.flags["finish"] or task.get("wrap_up"):
+            raise _Spent("you asked me to stop and write it up")
+        if self._used() >= task["budget"]["minutes"] * 60 or self._rounds >= task["budget"]["rounds"]:
+            raise _Spent("the time or round budget ran out")
+
+    # ── the model ────────────────────────────────────────────────────────────
+    def _system(self, profile, phase: str, body: str, web: bool = False) -> str:
+        return f"{self.e._system_prompt(self._task(), profile, web)}\n\n[PHASE: {phase}]\n{body.strip()}"
+
+    def _call(self, system: str, turns: list, decls) -> dict:
+        self._check_stop()
+        try:
+            return self.ask(system, trim_turns(turns), decls or None)
+        finally:
+            self._account(1)
+
+    def _updates(self) -> list[str]:
+        """What the user added while the team works, oldest first."""
+        def take(task):
+            notes = task.get("notes_in") or []
+            if notes:
+                task.setdefault("team", {}).setdefault("updates", []).extend(notes)
+                task["notes_in"] = []
+        if self._task().get("notes_in"):
+            self.store.mutate(self.tid, take)
+        return self._state().get("updates") or []
+
+    def _brief(self) -> str:
+        task = self._task()
+        text = f"[THE USER'S TASK]\n{task['task']}"
+        updates = self._updates()
+        if updates:
+            text += "\n\n[UPDATES FROM THE USER]\n" + "\n".join(f"- {u}" for u in updates)
+        return text
+
+    def _files(self) -> str:
+        """The task's files, each with its first line, so a plan can name real columns."""
+        rows = []
+        for name, size in data.list_files(self.workdir):
+            try:
+                head = _line(data.read_text(self.workdir / name).split("\n", 1)[0], 160)
+            except (OSError, ValueError):
+                head = "(not text)"
+            rows.append(f"{name} ({size} bytes), first line: {head}")
+        return outcome.untrusted("file", "\n".join(rows)) if rows else "(none)"
+
+    # ── run ──────────────────────────────────────────────────────────────────
+    def run(self) -> None:
+        now = self.e._clock()
+        task = self._task()
+        self.store.mutate(self.tid, lambda t: t.update(status="running", started=t.get("started") or now))
+        if not task.get("started"):
+            self.e._notify("started", self.tid, "")
+        self.e._event(self.tid, "state", "running")
+        try:
+            self._loop()
+        except _Stop:
+            if self.flags["cancel"] and not self.flags["halt"]:
+                self.e._finish(self.tid, "cancelled")
+        except _Spent as why:
+            self._incomplete(str(why), stopped=bool(self.flags["finish"] or self._task().get("wrap_up")))
+        except NoModel as err:
+            if err.transient:
+                self.store.update(self.tid, status="waiting_quota",
+                                  quota_until=self.e._clock() + QUOTA_WAIT)
+                self.e._event(self.tid, "state", "waiting for a model: " + str(err)[:160])
+                self.e._notify("waiting", self.tid, str(err))
+            else:
+                self._incomplete(str(err))
+        finally:
+            self._account()
+
+    def _loop(self) -> None:
+        if self.checker is None:
+            self.e._finish(self.tid, "failed", error="there is no checker: agents/ has no profile with "
+                                                     "'mode: verify'")
+            return
+        while True:
+            self._check_budget()
+            phase = self._state().get("phase") or "plan"
+            if phase == "plan":
+                self._plan()
+            elif phase == "execute":
+                self._execute()
+                failed = [s for s in self._steps() if s["status"] == "failed"]
+                if not failed:
+                    self._set(phase="accept")
+                    continue
+                reason = "\n".join(f"Step {s['id']} failed {MAX_ATTEMPTS} times: " + " ".join(s["feedback"])
+                                   for s in failed)
+                if not self._replan(reason):
+                    self._incomplete("some steps could not be completed")
+                    return
+            elif phase == "accept":
+                problems = self._accept()
+                if not problems:
+                    self._set(phase="report")
+                elif not self._replan("Every step passed, but the whole does not yet do what was asked:\n"
+                                      + "\n".join(problems)):
+                    self._incomplete("the finished work does not yet do everything you asked: "
+                                     + " ".join(problems))
+                    return
+            else:
+                self._report()
+                return
+
+    # ── plan ─────────────────────────────────────────────────────────────────
+    def _plan_rules(self) -> str:
+        agents = "\n".join(f"- {p.name}: {p.description} Tools: {', '.join(p.tools)}."
+                           for p in self.members.values())
+        checks = "\n".join(f"- {kind}" + (' (path)' if p and not v else ' (text)' if v and not p else
+                                          ' (path, text)') + f": {what}"
+                           for kind, (p, v, what) in CHECKS.items())
+        return f"""
+Plan the work. Do not do it. At most {MAX_STEPS} steps, and as few as will do.
+
+[AGENTS]
+{agents}
+
+[CHECKS CODE CAN RUN ON A FINISHED STEP]
+{checks}
+
+An agent sees only its own instructions, the user's task, and the results of the steps in its
+depends_on. Paths in checks are the names files are saved under, like report.md. Only put a
+text in a check when you know it will be there, like a heading you asked for; never guess a figure.
+Return ONLY a JSON object:
+{{"steps": [{{"id": "short-name", "agent": "one of the agents", "title": "a few words",
+"instructions": "everything the agent needs to know", "expected": "what a correct result looks like",
+"depends_on": [], "checks": [{{"kind": "file_exists", "path": "report.md"}}]}}]}}"""
+
+    def _ask_for_plan(self, request: str, finished=(), used_ids=()) -> list[dict] | None:
+        """A valid plan, or None after the lead has had its mistakes explained twice."""
+        system = self._system(self.lead, "PLAN", self._plan_rules())
+        turns = [{"role": "user", "text": request}]
+        for _ in range(3):
+            self._check_budget()
+            text = self._call(system, turns, None).get("text") or ""
+            steps, problems = parse_plan(parse_json(text), list(self.members), finished, used_ids)
+            if not problems:
+                return steps
+            self._say("Lead", "plan sent back: " + "; ".join(problems))
+            turns += [{"role": "model", "text": text or "(empty)", "calls": []},
+                      {"role": "user", "text": "That plan cannot be used:\n"
+                                               + "\n".join(f"- {p}" for p in problems)
+                                               + "\nReturn the whole corrected JSON object."}]
+        return None
+
+    def _plan(self) -> None:
+        steps = self._ask_for_plan(f"{self._brief()}\n\n[FILES]\n{self._files()}")
+        if steps is None:
+            # A weak model that cannot plan can often still do the work. The step
+            # is checked like any other, so nothing is taken on trust.
+            agent = "general" if "general" in self.members else next(iter(self.members))
+            steps, _ = parse_plan({"steps": [{"id": "task", "agent": agent, "title": self._task()["title"],
+                                              "instructions": self._task()["task"]}]}, list(self.members))
+        self._set(phase="execute", steps=steps, replans=0)
+        self._announce(steps)
+
+    def _announce(self, steps: list[dict]) -> None:
+        self._say("Lead", f"plan of {len(steps)} step(s): "
+                          + " | ".join(f"{s['id']} ({s['agent']})" for s in steps))
+
+    def _replan(self, reason: str) -> bool:
+        state = self._state()
+        replans = int(state.get("replans") or 0)
+        if replans >= MAX_REPLANS:
+            return False
+        self._say("Lead", "replanning: " + reason)
+        done = [s for s in self._steps() if s["status"] == "done"]
+        finished = "\n".join(f"- {s['id']}: {s['title']}. Files: {', '.join(s['files']) or 'none'}. "
+                             f"Result: {_line(s['result'], 600)}" for s in done)
+        steps = self._ask_for_plan(
+            f"{self._brief()}\n\n[FILES]\n{self._files()}\n\n"
+            f"[FINISHED AND CHECKED: keep these, do not repeat them]\n"
+            f"{outcome.untrusted('steps', finished) if finished else '(nothing)'}\n\n"
+            f"[WHAT WENT WRONG]\n{outcome.untrusted('steps', reason[:_CONTEXT])}\n\n"
+            f"Plan only the work that is left, a different way where the last one failed. New steps need "
+            f"new ids and may depend on finished ones. A finished step's files cannot be changed: to "
+            f"replace one, save under a new name.",
+            finished=[s["id"] for s in done], used_ids=[s["id"] for s in state["steps"]])
+        if steps is None:
+            return False
+
+        def change(task):
+            team = task["team"]
+            for step in team["steps"]:
+                if step["status"] != "done":
+                    step["status"] = "dropped"
+            team["steps"].extend(steps)
+            team.update(phase="execute", replans=replans + 1)
+        self.store.mutate(self.tid, change)
+        self._announce(steps)
+        return True
+
+    # ── execute ──────────────────────────────────────────────────────────────
+    def _execute(self) -> None:
+        """Run every step whose dependencies are done, until none is left or one fails."""
+        running: set[str] = set()
+        ended: queue.Queue = queue.Queue()
+        error: Exception | None = None
+
+        def work(sid: str) -> None:
+            try:
+                self._run_step(sid)
+                ended.put((sid, None))
+            except Exception as e:
+                ended.put((sid, e))
+
+        while True:
+            steps = self._steps()
+            done = {s["id"] for s in steps if s["status"] == "done"}
+            if error is None and not any(s["status"] == "failed" for s in steps):
+                for s in steps:
+                    if len(running) < MAX_PARALLEL and s["status"] not in ("done", "failed") \
+                            and s["id"] not in running and set(s["depends_on"]) <= done:
+                        running.add(s["id"])
+                        # Daemon threads, like the engine's own: a model call in
+                        # flight must not keep the app from closing.
+                        threading.Thread(target=work, args=(s["id"],), daemon=True,
+                                         name=f"team-{self.tid}-{s['id']}").start()
+            if not running:
+                break
+            sid, failure = ended.get()
+            running.discard(sid)
+            error = error or failure
+        if error is not None:
+            raise error
+
+    def _run_step(self, sid: str) -> None:
+        while True:
+            step = self._step(sid)
+            who = f"{self.members[step['agent']].title} [{sid}]"
+            if step["status"] != "checking":
+                self._mark(sid, status="running")
+                self._say(who, step["title"] if step["attempt"] == 1 else f"attempt {step['attempt']}")
+                result = self._perform(step)
+                self._mark(sid, status="checking", result=result)
+                step = self._step(sid)
+            problems = failed_checks(step, self.workdir)
+            if problems:
+                verdict = {"verdict": "fail", "by": "code", "reason": " ".join(problems),
+                           "problems": problems, "evidence": []}
+            else:
+                verdict = self._verify(step, f"{sid}-v{step['attempt']}")
+            if verdict["verdict"] == "pass":
+                self._mark(sid, status="done", verdict=verdict, feedback=[])
+                self._say("Checker", f"[{sid}] passed: {verdict['reason']}")
+                return
+            feedback = verdict["problems"] or [verdict["reason"]]
+            self._say("Checker" if verdict["by"] == "agent" else "Code check",
+                      f"[{sid}] sent back: " + " ".join(feedback))
+            if step["attempt"] >= MAX_ATTEMPTS:
+                self._mark(sid, status="failed", verdict=verdict, feedback=feedback)
+                return
+            self._mark(sid, status="running", verdict=verdict, feedback=feedback,
+                       attempt=step["attempt"] + 1)
+
+    def _perform(self, step: dict) -> str:
+        """One attempt at a step: the agent's own loop, checkpointed every round."""
+        profile = self.members[step["agent"]]
+        tools = self.e._tools_factory(self._task(), profile)
+        key = f"{step['id']}-a{step['attempt']}"
+        turns = self.store.load_turns(self.tid, key)
+        if not turns:
+            turns = [{"role": "user", "text": self._opening(step)}]
+            self.store.save_turns(self.tid, turns, key)
+        elif turns[-1]["role"] == "model" and not turns[-1].get("calls"):
+            return (turns[-1].get("text") or "").strip()       # finished just before a restart
+        system = self._system(profile, "WORK", """
+Do ONE step of a larger job: the one under [YOUR STEP]. Leave the other steps to the others.
+Your last message is your result. It is handed on as it stands, so put the figures, findings and
+file names in it. Someone else will check it against the files and sources.""",
+                              getattr(tools, "has_web", True))
+        seen_updates = len(self._updates())
+        rounds = sum(1 for t in turns if t["role"] == "model")
+        seen: dict[str, str] = {}
+        while True:
+            self._check_budget()
+            updates = self._updates()
+            if len(updates) > seen_updates:
+                turns.append({"role": "user", "text": "[UPDATE FROM THE USER, while you work]\n"
+                                                      + "\n".join(f"- {u}" for u in updates[seen_updates:])})
+                seen_updates = len(updates)
+            final = rounds >= STEP_ROUNDS - 1
+            if final:
+                turns.append({"role": "user", "text": "[STOP] Do not call any more tools. Write your result "
+                                                      "now, and say plainly what is unfinished."})
+            reply = self._call(system, turns, None if final else tools.declarations())
+            rounds += 1
+            calls = [] if final else reply.get("calls") or []
+            turns.append({"role": "model", "text": reply.get("text") or "", "calls": calls})
+            if not calls:
+                self.store.save_turns(self.tid, turns, key)
+                return (reply.get("text") or "").strip()
+            results = []
+            for call in calls:
+                self._check_stop()
+                results.append({"id": call["id"], "name": call["name"],
+                                "result": self._use_tool(step, tools, call, seen)})
+            turns.append({"role": "tool", "results": results})
+            self.store.save_turns(self.tid, turns, key)
+
+    def _opening(self, step: dict) -> str:
+        parts = [self._brief(), f"[YOUR STEP: {step['title']}]\n{step['instructions']}"]
+        if step["expected"]:
+            parts.append(f"[A CORRECT RESULT]\n{step['expected']}")
+        if step["checks"]:
+            parts.append("[CODE WILL CHECK]\n" + "\n".join(f"- {describe_check(c)}" for c in step["checks"]))
+        for dep in step["depends_on"]:
+            other = self._step(dep)
+            parts.append(f"[RESULT OF STEP {dep}: {other['title']}]\n"
+                         + outcome.untrusted("step", other["result"][:_CONTEXT]))
+        parts.append(f"[FILES]\n{self._files()}")
+        if step["attempt"] > 1:
+            parts.append("[YOUR LAST ATTEMPT WAS SENT BACK]\nYour result was:\n"
+                         + outcome.untrusted("step", step["result"][:_CONTEXT])
+                         + "\nWhat was wrong:\n"
+                         + outcome.untrusted("check", "\n".join(f"- {p}" for p in step["feedback"]))
+                         + "\nPut this right. Files you saved are still there; saving again replaces them.")
+        return "\n\n".join(parts)
+
+    def _use_tool(self, step: dict, tools, call: dict, seen: dict) -> str:
+        name, args = call["name"], call.get("args") or {}
+        path = ""
+        if name == "write_file":
+            path = str(args.get("path") or "output.txt").strip().replace("\\", "/").removeprefix("files/")
+            refused = self._claim(step["id"], "files/" + path)
+            if refused:
+                return outcome.failed(name, refused)
+        signature = name + json.dumps(args, sort_keys=True, ensure_ascii=False)
+        if signature not in seen:
+            self.e._event(self.tid, "tool", f"[{step['id']}] {name} {self.e._arg_hint(args)}")
+            result = tools.execute(name, args)
+            if path:
+                seen.clear()                   # what was read before may have changed
+            seen[signature] = result
+        return seen[signature]
+
+    def _claim(self, sid: str, path: str) -> str:
+        """Record that a step writes `path`, unless the file belongs to another step."""
+        refused = []
+
+        def change(task):
+            for other in task["team"]["steps"]:
+                if other["id"] != sid and other["status"] in ("running", "checking", "done") \
+                        and path.casefold() in (f.casefold() for f in other["files"]):
+                    refused.append(f"{path} belongs to step {other['id']}; save under another name")
+                    return
+            mine = next(s for s in task["team"]["steps"] if s["id"] == sid)
+            if path not in mine["files"]:
+                mine["files"].append(path)
+        self.store.mutate(self.tid, change)
+        return refused[0] if refused else ""
+
+    # ── check ────────────────────────────────────────────────────────────────
+    def _gathered(self, step: dict) -> str:
+        """What the step's agent got back from its tools: sources to check claims against."""
+        turns = self.store.load_turns(self.tid, f"{step['id']}-a{step['attempt']}")
+        rows = [f"{r['name']}: {outcome.unwrap(r['result'])}" for t in turns if t["role"] == "tool"
+                for r in t["results"] if r["name"] not in ("write_file", "notes")]
+        each = max(500, _CONTEXT // max(1, len(rows)))
+        return "\n\n".join(r[:each] for r in rows)[:_CONTEXT]
+
+    def _verify(self, step: dict, key: str, gathered: str | None = None) -> dict:
+        """The checker's verdict on a result. Anything but a pass with evidence is a fail."""
+        if not step["result"] and not step["files"]:
+            return {"verdict": "fail", "by": "code", "reason": "There was no result.", "problems": [],
+                    "evidence": []}
+        profile = self.checker
+        tools = self.e._tools_factory(self._task(), profile)
+        gathered = self._gathered(step) if gathered is None else gathered
+        turns = self.store.load_turns(self.tid, key)
+        if not turns:
+            text = [self._brief(), f"[WHAT WAS ASKED OF THE AGENT]\n{step['instructions']}"]
+            if step["expected"]:
+                text.append(f"[A CORRECT RESULT]\n{step['expected']}")
+            text += [f"[THE RESULT TO CHECK]\n{outcome.untrusted('step', step['result'][:_CONTEXT])}",
+                     f"[FILES IT SAVED]\n{', '.join(step['files']) or '(none)'}",
+                     *(["Open each of those files with read_file; a pass is not accepted before that."]
+                       if step["files"] else []),
+                     f"[ALL FILES]\n{self._files()}"]
+            if gathered:
+                text.append(f"[WHAT ITS TOOLS RETURNED]\n{outcome.untrusted('tools', gathered)}")
+            turns = [{"role": "user", "text": "\n\n".join(text)}]
+        system = self._system(profile, "CHECK", """
+Check the result of another agent's step against what was asked. Open the files it saved, and work
+out its figures again from the original data. Judge only this step, not the parts of the user's task
+that belong to other steps. Then call submit_verdict. A pass needs evidence: passages copied exactly
+from what you opened.""")
+        decls = tools.declarations() + [VERDICT_DECL]
+        for n in range(sum(1 for t in turns if t["role"] == "model"), CHECK_ROUNDS):
+            self._check_budget()
+            last = n >= CHECK_ROUNDS - 1
+            reply = self._call(system, turns, [VERDICT_DECL] if last else decls)
+            calls = reply.get("calls") or []
+            turns.append({"role": "model", "text": reply.get("text") or "", "calls": calls})
+            if not calls:
+                turns.append({"role": "user", "text": "Give your verdict by calling submit_verdict."})
+                self.store.save_turns(self.tid, turns, key)
+                continue
+            verdict, results = None, []
+            for call in calls:
+                self._check_stop()
+                if call["name"] != VERDICT_DECL["name"]:
+                    self.e._event(self.tid, "tool", f"[check {step['id']}] {call['name']} "
+                                                    f"{self.e._arg_hint(call.get('args'))}")
+                    result = tools.execute(call["name"], call.get("args") or {})
+                else:
+                    verdict, objection = self._judge(call.get("args") or {}, step, turns, gathered)
+                    result = "Accepted."
+                    if objection:
+                        # Plain words, not outcome.failed: that one tells the model
+                        # to explain itself to the user, and small ones then do.
+                        result = f"Not accepted: {objection}. Do that now, then call submit_verdict again."
+                        self._say("Code check", f"[{step['id']}] verdict not accepted: {objection}")
+                results.append({"id": call["id"], "name": call["name"], "result": result})
+            turns.append({"role": "tool", "results": results})
+            self.store.save_turns(self.tid, turns, key)
+            if verdict:
+                return verdict
+        return {"verdict": "fail", "by": "agent", "evidence": [], "problems": [],
+                "reason": "The checker could not show that this is right. State the figures and where each "
+                          "one comes from."}
+
+    def _opened(self, turns: list) -> dict[str, str]:
+        """The files the checker itself read, and what it saw in each."""
+        out: dict[str, str] = {}
+        # Paired by position: some providers reuse the same call ids every turn.
+        pairs = [(call, str(answer["result"])) for asked, got in zip(turns, turns[1:])
+                 if asked["role"] == "model" and got["role"] == "tool"
+                 for call, answer in zip(asked.get("calls") or [], got["results"])]
+        for call, result in pairs:
+            if call["name"] not in ("read_file", "table_query") or not result or \
+                    result.startswith("status="):
+                continue
+            try:
+                path = data.find_file(self.workdir, (call.get("args") or {}).get("path"))
+            except (OSError, ValueError):
+                continue
+            name = path.relative_to(self.workdir.resolve()).as_posix().casefold()
+            out[name] = out.get(name, "") + "\n" + outcome.unwrap(result)
+        return out
+
+    def _judge(self, args: dict, step: dict, turns: list, gathered: str) -> tuple[dict | None, str]:
+        """(verdict, "") when it can be accepted, or (None, why not)."""
+        try:
+            args = validate(args, VERDICT_DECL["parameters"])
+        except InvalidArguments as e:
+            return None, str(e)
+        verdict = {"verdict": args["verdict"], "by": "agent", "reason": _line(args["reason"], 400),
+                   "problems": [_line(p, 400) for p in args.get("problems") or [] if str(p).strip()][:6],
+                   "evidence": []}
+        if verdict["verdict"] == "fail":
+            return verdict, ""
+        # What the checker itself opened. The agent's own words and sources count
+        # only for a step that saved no file, where there may be nothing to open.
+        opened = self._opened(turns)
+        seen = "\n".join(opened.values())
+        if step["files"]:
+            unopened = [f for f in step["files"] if f.casefold() not in opened]
+            # The parts of the whole were each opened when their step was checked.
+            if unopened and (step["id"] != WHOLE or len(unopened) == len(step["files"])):
+                return None, f"open these with read_file before passing them: {', '.join(unopened)}"
+        else:
+            seen += "\n" + gathered + "\n" + step["result"]
+        page = flatten(seen)
+        for quote in args.get("evidence") or []:
+            quote = _line(quote, 300)
+            if len(flatten(quote)) >= _MIN_QUOTE and quote_support(flatten(quote), page) != "missing":
+                verdict["evidence"].append(quote)
+        if not verdict["evidence"]:
+            return None, ("a pass needs evidence: at least one passage copied exactly from what you opened. "
+                          "None of yours was found there")
+        return verdict, ""
+
+    def _accept(self) -> list[str]:
+        """Check the whole against the task. Returns what is missing, [] when nothing is."""
+        steps = self._steps()
+        problems = [p for s in steps for p in failed_checks(s, self.workdir)]
+        if problems or len(steps) == 1:
+            return problems
+        whole = {"id": WHOLE, "instructions": self._task()["task"], "expected": "",
+                 "result": self._combined(steps), "files": [f for s in steps for f in s["files"]]}
+        verdict = self._verify(whole, f"whole-v{int(self._state().get('replans') or 0) + 1}", gathered="")
+        self._set(acceptance=verdict)
+        if verdict["verdict"] == "pass":
+            self._say("Checker", f"[whole task] passed: {verdict['reason']}")
+            return []
+        self._say("Checker", "[whole task] sent back: " + verdict["reason"])
+        return verdict["problems"] or [verdict["reason"]]
+
+    # ── report ───────────────────────────────────────────────────────────────
+    @staticmethod
+    def _combined(steps: list[dict]) -> str:
+        return "\n\n".join(f"### {s['title']}\n{s['result']}" for s in steps)
+
+    def _report(self) -> None:
+        steps = self._steps()
+        body = steps[0]["result"] if len(steps) == 1 else self._write_up(steps)
+        self.e._complete(self.tid, body + "\n\n" + self._record())
+
+    def _write_up(self, steps: list[dict]) -> str:
+        checked = self._combined(steps)
+        known = _numbers(checked + "\n" + self._brief())
+        for path in {f for s in steps for f in s["files"]}:
+            try:
+                known |= _numbers(path + "\n" + data.read_text(self.workdir / path))
+            except (OSError, ValueError):
+                continue
+        system = self._system(self.lead, "REPORT", """
+Write the answer the user will read, from the checked results below and nothing else, in the
+language of the task. Lead with the answer. Name the files that were saved. Copy figures exactly as
+they are; do not work out new ones. Do not describe the steps or the team.""")
+        turns = [{"role": "user", "text": f"{self._brief()}\n\n[CHECKED RESULTS]\n"
+                                          f"{outcome.untrusted('steps', checked)}"}]
+        for _ in range(2):
+            try:
+                text = (self._call(system, turns, None).get("text") or "").strip()
+            except NoModel as err:
+                self.e._event(self.tid, "state", "summary skipped: " + str(err)[:120])
+                break
+            stray = sorted(_numbers(text) - known)
+            if text and not stray:
+                return text
+            self._say("Code check", "summary sent back: figures not in the checked results: "
+                                    + ", ".join(stray[:8]) if stray else "summary was empty")
+            turns += [{"role": "model", "text": text or "(empty)", "calls": []},
+                      {"role": "user", "text": f"These figures are in none of the checked results: "
+                                               f"{', '.join(stray) or '(the answer was empty)'}. Write the "
+                                               f"answer again without them."}]
+        return checked
+
+    def _record(self) -> str:
+        """How each part was checked, written by code from the saved state."""
+        state = self._state()
+        rows = ["## How this was checked", ""]
+        for s in (s for s in state.get("steps") or [] if s["status"] != "dropped"):
+            verdict = s.get("verdict") or {}
+            if s["status"] == "done":
+                line = f"passed on attempt {s['attempt']}. {verdict.get('reason', '')}"
+            elif s["status"] == "pending":
+                line = "not started."
+            else:
+                line = f"NOT completed. {verdict.get('reason') or 'It was still being worked on.'}"
+            rows.append(f"- **{s['title']}** ({s['agent']}): {line.strip()}")
+            rows += [f"  - Evidence: \"{q}\"" for q in (verdict.get("evidence") or [])[:2]
+                     if s["status"] == "done"]
+            rows += [f"  - File: {self.workdir / f}" for f in s["files"] if (self.workdir / f).is_file()]
+        whole = state.get("acceptance") or {}
+        if whole.get("verdict") == "pass" and state.get("phase") == "report":
+            rows.append(f"- **The whole task**: passed. {whole['reason']}")
+        if state.get("replans"):
+            rows.append(f"- The plan was changed {state['replans']} time(s) along the way.")
+        return "\n".join(rows)
+
+    def _incomplete(self, why: str, stopped: bool = False) -> None:
+        """End without claiming success, and hand over whatever was checked."""
+        steps = self._steps()
+        done = [s for s in steps if s["status"] == "done"]
+        head = f"Not finished: {why}. {len(done)} of {len(steps)} steps were completed and checked." \
+            if steps else f"Not finished: {why}."
+        result = "\n\n".join(p for p in (head, self._combined(done), self._record() if steps else "") if p)
+        if stopped:                             # the user ended it, so this is what they asked for
+            self.e._complete(self.tid, result)
+        else:
+            self.e._complete(self.tid, result, status="failed", error=head)

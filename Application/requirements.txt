@@ -4,6 +4,7 @@ google-genai
 pillow
 requests
 beautifulsoup4
+defusedxml                    # reads XML without following hidden entities
 duckduckgo-search
 playwright
 pyautogui

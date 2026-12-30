@@ -4,7 +4,7 @@
 
 **Created by Yuvan** · [github.com/shakthiyuvan01-create](https://github.com/shakthiyuvan01-create) · first published 29 November 2026
 
-> **Version 1.0.0**: a personal AI assistant for Windows and macOS that you talk to.
+> **Version 1.0.0**: a personal AI assistant for Windows that you talk to.
 
 **Highlights:** live voice chat · arc-reactor HUD · camera vision · phone remote · Neural Memory · 3D Studio with hand gestures · 3D globe with routes and live maps · offline brain and voice
 
@@ -13,7 +13,7 @@ AURON is Yuvan's project. Parts of it are adapted from open projects by FatihMak
 ## Contents
 
 1. [What AURON is](#1-what-auron-is)
-2. [Download and install AURON](#2-download-and-install-auron) ([on a Mac](#install-on-a-mac))
+2. [Download and install AURON](#2-download-and-install-auron)
 3. [First-run setup (what you will see)](#3-first-run-setup-what-you-will-see)
 4. [How to get a Gemini API key](#4-how-to-get-a-gemini-api-key)
 5. [How to get an Xkiro API key](#5-how-to-get-an-xkiro-api-key)
@@ -132,52 +132,6 @@ AURON updates itself, with no clicks needed. A few seconds after it starts, and 
 - To update right away, or to bring an AURON installed **before December 2026** up to date once, close AURON and double-click **`Update AURON.bat`** (after setup it is in the hidden part of the AURON folder; tick **View → Show → Hidden items** to see it).
 - To turn automatic updates off, add `"auto_update": false` to `Application\core\config\ui_settings.json`.
 - What happened during the last update is in `Runtime\updates\update.log`.
-
-### Install on a Mac
-
-AURON runs on macOS 12 (Monterey) or newer. The app is built for Apple Silicon (M1 and later). On an Intel Mac, use the install line.
-
-**Option A: the app (no Python needed).** Download **[AURON.dmg](https://github.com/shakthiyuvan01-create/AURON/releases/latest/download/AURON.dmg)**, open it and drag **AURON** onto **Applications**. The first time, macOS says AURON "can't be opened" because the app is not signed with an Apple Developer ID yet. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to AURON (on macOS 14 or older, right-clicking AURON in Applications and choosing **Open** also works). It only asks once.
-
-**Option B: one line in Terminal.** Open **Terminal** (Spotlight, type `Terminal`), paste this line and press Enter:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/shakthiyuvan01-create/AURON/main/install-mac.sh | bash
-```
-
-It finds Python 3.11 or 3.12 (and installs it with Homebrew if you have Homebrew), downloads AURON to `~/AURON`, installs its packages, the browser for web tasks and the offline voice, and puts **AURON** in `~/Applications`, so you can start it from Launchpad or Spotlight. Run the same line again to repair an install. To install somewhere else, put `AURON_DIR=~/Apps/AURON` in front of `bash`.
-
-**Permissions.** macOS asks the first time AURON uses each of these. You can also turn them on in **System Settings → Privacy & Security**:
-
-| Permission | Needed for |
-|---|---|
-| Microphone | talking to AURON |
-| Camera | camera vision, hand gestures, face lock |
-| Accessibility | typing and clicking for you, and knowing which window is in front |
-| Screen Recording | screenshots and "look at my screen" |
-| Automation | music controls, wallpaper, switching windows, Safari tabs in workspace snapshots (asked per app, such as Music or System Events) |
-| Input Monitoring | push-to-talk on F8, F9, Space or Caps Lock (Ctrl and Option work without it) |
-
-**What works differently on a Mac**
-
-- Workspace snapshots save the open apps that show in your Dock, your Chrome, Edge and Safari tabs, and your VS Code folders. macOS asks once before AURON may read Safari's tabs.
-- When you connect AirPods or pick another microphone, AURON moves to it by itself.
-- Phone calls go through FaceTime and your iPhone. AURON needs the number, and you press **Call** to confirm.
-- Shortcuts you ask for with Ctrl use Command.
-- Music keys (play, pause, next) control Spotify or Apple Music, whichever is open.
-- Reminders show a macOS notification, even when AURON is closed.
-- **Settings → Profile → Auto-start** adds AURON to your login items.
-- When no other voice works, AURON uses macOS's built-in voice instead of the Windows one.
-- The app updates itself like on Windows: it downloads the new AURON.dmg and swaps the app when you close AURON. The Terminal install updates its files in place.
-- Your settings and memory are in `~/Library/Application Support/AURON` for the app, or in `~/AURON` for the Terminal install.
-
-**Not available on a Mac.** AURON shows this list under **Settings → On this Mac**, and says so when you ask for one of these:
-
-- Hearing the other people in meeting mode. macOS doesn't let an app record the sound of other apps. It works if you install the free BlackHole sound driver and play the meeting through it.
-- CPU temperature.
-- Your exact location. AURON uses the city from your profile, or an approximate place from your internet connection.
-- Pressing Install for you in Steam.
-- Changing the brightness of a monitor that isn't built in or made by Apple.
 
 ---
 

@@ -5753,6 +5753,8 @@ class MainWindow(QMainWindow):
         dialog = QMessageBox(self)
         dialog.setIcon(QMessageBox.Icon.Warning)
         dialog.setWindowTitle("AURON — Confirm action")
+        # Plain text: as HTML, a command could hide part of itself from the person approving it.
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setText(title)
         dialog.setInformativeText(detail)
         dialog.setStandardButtons(

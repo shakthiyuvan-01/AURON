@@ -7,6 +7,9 @@ import shutil
 import time
 from pathlib import Path
 
+from core.safe_paths import inside
+from core.secret_store import environment_without_secrets
+
 
 def get_base_dir():
     if getattr(sys, "frozen", False):
@@ -231,7 +234,7 @@ Code for {file_path}:"""
         response = model.generate_content(prompt)
         code = _strip_fences(response.text)
 
-        full_path = project_dir / file_path
+        full_path = inside(project_dir, file_path)
         full_path.parent.mkdir(parents=True, exist_ok=True)
         full_path.write_text(code, encoding="utf-8")
 
@@ -313,7 +316,8 @@ def _run_project(run_command: str, project_dir: Path, timeout: int = 30) -> str:
             capture_output=True, text=True,
             encoding="utf-8", errors="replace",
             timeout=timeout,
-            cwd=str(project_dir)
+            cwd=str(project_dir),
+            env=environment_without_secrets(),
         )
 
         stdout = result.stdout.strip()
@@ -431,7 +435,7 @@ Fixed code for {fix_path}:"""
             response = model.generate_content(prompt)
             fixed = _strip_fences(response.text)
 
-            full_path = project_dir / fix_path
+            full_path = inside(project_dir, fix_path)
             full_path.parent.mkdir(parents=True, exist_ok=True)
             full_path.write_text(fixed, encoding="utf-8")
 
