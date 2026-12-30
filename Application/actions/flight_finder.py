@@ -9,6 +9,8 @@ import re
 from datetime import date, datetime, timedelta
 from urllib.parse import quote_plus
 
+from core.tool_schemas import SCHEMAS
+
 _SEARCH = "https://www.google.com/travel/flights?hl=en&q="
 _CABINS = {"premium": "premium economy", "business": "business class", "first": "first class"}
 _DATE_FORMATS = ("%Y-%m-%d", "%d.%m.%Y", "%d %B %Y", "%d %b %Y", "%B %d %Y", "%b %d %Y", "%d-%m-%Y")
@@ -129,21 +131,4 @@ def flight_finder(parameters: dict, player=None, speak=None) -> str:
     return f"Flights {trip}:\n{answer}" + (_save(trip, answer, url) if args.get("save") is True else "")
 
 
-TOOL = {
-    "name": "flight_finder",
-    "description": "Searches Google Flights and speaks the best options.",
-    "parameters": {
-        "type": "OBJECT",
-        "properties": {
-            "origin": {"type": "STRING", "description": "Departure city or airport code"},
-            "destination": {"type": "STRING", "description": "Arrival city or airport code"},
-            "date": {"type": "STRING", "description": "Departure date (any format)"},
-            "return_date": {"type": "STRING", "description": "Return date for round trips"},
-            "passengers": {"type": "INTEGER", "description": "Number of passengers (default: 1)"},
-            "cabin": {"type": "STRING", "description": "economy | premium | business | first"},
-            "save": {"type": "BOOLEAN", "description": "Save results to Notepad"},
-        },
-        "required": ["origin", "destination", "date"],
-    },
-    "handler": flight_finder,
-}
+TOOL = {**SCHEMAS["flight_finder"], "handler": flight_finder}

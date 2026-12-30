@@ -15,6 +15,8 @@ from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
 
+from core.tool_schemas import SCHEMAS
+
 try:
     import pyautogui
     _PYAUTOGUI = True
@@ -485,19 +487,4 @@ def desktop_control(parameters: dict | None = None, response=None, player=None, 
     return result
 
 
-TOOL = {
-    "name": "desktop_control",
-    "description": "Controls the desktop: wallpaper, organize, clean, list, stats.",
-    "parameters": {
-        "type": "OBJECT",
-        "properties": {
-            "action": {"type": "STRING", "description": "wallpaper | wallpaper_url | organize | clean | list | stats | task"},
-            "path": {"type": "STRING", "description": "Image path for wallpaper"},
-            "url": {"type": "STRING", "description": "Image URL for wallpaper_url"},
-            "mode": {"type": "STRING", "description": "by_type or by_date for organize"},
-            "task": {"type": "STRING", "description": "Natural language desktop task"},
-        },
-        "required": ["action"],
-    },
-    "handler": desktop_control,
-}
+TOOL = {**SCHEMAS["desktop_control"], "handler": desktop_control}

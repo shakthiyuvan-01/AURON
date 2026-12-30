@@ -124,7 +124,6 @@ installed automatically.
 - **Long-term memory** (`core/neural_memory/`) keeps facts, preferences and past conversations, and finds them by meaning.
 - **Conversation search** (`core/memory/session_search.py`) finds words in everything that was said.
 - **Notes** the AI writes for itself are in `core/memory/memory_tool.py`.
-- **Persona files** in `core/persona/` say who AURON is and how it behaves.
 
 ## Background work and routines
 
@@ -164,13 +163,12 @@ has the steps.
 | Part | What it does |
 |---|---|
 | `core/self_improve/` | Proposes a change to AURON's own code and shows it to you before anything is applied |
-| `core/services/heartbeat.py` | Reviews recent conversations now and then and notes lasting facts |
 | `core/services/eval_harness.py` | Scores answers to a fixed set of prompts |
 | `core/services/self_optimize.py` | Tries one change to its own instructions and keeps it only if the score goes up |
 
 ## User profile and first-run onboarding
 
-Who AURON is talking to lives in `core/persona/user_profile.json` (git-ignored; `user_profile.example.json` shows the format). It is loaded by `core/user_profile.py`, which feeds the system prompt (`prompt_block()`: name, location, hobbies, news interests and the chosen personality), spoken greetings and the HUD. `personalize()` swaps the original owner's name in the built-in persona files, tool descriptions and canned replies for the current user's name.
+Who AURON is talking to lives in `core/persona/user_profile.json` (git-ignored; `user_profile.example.json` shows the format). It is loaded by `core/user_profile.py`, which feeds the system prompt (`prompt_block()`: name, location, hobbies, news interests and the chosen personality), spoken greetings and the HUD. `personalize()` swaps the original owner's name in tool descriptions and canned replies for the current user's name.
 
 When that file is missing (a fresh clone), `core/ui.py` shows `core/onboarding_ui.py` after face unlock: API keys → Ollama → about you → personality → security → summary. The saving logic is in `core/onboarding.py` (Gemini key → `core/config/api_keys.json`; other keys and `HOME_CITY` → `.env`). Settings → Profile → **Reset onboarding** moves the profile to `user_profile.backup.json` and runs it again with answers prefilled. Set `AURON_SKIP_ONBOARDING=1` to bypass it. Tests: `core/tests/test_onboarding.py`.
 

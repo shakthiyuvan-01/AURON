@@ -128,8 +128,8 @@ def _pdf(raw: bytes) -> str:
         return pdf_text(path)
 
 
-def fetch_document(url: str) -> dict:
-    """{"url", "title", "text"} of a page or PDF. Raises Refused or FetchError."""
+def download(url: str) -> tuple[str, bytes, str, str | None]:
+    """(final address, content, media type, stated encoding). Raises Refused or FetchError."""
     url = check_url(url)
     try:
         url, reply = _open(url)
@@ -145,6 +145,12 @@ def fetch_document(url: str) -> dict:
             encoding = reply.encoding if "charset" in reply.headers.get("Content-Type", "").lower() else None
     except requests.RequestException as error:
         raise FetchError(f"the page could not be reached ({type(error).__name__})") from None
+    return url, raw, kind, encoding
+
+
+def fetch_document(url: str) -> dict:
+    """{"url", "title", "text"} of a page or PDF. Raises Refused or FetchError."""
+    url, raw, kind, encoding = download(url)
     title = ""
     if kind == "application/pdf" or raw[:5] == b"%PDF-":
         try:

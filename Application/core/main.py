@@ -1099,12 +1099,6 @@ def main():
         print("[Start] AURON is already running; showed its window instead.")
         return
     try:
-        from core.memory.persona import ensure_persona_layout
-        ensure_persona_layout()
-    except Exception:
-        pass
-
-    try:
         from core.memory.memory_tool import get_memory_store
         store = get_memory_store()
         print(f"[Memory] MemoryStore: {len(store.memory_entries)} memory entries, {len(store.user_entries)} user entries")

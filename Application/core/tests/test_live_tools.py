@@ -279,9 +279,6 @@ def test_meetings(app, monkeypatch):
 # ── Tools that wait for other work ──────────────────────────────────────────
 
 @pytest.mark.parametrize("name, method, answer, said", [
-    ("trigger_heartbeat", "trigger_heartbeat", {"updated": True}, "Heartbeat complete"),
-    ("trigger_heartbeat", "trigger_heartbeat", {"skipped": True}, "not enough activity"),
-    ("trigger_heartbeat", "trigger_heartbeat", {}, "already up to date"),
     ("trigger_eval", "trigger_eval", {"overall": 80, "regression": "slower",
                                       "details": [{"area": "memory", "score": 80}]}, "80%"),
     ("run_self_optimize", "trigger_optimize", {"kept": True, "target": "tone"}, "improved my tone"),

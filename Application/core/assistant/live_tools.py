@@ -547,16 +547,6 @@ async def _feature_ingest(app, args):
     return await app._run_feature_ingest(args)
 
 
-@tool("trigger_heartbeat")
-async def _heartbeat(app, args):
-    done = await app._bg_tasks.trigger_heartbeat()
-    if done.get("updated"):
-        return "Heartbeat complete. Memory has been updated with new facts from our conversation."
-    if done.get("skipped"):
-        return f"Heartbeat skipped: {done.get('reason', 'not enough activity yet')}"
-    return "Heartbeat check complete. Memory is already up to date."
-
-
 @tool("trigger_eval")
 async def _eval(app, args):
     done = await app._bg_tasks.trigger_eval()

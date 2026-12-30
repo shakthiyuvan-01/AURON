@@ -18,6 +18,7 @@ from pathlib import Path
 from core.generated_code import find_python
 from core.safe_paths import inside
 from core.secret_store import environment_without_secrets
+from core.tool_schemas import SCHEMAS
 
 _MAX_FILES = 12
 _MAX_REPAIRS = 3
@@ -247,18 +248,4 @@ def dev_agent(parameters: dict, response=None, player=None, session_memory=None,
         return f"I couldn't build the project: {error}"
 
 
-TOOL = {
-    "name": "dev_agent",
-    "description": "Builds complete multi-file projects from scratch: plans, writes files, installs deps, opens VSCode, runs and fixes errors.",
-    "parameters": {
-        "type": "OBJECT",
-        "properties": {
-            "description": {"type": "STRING", "description": "What the project should do"},
-            "language": {"type": "STRING", "description": "Programming language (default: python)"},
-            "project_name": {"type": "STRING", "description": "Optional project folder name"},
-            "timeout": {"type": "INTEGER", "description": "Run timeout in seconds (default: 30)"},
-        },
-        "required": ["description"],
-    },
-    "handler": dev_agent,
-}
+TOOL = {**SCHEMAS["dev_agent"], "handler": dev_agent}
