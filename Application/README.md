@@ -74,7 +74,7 @@ and [Architecture](../docs/ARCHITECTURE.md#adding-things) shows how to add one.
 | **3D** | `globe_view`, `design_3d` |
 | **Code** | `project_review`, `project_check`, `code_project`, `build_project`, `website_builder`, `gemini_code` |
 | **Home and games** | `smart_home` (TP-Link Kasa and Atomberg), `game_updater` (Steam and Epic) |
-| **Longer work** | `background_tasks` |
+| **Longer work** | `background_tasks`, `agent_execute` |
 | **AURON itself** | `iris_protocol`, `feature_ingest`, `self_improve`, `pronunciation`, `provider_status` |
 
 Short commands for volume, brightness, YouTube and Notepad skip the AI and run at once.
