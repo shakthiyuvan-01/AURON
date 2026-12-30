@@ -252,6 +252,13 @@ class GestureRecognizer:
             "pinky": pinky_up,
         }
 
+    def _thumb_points_down(self, landmarks) -> bool:
+        """The thumb tip is clearly the lowest part of the hand. In a closed fist it
+        rests on the fingers, above the wrist."""
+        lm = landmarks.landmark
+        size = math.hypot(lm[9].x - lm[0].x, lm[9].y - lm[0].y)
+        return lm[4].y > max(lm[0].y, lm[5].y, lm[17].y) + 0.3 * size
+
     def _pinch_distance(self, landmarks) -> float:
         lm = [(l.x, l.y, l.z) for l in landmarks.landmark]
         return math.hypot(lm[4][0] - lm[8][0], lm[4][1] - lm[8][1])
@@ -307,15 +314,15 @@ class GestureRecognizer:
             not fingers["ring"] and not fingers["pinky"] and not fingers["thumb"]):
             return Gesture.PEACE
 
+        # Thumbs down (thumb pointing down, all others down)
+        if self._thumb_points_down(landmarks) and not any([fingers["index"], fingers["middle"],
+                                                               fingers["ring"], fingers["pinky"]]):
+            return Gesture.THUMBS_DOWN
+
         # Thumbs up (thumb up, all others down)
         if fingers["thumb"] and not any([fingers["index"], fingers["middle"],
                                           fingers["ring"], fingers["pinky"]]):
             return Gesture.THUMBS_UP
-
-        # Thumbs down (thumb down, all others down)
-        if not fingers["thumb"] and not any([fingers["index"], fingers["middle"],
-                                              fingers["ring"], fingers["pinky"]]):
-            return Gesture.THUMBS_DOWN
 
         # Fist (all down)
         if extended <= 1 and not fingers["thumb"]:
