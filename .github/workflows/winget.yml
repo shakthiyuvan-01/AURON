@@ -104,6 +104,13 @@ jobs:
         if: steps.plan.outputs.test == 'true'
         shell: pwsh
         run: |
+          # winget trusts installers from its own catalogue, so real users see no
+          # SmartScreen prompt. From a local manifest it does prompt, and nobody
+          # is here to answer, so turn SmartScreen off on this throwaway runner.
+          $policy = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System"
+          if (-not (Test-Path $policy)) { New-Item $policy | Out-Null }
+          Set-ItemProperty $policy EnableSmartScreen 0 -Type DWord
+
           $install = Start-Process winget -PassThru -NoNewWindow -ArgumentList "install --manifest manifest --silent --accept-package-agreements --accept-source-agreements --disable-interactivity"
           $null = $install.Handle   # keeps ExitCode readable
           if (-not $install.WaitForExit(480000)) {
