@@ -104,8 +104,18 @@ jobs:
         if: steps.plan.outputs.test == 'true'
         shell: pwsh
         run: |
-          winget install --manifest manifest --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
-          if ($LASTEXITCODE -ne 0) { throw "winget install failed with $LASTEXITCODE" }
+          $install = Start-Process winget -PassThru -NoNewWindow -ArgumentList "install --manifest manifest --silent --accept-package-agreements --accept-source-agreements --disable-interactivity"
+          $null = $install.Handle   # keeps ExitCode readable
+          if (-not $install.WaitForExit(480000)) {
+            Write-Host "winget did not finish in 8 minutes. Processes that started since:"
+            Get-CimInstance Win32_Process | Where-Object CreationDate -ge $install.StartTime |
+              Format-Table ProcessId, ParentProcessId, Name, CommandLine -Wrap | Out-String -Width 300
+            Get-Process | Where-Object MainWindowTitle | Format-Table Id, Name, MainWindowTitle | Out-String
+            Get-ChildItem "$env:LOCALAPPDATA\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir", "$env:LOCALAPPDATA\Temp\WinGet" -Recurse -Filter *.log -ErrorAction SilentlyContinue |
+              ForEach-Object { Write-Host "== $($_.FullName)"; Get-Content $_.FullName -Tail 40 }
+            throw "winget install hangs"
+          }
+          if ($install.ExitCode -ne 0) { throw "winget install failed with $($install.ExitCode)" }
 
           $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{642360FA-4EFE-4BAE-954E-A6B46BBC9EBA}_is1"
           $entry = Get-ItemProperty $key
