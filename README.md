@@ -93,7 +93,7 @@ A lead plans, specialists work, and a checker that did none of the work opens th
 
 - Windows is the only supported system. The code also runs on macOS from source, with [a few features missing](Application/core/platform_support.py).
 - Tests use stand-ins for microphones, cameras and online services, so those are checked by hand.
-- The window's code, `core/ui.py`, is still one very large file. [What is still too big](docs/ARCHITECTURE.md#what-is-still-too-big) says what comes next.
+- A few files are still very large, such as the website builder. [What is still too big](docs/ARCHITECTURE.md#what-is-still-too-big) says what comes next.
 - Parts of the window's code are adapted from another project and are being rewritten. [What is left and how it was checked](Application/THIRD-PARTY-CODE.md).
 
 ## For developers

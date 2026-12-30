@@ -1,13 +1,13 @@
 """
 core/settings_store.py — read/write AURON's user-facing settings.
 
-One place that owns where Settings-panel values live so core/ui.py stays
+One place that owns where Settings-panel values live so core/ui/ stays
 presentation-only:
 
   * AI providers  -> config/api_keys.json (Gemini) + .env (next-boot) + live os.environ
                      (keys are encrypted on disk, see core/secret_store.py)
   * Appearance /
-    performance   -> config/ui_settings.json (read by core/ui.py at start-up)
+    performance   -> config/ui_settings.json (read by core/ui/theme.py at start-up)
   * User profile  -> memory/USER.md (via the MemoryStore, so AI-written entries
                      survive and the snapshot used by the live prompt is rebuilt)
 
