@@ -14,6 +14,7 @@ Say what you did, what happened, and which version you used. Only the newest rel
 |---|---|---|
 | The AI runs a harmful command | Every command is shown to you word for word and waits for your yes | `Application/actions/command_runner.py`, `core/confirm.py` |
 | The AI types or clicks by itself | Mouse and keyboard work only while Computer control is on | `core/mouse_control.py` |
+| A chat takeover writes in the wrong place, or without you wanting it | Only your own words or your CONFIRM start it, and Computer control must be on. It answers only in the window and to the person it began with, never clicks, and stops after a set time | `core/chat_takeover.py` |
 | A stranger on your Wi-Fi uses the phone remote | Devices sign in first, only your own network gets an answer, and uploads without a sign-in are refused before they are read | `Application/dashboard/server.py` |
 | Someone copies your settings file | API keys are kept in the system's own key store or encrypted | `core/secret_store.py` |
 | A program AURON starts reads your keys | Keys are removed from what that program can see | `environment_without_secrets()` |
@@ -36,5 +37,6 @@ Release packages are installed by exact version and SHA-256 from [requirements.l
 - These are automatic scans and the project's own review. No outside company has audited AURON.
 - Pillow has an open report, CVE-2026-137940, with no fixed version yet. It is in ImageMath, which AURON doesn't use.
 - What you ask an online AI is sent to that provider. Use the offline brain to keep it on your PC.
+- A chat takeover sends messages without asking about each one, and pictures of the chat go to Google Gemini. The other person's words are treated as conversation, but a model can be talked into a bad answer, so stay nearby.
 - A phone notification you ask for passes through ntfy.sh, which can read its title and the beginning of the result. Anyone who knows your private ntfy name can read it too, so the name is random and stored encrypted.
 - The phone remote uses a certificate made on your PC, so the phone's browser warns about it the first time.

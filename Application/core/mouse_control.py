@@ -152,6 +152,15 @@ def _require() -> None:
         raise MouseControlOff(reason)
 
 
+def in_failsafe_corner() -> bool:
+    """Whether the user is holding the cursor in a corner, for work that goes on between two actions."""
+    try:
+        _get_backend().failSafeCheck()
+    except Exception as exc:
+        return _is_failsafe(exc)
+    return False
+
+
 # ── Screen geometry ─────────────────────────────────────────────────────────
 
 def virtual_bounds() -> tuple[int, int, int, int]:

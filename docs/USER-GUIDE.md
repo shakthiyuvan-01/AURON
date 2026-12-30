@@ -29,6 +29,7 @@ AURON (Autonomous Unified Reasoning Operating Network) is a personal AI assistan
 | Use a browser for you | Fill in a page, click buttons and read the result, in Chrome, Edge, Brave, Opera or Vivaldi |
 | Control the PC | Type, press shortcuts, switch windows, take screenshots; mouse moves only while you allow it |
 | Send messages | WhatsApp, Telegram, Signal, Discord, Instagram or Messenger. AURON shows the message and asks before sending |
+| Answer a chat for you | "Take over this chat" until "I'll take it from here". [How it works](#let-auron-answer-a-chat-for-you) |
 | Play YouTube | "Play Tum Hi Ho", "search YouTube for lofi", "summarise this video", "what's popular this week" |
 | Watch your PC's health | Warns you out loud when memory, the processor or the temperature stays too high |
 | Say how it is doing itself | "How is AURON performing?": start-up time, reply times, slowest tools and memory |
@@ -455,6 +456,21 @@ To stop it, **press Esc**, say "stop the task", switch COMPUTER CONTROL off, or 
 What it can do: start and switch apps, click buttons and menus, type into fields, press keys and shortcuts, scroll, wait, create folders, find a file in your folders and paste its whole contents (for example a sketch into Arduino IDE). It never clicks AURON's own window, only creates or reads files inside your user folder, and stops after 60 actions. When a step needs you, such as plugging in a board or checking an LED, it stops and asks.
 
 Tips: keep AURON's window to one side so the app you are working in is visible, and give clear numbered steps. Tasks use your vision AI provider, so they need an internet connection and a working Gemini (or other vision) key.
+
+### Let AURON answer a chat for you
+
+AURON can carry on a conversation in your place, in the way you text. It reads the chat from a picture of the window, so it works with WhatsApp, Telegram, Instagram, Discord, Slack and other messaging apps, on the desktop or in the browser.
+
+1. Turn on **COMPUTER CONTROL** (left panel, or Ctrl+Shift+M).
+2. Open the chat and **click into its message box**. AURON never clicks there itself.
+3. Say **"Take over this chat"** or "Answer him for me". You can add a wish or a time: "take over this chat for 20 minutes and tell her I'm in a meeting".
+
+**It sends without asking before each message**, so stay nearby. To take the chat back, say **"I'll take it from here"** or "stop replying", throw the cursor into a screen corner, or switch COMPUTER CONTROL off. It also stops by itself after 10 minutes. Then AURON shows you what it answered.
+
+- The first answer ties AURON to that window and that person. While another window or chat is in front, it holds its answers.
+- When someone asks for money, a password, a code or a promise that matters, AURON leaves the message to you and tells you.
+- While it runs, pictures of the window in front go to Google Gemini, so you need a Gemini key. Once it is tied to the chat, it looks at no other window.
+- Settings → **Social** has the engine, how often AURON looks, and the time after which it stops.
 
 ### Searching and opening websites by voice
 
