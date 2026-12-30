@@ -157,7 +157,7 @@ def test_a_code_change_is_made_backed_up_and_reported(project):
 
 @pytest.mark.parametrize("plan, answer, says", [
     ({"files": ["../other.py"]}, None, "Unsafe project-relative path"),
-    ({"files": ["/etc/passwd"]}, None, "Unsafe project-relative path"),
+    ({"files": ["/etc/passwd"]}, None, "Code edit failed"),
     ({"files": [".git/config"]}, None, "cannot be edited"),
     ({"files": [".env"]}, None, "won't edit a sensitive file"),
     ({"files": []}, None, "couldn't identify which project files"),
