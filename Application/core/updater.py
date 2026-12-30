@@ -196,7 +196,7 @@ def _get_json(url: str):
         "Accept": "application/vnd.github+json",
         "User-Agent": USER_AGENT,
     })
-    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:
+    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:  # GitHub API addresses  # nosec B310
         return json.loads(r.read().decode("utf-8"))
 
 
@@ -321,7 +321,7 @@ def _find_install_root(extracted: Path) -> Path:
 def _fetch(url: str, dest: Path, progress: Callable[[float], None] | None) -> None:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     tmp = dest.with_suffix(dest.suffix + ".part")
-    with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
+    with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:  # GitHub API addresses  # nosec B310
         total = int(r.headers.get("Content-Length") or 0)
         done = 0
         while True:

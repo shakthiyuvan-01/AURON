@@ -96,7 +96,7 @@ def share_price(symbol: str) -> str:
 
 
 def cricket_scores(limit: int = 5) -> str:
-    feed = ET.fromstring(_get("https://static.cricinfo.com/rss/livescores.xml").content)
+    feed = ET.fromstring(_get("https://static.cricinfo.com/rss/livescores.xml").content)  # expat limits entity expansion  # nosec B314
     matches = [" ".join((item.findtext("title") or "").split()) for item in feed.iter("item")]
     matches = [m for m in matches if m][:limit]
     if not matches:

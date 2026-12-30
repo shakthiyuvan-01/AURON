@@ -14,6 +14,8 @@ import webbrowser
 from pathlib import Path
 from typing import Any
 
+from core.safe_paths import inside
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SETTINGS_PATH = BASE_DIR / "core" / "config" / "app_settings.json"
@@ -2960,12 +2962,13 @@ def _open_vscode(project_dir: Path) -> bool:
     if not executable:
         return False
     try:
-        use_shell = executable.lower().endswith((".cmd", ".bat"))
+        # bin\code.cmd only starts the Code.exe next to that folder. Starting it
+        # directly keeps the folder's name away from cmd.exe, which would run "&".
+        program = Path(executable).resolve().parent.parent / "Code.exe"
         subprocess.Popen(
-            [executable, str(project_dir)],
+            [str(program) if program.is_file() else executable, str(project_dir)],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            shell=use_shell,
         )
         return True
     except Exception:
@@ -3048,7 +3051,7 @@ def website_builder(parameters: dict[str, Any], player=None) -> str:
     for relative_name, content in files.items():
         if not isinstance(relative_name, str):
             continue
-        _write_file(project_dir / relative_name, _stringify_bundle_content(content))
+        _write_file(inside(project_dir, relative_name), _stringify_bundle_content(content))
 
     port = _find_free_port()
     if "README.md" not in files:
@@ -3083,7 +3086,7 @@ def website_builder(parameters: dict[str, Any], player=None) -> str:
     chrome_ok = _open_chrome(url)
 
     try:
-        urllib.request.urlopen(url, timeout=2).read(1)
+        urllib.request.urlopen(url, timeout=2).read(1)  # the local preview  # nosec B310
     except Exception:
         pass
 

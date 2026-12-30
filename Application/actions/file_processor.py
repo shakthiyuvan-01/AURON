@@ -403,7 +403,7 @@ def handle_json(path: Path, action: str, args: dict) -> str:
         if path.suffix.lower() == ".xml":
             import xml.etree.ElementTree as ET
             try:
-                ET.fromstring(raw)
+                ET.fromstring(raw)  # expat limits entity expansion  # nosec B314
                 return f"{path.name} is well-formed XML."
             except ET.ParseError as e:
                 return f"{path.name} isn't well-formed XML: {e}."
@@ -530,7 +530,7 @@ def handle_archive(path: Path, action: str, args: dict) -> str:
         dest.mkdir(parents=True, exist_ok=True)
         if is_zip:
             with zipfile.ZipFile(path) as z:      # zipfile drops ../ and absolute paths
-                z.extractall(dest)
+                z.extractall(dest)  # nosec B202
         else:
             with tarfile.open(path) as t:
                 t.extractall(dest, filter="data")  # refuses paths that escape dest

@@ -4428,18 +4428,7 @@ class JarvisLive:
                 )
 
             elif name == "run_command":
-                command_detail = str(args.get("command") or args.get("cmd") or "")
-                shell_detail = str(args.get("shell") or "powershell")
-                cwd_detail = str(args.get("working_directory") or "")
-                detail = f"Shell: {shell_detail}\n"
-                if cwd_detail:
-                    detail += f"Working directory: {cwd_detail}\n"
-                detail += f"\nCommand:\n{command_detail}"
-                result = self._request_user_confirmation(
-                    "Run this command?", "Run command",
-                    detail[:4000],
-                    run=lambda a=dict(args): run_command(parameters={**a, "confirm": True}, response=None, player=self.ui),
-                )
+                result = run_command(parameters=args)      # asks on screen before it runs
 
             elif name == "clipboard":
                 r = await loop.run_in_executor(None, lambda: clipboard(parameters=args, response=None, player=self.ui))
@@ -4531,8 +4520,17 @@ class JarvisLive:
                 result = r or "Done."
 
             elif name == "game_updater":
-                r = await loop.run_in_executor(None, lambda: game_updater(parameters=args, player=self.ui, speak=self.speak))
-                result = r or "Done."
+                def _update_games(a=dict(args)):
+                    return game_updater(parameters=a, player=self.ui, speak=self.speak) or "Done."
+                if str(args.get("shutdown_when_done", "")).strip().lower() == "true":
+                    result = self._request_user_confirmation(
+                        "Shut down this computer after the update?", "Update games, then shut down",
+                        f"Game: {args.get('game_name') or 'all games'}\n"
+                        "The computer turns off when the download ends. Unsaved work will be lost.",
+                        run=_update_games,
+                    )
+                else:
+                    result = await loop.run_in_executor(None, _update_games)
 
             elif name == "flight_finder":
                 r = await loop.run_in_executor(None, lambda: flight_finder(parameters=args, player=self.ui))
@@ -4682,8 +4680,15 @@ class JarvisLive:
                     result = f"Smart Home error: {e}"
 
             elif name == "composio":
-                from core.composio_integration import run_composio
-                result = await loop.run_in_executor(None, lambda: run_composio(args))
+                from core.composio_integration import approval_detail, run_composio
+                detail = approval_detail(args)
+                if detail:
+                    result = self._request_user_confirmation(
+                        "Let AURON make this change?", "Connected app action", detail,
+                        run=lambda a=dict(args): run_composio(a),
+                    )
+                else:
+                    result = await loop.run_in_executor(None, lambda: run_composio(args))
 
             elif name == "agent_execute":
                 from actions.background_tasks import background_tasks as _background_tasks

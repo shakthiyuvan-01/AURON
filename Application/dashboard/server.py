@@ -66,6 +66,7 @@ STATIC_DIR    = Path(__file__).parent / "static"
 PORT          = 8000                  # first port tried
 PORT_RANGE    = range(8000, 8011)     # fallbacks when 8000 is taken
 MAX_UPLOAD_MB = 500
+MAX_BODY_BYTES = 1024 * 1024         # any other request; a command is a few hundred bytes
 FIREWALL_RULE = "AURON Phone Remote (local network)"
 OLD_FIREWALL_RULE = "AURON Phone Remote"    # let any address in; replaced
 
@@ -376,6 +377,73 @@ class LocalNetworkOnly:
         await self._app(scope, receive, send)
 
 
+async def _json_body(req) -> dict:
+    """The request's JSON object; anything else a client sends counts as empty."""
+    try:
+        body = await req.json()
+    except Exception:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+class _BodyTooBig(Exception):
+    pass
+
+
+class RequestGuard:
+    """Stops oversized requests, and uploads without a sign-in, before reading them.
+
+    FastAPI reads a whole form before the page's own code runs, so a check inside
+    the upload page is too late: any device on the Wi-Fi could fill the disk.
+    Also adds the headers that keep the remote out of other sites' frames.
+    """
+
+    _HEADERS = [(b"x-frame-options", b"DENY"), (b"x-content-type-options", b"nosniff"),
+                (b"referrer-policy", b"no-referrer")]
+
+    def __init__(self, app, signed_in):
+        self._app, self._signed_in = app, signed_in
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+        started, seen, limit = False, 0, MAX_BODY_BYTES
+
+        async def guarded_send(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+                message = {**message, "headers": [*message.get("headers", []), *self._HEADERS]}
+            await send(message)
+
+        async def guarded_receive():
+            nonlocal seen
+            message = await receive()
+            seen += len(message.get("body", b""))
+            if seen > limit:
+                raise _BodyTooBig
+            return message
+
+        async def refuse(status: int, error: str):
+            await JSONResponse({"error": error}, status_code=status)(scope, receive, guarded_send)
+
+        if scope["path"].rstrip("/") == "/api/upload":
+            if not self._signed_in(Request(scope)):
+                await refuse(401, "Unauthorized")
+                return
+            limit += MAX_UPLOAD_MB * 1024 * 1024
+        length = dict(scope["headers"]).get(b"content-length", b"")
+        if length.isdigit() and int(length) > limit:
+            await refuse(413, "Too big")
+            return
+        try:
+            await self._app(scope, guarded_receive, guarded_send)
+        except _BodyTooBig:
+            if not started:
+                await refuse(413, "Too big")
+
+
 def _bind_socket() -> "socket.socket | None":
     """Bind the first free port in PORT_RANGE on all interfaces."""
     for port in PORT_RANGE:
@@ -383,7 +451,7 @@ def _bind_socket() -> "socket.socket | None":
         try:
             if sys.platform != "win32":
                 s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            s.bind(("0.0.0.0", port))
+            s.bind(("0.0.0.0", port))  # LocalNetworkOnly refuses every other network  # nosec B104
             s.listen(64)
             s.setblocking(False)
             return s
@@ -708,6 +776,8 @@ class DashboardServer:
             tok = _token_of(req)
             return bool(tok) and tok in self._tokens
 
+        app.add_middleware(RequestGuard, signed_in=_auth)
+
         no_store = {"Cache-Control": "no-store"}
 
         @app.get("/static/crypto.js")
@@ -758,10 +828,7 @@ class DashboardServer:
 
         @app.post("/login")
         async def login(req: Request):
-            try:
-                body = await req.json()
-            except Exception:
-                body = {}
+            body = await _json_body(req)
             # No awaits from here on, so parallel guesses can't slip past the limit.
             ip   = req.client.host if req.client else "unknown"
             wait = self._login_limiter.retry_after(ip)
@@ -792,10 +859,7 @@ class DashboardServer:
 
         @app.post("/api/device-login")
         async def device_login(req: Request):
-            try:
-                body = await req.json()
-            except Exception:
-                body = {}
+            body = await _json_body(req)
             dev = str(body.get("device_token", "")).strip()
             now  = time.time()
             sess = self._device_sessions.get(self._device_id(dev)) if dev else None
@@ -817,17 +881,14 @@ class DashboardServer:
         async def command(req: Request):
             if not _auth(req):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            try:
-                body = await req.json()
-            except Exception:
-                body = {}
+            body = await _json_body(req)
             enc = body.get("enc", "")
             if enc:
-                text = self._decrypt(_token_of(req), enc)
+                text = self._decrypt(_token_of(req), str(enc))
                 if text is None:
                     return JSONResponse({"error": "Decryption failed"}, status_code=400)
             else:
-                text = (body.get("text") or "").strip()
+                text = str(body.get("text") or "").strip()
             await self._queue_command(text)
             return JSONResponse({"ok": True})
 
@@ -923,9 +984,11 @@ class DashboardServer:
                     if tok not in self._tokens:      # unpaired meanwhile
                         await websocket.close(code=4001)
                         break
+                    if not isinstance(data, dict):
+                        continue
                     if data.get("type") == "command":
                         enc = data.get("enc", "")
-                        t   = self._decrypt(tok, enc) if enc else (data.get("text") or "")
+                        t   = self._decrypt(tok, str(enc)) if enc else str(data.get("text") or "")
                         await self._queue_command(t or "")
                     elif data.get("type") == "ping":
                         await websocket.send_json({"type": "pong"})

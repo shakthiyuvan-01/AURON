@@ -25,7 +25,7 @@ _ID = re.compile(r"(?:v=|/v/|youtu\.be/|/embed/|/shorts/|/live/)([A-Za-z0-9_-]{1
 
 
 def _fetch(url: str, timeout: float = 12) -> str:
-    with urllib.request.urlopen(urllib.request.Request(url, headers=_HEADERS), timeout=timeout) as r:
+    with urllib.request.urlopen(urllib.request.Request(url, headers=_HEADERS), timeout=timeout) as r:  # youtube.com addresses only  # nosec B310
         return r.read().decode("utf-8", "replace")
 
 
