@@ -20,6 +20,8 @@ paragraph can add one.
 `research` runs it through the research method instead (core/tasks/research.py):
 a plan, an investigation per sub-question with quotes checked against the pages
 read, a review for gaps, and a report written only from what was recorded.
+`team` runs it through the orchestrator (core/tasks/orchestrator.py): the profile leads,
+the other profiles carry out the steps, and the `verify` profile checks each one.
 
 The header is read by hand — `key: value`, one per line — so profiles need no
 YAML package. A file that is not valid is skipped with a reason in the log and
@@ -32,7 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
-MODES = ("", "agent", "research")
+MODES = ("", "agent", "research", "team", "verify")
 
 
 @dataclass
