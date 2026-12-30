@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from xml.sax.saxutils import escape
+from html import escape
 
 from reportlab.lib.colors import HexColor, white
 from reportlab.lib.enums import TA_LEFT

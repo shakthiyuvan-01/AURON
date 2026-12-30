@@ -39,7 +39,7 @@ def read_windows(handles: list[int]) -> list[dict]:
     """The visible controls in these windows. Slow programs can take seconds."""
     import comtypes
     import comtypes.client
-    comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+    comtypes.CoInitializeEx()               # the mode importing comtypes chose for this thread
     try:
         api = comtypes.client.GetModule("UIAutomationCore.dll")
         automation = comtypes.client.CreateObject(api.CUIAutomation, interface=api.IUIAutomation)

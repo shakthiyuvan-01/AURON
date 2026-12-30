@@ -11,16 +11,6 @@ The list comes from a line-by-line comparison of every AURON file with each proj
 
 Creative Commons Attribution-NonCommercial 4.0 (copy in `MARK-LVII-LICENSE.txt`). No commercial use.
 
-- `actions/background_tasks.py`
-- `core/tasks/__init__.py`
-- `core/tasks/agents.py`
-- `core/tasks/brain.py`
-- `core/tasks/desktop.py`
-- `core/tasks/engine.py`
-- `core/tasks/research.py`
-- `core/tasks/store.py`
-- `core/tasks/tools.py`
-- `core/tasks/web.py`
 - `core/tts.py`
 - `dashboard/static/login.html`
 
