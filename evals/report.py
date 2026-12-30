@@ -14,6 +14,7 @@ from statistics import median
 
 HERE = Path(__file__).resolve().parent
 README = HERE.parent / "README.md"
+APP_LIMIT = 20 * 60             # seconds AURON itself gives a task
 START, END = "<!-- evals:start -->", "<!-- evals:end -->"
 
 
@@ -53,9 +54,10 @@ def summary(results: list[dict], tasks: dict) -> str:
     return "\n".join([
         "| | |", "|---|---|",
         f"| **Pass rate** | **{_percent(passed, n)}** ({passed} of {n} runs, {len({r['task'] for r in results})} tasks) |",
+        f"| Passed within the app's own limit of 20 minutes | {sum(r['passed'] and r['seconds'] <= APP_LIMIT for r in results)} of {n} |",
         f"| Said \"done\", but the result was wrong | {wrong} of {claimed} |",
         f"| Said itself that it did not finish | {n - claimed} |",
-        f"| Median time for a task | {_time(median(r['seconds'] for r in results))} |",
+        f"| Median time for a task (limit: {about['minutes_per_task']} minutes) | {_time(median(r['seconds'] for r in results))} |",
         f"| Median model calls for a task | {median(r['model_calls'] for r in results):.0f} |",
         f"| Median tokens for a task | {_tokens(results)} |",
         f"| Model | {about['model'] or about['provider']} on {about['cpus']} CPUs, no GPU needed |"

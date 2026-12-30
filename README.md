@@ -84,6 +84,7 @@ A lead plans, specialists work, and a checker that did none of the work opens th
 ## Quality you can check
 
 - The [tests](Application/core/tests) run on Windows for every pull request, with the exact package versions that ship. The run fails if [coverage of the safety parts](packaging/check_coverage.py) drops.
+- The agent team is [measured on 18 real tasks](evals/README.md) with a small offline model. Code checks the results, and you can run it yourself without an API key.
 - Packages and code are [scanned for known holes and risky patterns](.github/workflows/security.yml) on every pull request and every Monday.
 - Every package and GitHub Action is [pinned](packaging/requirements.lock), packages by SHA-256.
 - Each release has checksums, and [GitHub can prove](docs/RELEASING.md#check-a-download) which commit built it.

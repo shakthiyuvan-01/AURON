@@ -15,6 +15,9 @@ on:
       trials:
         description: Times to run each task
         default: "3"
+      minutes:
+        description: Time limit for one task (the app's own limit is 20)
+        default: "60"
 
 permissions:
   contents: read
@@ -29,29 +32,48 @@ env:
   OLLAMA_TIMEOUT: "900"
 
 jobs:
-  smoke:
-    name: Agent evals (smoke)
+  graders:
+    name: Agent evals (graders)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
       - run: python -m pip install -r evals/requirements.txt
-      - name: Check the graders
-        run: python -m pytest -q -p no:cacheprovider evals/test_evals.py
+      - run: python -m pytest -q -p no:cacheprovider evals/test_evals.py
+
+  smoke:
+    name: Agent evals (smoke, ${{ matrix.task }})
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The tasks marked "smoke" in their task.json.
+        task: [action-items, fix-pricing-bug, sales-report]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r evals/requirements.txt
       - uses: ./.github/actions/ollama
         with:
           model: ${{ env.MODEL }}
-      - name: Run the smoke tasks
-        # A small model does not get everything right every time, so one miss is allowed.
-        run: python evals/run.py --smoke --model "$MODEL" --out eval-results --min-pass 2
+      - name: Run the task
+        # Fails when the team crashes or hangs. A wrong answer is shown in the summary but does
+        # not fail the pull request: this small a model gets many wrong, whatever the change is.
+        env:
+          TASK: ${{ matrix.task }}
+        run: python evals/run.py --task "$TASK" --model "$MODEL" --out eval-results
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: eval-smoke
+          name: smoke-${{ matrix.task }}
           path: eval-results
 
   plan:
@@ -88,7 +110,8 @@ jobs:
         env:
           TASK: ${{ matrix.task }}
           TRIALS: ${{ inputs.trials }}
-        run: python evals/run.py --task "$TASK" --trials "$TRIALS" --model "$MODEL" --out eval-results
+          MINUTES: ${{ inputs.minutes }}
+        run: python evals/run.py --task "$TASK" --trials "$TRIALS" --minutes "$MINUTES" --model "$MODEL" --out eval-results
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

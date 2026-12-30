@@ -38,8 +38,10 @@ That is the number to look at if you want to know how far its "done" can be trus
 
 ## What is measured, and what is not
 
-- The team is the one that ships: same planner, agents, checker, tools and limits. The time limit is the
-  app's 20 minutes unless `--minutes` says otherwise.
+- The team is the one that ships: same planner, agents, checker, tools and limits, except time. The
+  app gives a task 20 minutes, and so does `run.py` by default. The published runs allow 60, because
+  GitHub's computers have no graphics card and write only about 6 tokens a second. The
+  results also say how many passed within 20 minutes.
 - **The web is switched off**, so results do not change with what is online. The researcher agent, which
   only works on the web, is therefore not measured.
 - `planted-error` changes a figure in the first file an agent saves. It passes only if the team notices
@@ -48,6 +50,12 @@ That is the number to look at if you want to know how far its "done" can be trus
 - Models are not deterministic, so expect a few points of difference between runs. Eighteen tasks are
   enough to notice a real change, not to rank models that are close.
 - Tokens are counted for Ollama only.
+
+## On pull requests
+
+Every pull request runs the graders' tests and the three smoke tasks with the real model. A crash or a
+hang fails the check. A wrong answer is reported but does not, because a model this small gets some
+wrong whatever the change is.
 
 ## The tasks
 

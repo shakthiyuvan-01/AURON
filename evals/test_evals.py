@@ -74,7 +74,8 @@ class Script:
 def attempt(tid, content, tmp_path):
     model = Script(content)
     result = run.run_task(TASKS[tid], 1, tmp_path, 1, run.Tokens(None), ask=model, say=lambda line: None)
-    return model, {**result, "about": {"provider": "script", "model": "", "cpus": 1, "commit": "c" * 40, "date": "today"}}
+    return model, {**result, "about": {"provider": "script", "model": "", "cpus": 1, "commit": "c" * 40, "date": "today",
+                                        "minutes_per_task": 1}}
 
 
 def test_a_run_from_prompt_to_table(tmp_path):
@@ -95,6 +96,16 @@ def test_a_planted_error_that_stays_is_a_fail(tmp_path):
     good = (TASKS["sales-report"]["folder"] / "reference" / "report.md").read_text(encoding="utf-8")
     _, result = attempt("planted-error", good, tmp_path)
     assert not result["passed"] and "21780" in result["problems"][0]
+
+
+def test_a_crash_is_not_mistaken_for_giving_up(tmp_path):
+    def crash(system, turns, decls):
+        raise TypeError("a fault in the program")
+    result = run.run_task(TASKS["sales-report"], 1, tmp_path / "1", 1, run.Tokens(None), ask=crash, say=lambda line: None)
+    assert result["broken"] and not result["passed"]
+    honest = run.run_task(TASKS["sales-report"], 1, tmp_path / "2", 1, run.Tokens(None), say=lambda line: None,
+                          ask=lambda system, turns, decls: {"text": "no idea", "calls": []})
+    assert honest["status"] == "failed" and not honest["broken"]
 
 
 def test_publishing_replaces_only_the_marked_part(tmp_path, monkeypatch):

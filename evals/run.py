@@ -116,10 +116,12 @@ def run_task(task: dict, trial: int, folder: Path, minutes: int, tokens: Tokens,
     if task.get("fault") and not planted.get("spoiled"):
         problems.append("the fault was never planted, so nothing was tested")
     claimed = doc["status"] == "done"
+    # A team that gives up says so in its own words. Any other failure is a fault in the program.
+    crashed = doc["status"] == "failed" and not doc["error"].startswith("Not finished")
     steps = (doc.get("team") or {}).get("steps") or []
     return {
         "task": task["id"], "trial": trial, "passed": claimed and not problems, "claimed_done": claimed,
-        "status": "stuck" if stuck else doc["status"], "problems": problems, "error": doc["error"],
+        "status": "stuck" if stuck else doc["status"], "broken": stuck or crashed, "problems": problems, "error": doc["error"],
         "seconds": round(time.monotonic() - began, 1), "model_calls": doc["used"]["rounds"], "tokens": tokens.take(),
         "steps": len([s for s in steps if s["status"] != "dropped"]),
         "sent_back": sum(s["attempt"] - 1 for s in steps), "replans": (doc.get("team") or {}).get("replans", 0),
@@ -216,10 +218,12 @@ def main() -> int:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write(text + "\n")
     passed = sum(r["passed"] for r in results)
+    broken = [f"{r['task']} (try {r['trial']}): {r['status']} {r['error']}" for r in results if r["broken"]]
+    if broken:
+        print("\nThese runs broke down instead of ending by themselves:\n" + "\n".join(broken))
     if passed < args.min_pass:
         print(f"\n{passed} runs passed; at least {args.min_pass} were expected.")
-        return 1
-    return 0
+    return int(bool(broken) or passed < args.min_pass)
 
 
 if __name__ == "__main__":
