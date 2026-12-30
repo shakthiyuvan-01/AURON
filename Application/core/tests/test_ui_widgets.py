@@ -8,7 +8,7 @@ from PyQt6.QtGui import QColor, QDragEnterEvent, QDropEvent
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QLineEdit, QPushButton, QWidget
 
-from core import ui
+from window_kit import ui
 
 LEFT = Qt.MouseButton.LeftButton
 
@@ -115,7 +115,7 @@ def test_gpu_load_on_linux(metrics, monkeypatch, tool, output, load):
         if cmd[0] != tool:
             raise FileNotFoundError(cmd[0])
         return SimpleNamespace(returncode=0, stdout=output)
-    monkeypatch.setattr(ui, "_OS", "Linux")
+    ui.replace(monkeypatch, "_OS", "Linux")
     monkeypatch.setattr(ui.subprocess, "run", run)
     assert metrics._get_gpu() == load
 
@@ -123,7 +123,7 @@ def test_gpu_load_on_linux(metrics, monkeypatch, tool, output, load):
 def test_missing_sensors_read_as_minus_one(metrics, monkeypatch):
     def missing(*a, **k):
         raise FileNotFoundError
-    monkeypatch.setattr(ui, "_OS", "Linux")
+    ui.replace(monkeypatch, "_OS", "Linux")
     monkeypatch.setattr(ui.subprocess, "run", missing)
     monkeypatch.setattr(ui.psutil, "sensors_temperatures", missing, raising=False)
     monkeypatch.setattr(ui.psutil, "sensors_battery", missing, raising=False)
@@ -137,9 +137,9 @@ def test_temperature_sources(metrics, monkeypatch):
     monkeypatch.setattr(ui.psutil, "sensors_temperatures", dict, raising=False)
     monkeypatch.setattr(ui.subprocess, "run", lambda cmd, **k: SimpleNamespace(
         returncode=0, stdout="3231.5\n" if cmd[0] == "powershell" else "58.2 C"))
-    monkeypatch.setattr(ui, "_OS", "Windows")
+    ui.replace(monkeypatch, "_OS", "Windows")
     assert metrics._get_temp() == pytest.approx(50.0)
-    monkeypatch.setattr(ui, "_OS", "Darwin")
+    ui.replace(monkeypatch, "_OS", "Darwin")
     assert metrics._get_temp() == 58.2
 
 
@@ -513,7 +513,7 @@ class FakeView(QWidget):
 @pytest.mark.parametrize("found", [True, False])
 def test_hand_control_page(keep, monkeypatch, found):
     from core import hand_control_bridge
-    monkeypatch.setattr(ui, "QWebEngineView", FakeView)
+    ui.replace(monkeypatch, "QWebEngineView", FakeView)
     monkeypatch.setattr(hand_control_bridge, "HandControlBridge", type("B", (FakeBridge,), {"found": found}))
     page = keep(ui.HandControlOverlay("Asha"), (600, 400))
     if not found:

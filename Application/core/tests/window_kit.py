@@ -1,7 +1,33 @@
 """Shared by the window tests: AURON's main window on private files, with nothing running behind it."""
+import importlib
+import pkgutil
 from types import SimpleNamespace
 
-from core import ui
+import core.ui
+
+
+class WindowCode:
+    """All modules of core/ui as one: ``ui.X`` finds X wherever it lives."""
+
+    def __init__(self):
+        found = pkgutil.walk_packages(core.ui.__path__, "core.ui.")
+        self.modules = [core.ui, *(importlib.import_module(m.name) for m in found)]
+
+    def __getattr__(self, name):
+        for module in self.modules:
+            if name in vars(module):
+                return vars(module)[name]
+        raise AttributeError(f"core/ui has no {name}")
+
+    def replace(self, monkeypatch, name, value):
+        """Replaces X in every module of core/ui that uses it."""
+        users = [module for module in self.modules if name in vars(module)]
+        assert users, f"core/ui has no {name}"
+        for module in users:
+            monkeypatch.setattr(module, name, value)
+
+
+ui = WindowCode()
 
 
 class FakeUpdateService:
@@ -40,7 +66,7 @@ def isolate(private_files, monkeypatch):
     from core.memory import memory_tool
     from core.memory.memory_engine import MemoryStore
     from actions import social_instagram, social_youtube
-    app = private_files(social_instagram, social_youtube, ui, config, onboarding, push_to_talk, settings_store, update_history, updater, user_profile)
+    app = private_files(social_instagram, social_youtube, *ui.modules, config, onboarding, push_to_talk, settings_store, update_history, updater, user_profile)
     for key in ("GEMINI_API_KEY", "GEMINI_MODEL", "XKIRO_API_KEY", "XKIRO_MODEL", "GROQ_API_KEY",
                 "AI_PROVIDER_ORDER", "HOME_CITY", "AURON_SKIP_ONBOARDING"):
         monkeypatch.delenv(key, raising=False)
@@ -61,5 +87,6 @@ def set_up(app):
 
 
 def threads(monkeypatch, *modules):
-    for module in modules:
+    """Runs background work at once, in the given modules or else in the whole window."""
+    for module in modules or [m for m in ui.modules if "threading" in vars(m)]:
         monkeypatch.setattr(module, "threading", SimpleNamespace(**{**vars(module.threading), "Thread": SameThread}))

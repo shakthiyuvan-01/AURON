@@ -7,14 +7,14 @@ from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QLabel
 
 import window_kit
-from core import ui
+from window_kit import ui
 from core.safe_store import read_json
 
 
 @pytest.fixture()
 def app(private_files, monkeypatch, qapp):
     folder = window_kit.isolate(private_files, monkeypatch)
-    window_kit.threads(monkeypatch, ui)
+    window_kit.threads(monkeypatch)
     monkeypatch.setattr(ui.QTimer, "singleShot", lambda *a: None)
     return folder
 

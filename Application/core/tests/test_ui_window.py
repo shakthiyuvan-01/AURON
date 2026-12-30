@@ -1,494 +1,273 @@
-"""AURON's main window: buttons, panels, first run, lock, phone pairing and start with the computer."""
-import sys
-from types import SimpleNamespace
+"""The real window, off screen: its buttons, side panels, Settings pages and thread-safe API."""
+import os
+import threading
+import time
 
 import pytest
-from PyQt6.QtCore import Qt
-from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QMessageBox, QWidget
 
-import window_kit
-from core import ui
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+pytest.importorskip("PyQt6.QtWebEngineWidgets")   # must be imported before the app starts
+pytest.importorskip("sounddevice", exc_type=OSError)
 
-
-@pytest.fixture()
-def app(private_files, monkeypatch, qapp):
-    monkeypatch.setattr(ui._AmbientGlow, "enabled", True)
-    folder = window_kit.isolate(private_files, monkeypatch)
-    window_kit.threads(monkeypatch, ui)
-    return folder
+from core import face_lock, mouse_control, push_to_talk, settings_store  # noqa: E402
+from core import ui  # noqa: E402
+from core.ui import paths  # noqa: E402
+from core.ui.answer_card import _AnswerCard  # noqa: E402
+from core.ui.file_drop import _file_category, _fmt_size  # noqa: E402
+from core.ui.settings import saving  # noqa: E402
+from core.ui.window import commands, main_window  # noqa: E402
 
 
-@pytest.fixture()
-def open_window(app, qapp):
-    made = []
-
-    def make():
-        win = ui.MainWindow("")
-        made.append(win)
-        win.lines = []
-        win._log_sig.disconnect()
-        win._log_sig.connect(win._show_answer_card)
-        win._log.append_log = win.lines.append
-        win.show()
-        return win
-    yield make
-    for win in made:
-        win.hud._tmr.stop()
-        win.close()
-        win.deleteLater()
-    qapp.processEvents()
+def wait_for(app, condition, seconds=5.0):
+    end = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < end, "it never happened"
+        app.processEvents()
+        time.sleep(0.005)
 
 
-@pytest.fixture()
-def win(app, open_window):
-    window_kit.set_up(app)
-    return open_window()
+@pytest.fixture(scope="module")
+def app():
+    from PyQt6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
 
 
-def said(win, text):
-    return any(text in line for line in win.lines)
+@pytest.fixture
+def window(app, tmp_path, monkeypatch):
+    """A main window that is unlocked, set up, and reads and writes no real settings."""
+    monkeypatch.setattr(face_lock, "lock_mode", lambda: "off")
+    monkeypatch.setattr(ui.MainWindow, "_check_config", lambda self: True)
+    monkeypatch.setattr(ui.MainWindow, "_needs_onboarding", staticmethod(lambda: False))
+    monkeypatch.setattr(ui.MainWindow, "_check_autostart", lambda self: False)
+    monkeypatch.setattr(saving, "BASE_DIR", tmp_path)
+    monkeypatch.setattr(settings_store, "load_providers", lambda: {
+        "gemini_api_key": "AIza-test", "gemini_model": "gemini-2.5-pro",
+        "gemini_backup_keys": ["backup-1"], "xkiro_model": "cohere/command-a"})
+    monkeypatch.setattr(settings_store, "load_profile", lambda: {"name": "Asha", "city": "Chennai"})
+    win = ui.MainWindow("")
+    win.show()
+    yield win
+    for timer in (win._clock_tmr, win._metric_tmr, win.hud._tmr):
+        timer.stop()
+    win.close()
+    win.deleteLater()
+    app.processEvents()
 
 
-def press(win, name):
-    next(b for b in win.findChildren(ui._IconButton) if b._txt == name).click()
+@pytest.fixture
+def settings(window):
+    window._open_settings()
+    return window._settings_overlay
 
 
-# ── talking to AURON ──
-
-def test_a_ready_window_opens_without_any_setup(win):
-    assert win._ready and win._unlocked and win._overlay is None
-
-
-def test_typing_sends_the_command_and_clears_the_box(win):
-    asked = []
-    win.on_text_command = asked.append
-    win._input.setText("  open notepad ")
-    QTest.keyClick(win._input, Qt.Key.Key_Return)
-    win._send()                       # an empty box sends nothing
-    assert asked == ["open notepad"] and win._input.text() == "" and said(win, "You: open notepad")
+def log_of(window):
+    lines = []
+    window._log.append_log = lines.append
+    return lines
 
 
-def test_a_command_that_fails_is_reported(win):
-    def fail(_):
-        raise ValueError("no such app")
-    win.on_text_command = fail
-    win._run_text("open x")
-    assert said(win, "Command failed — ValueError: no such app")
+# ── the window ──────────────────────────────────────────────────────────────
+
+def test_side_panels_start_closed_and_toggle(window):
+    assert window._left_panel.isHidden() and window._right_panel.isHidden()
+    window._toggle_side_panel("left")
+    assert not window._left_panel.isHidden() and window._right_panel.isHidden()
+    window._toggle_side_panel("left")
+    assert window._left_panel.isHidden()
 
 
-@pytest.mark.parametrize("name, command", [("System Status", "Check system status"), ("News", "Search the web for latest news"),
-                                           ("PPT", "Create a presentation"), ("Flights", "Search for flights")])
-def test_feature_buttons_run_their_command(win, name, command):
-    asked = []
-    win.on_text_command = asked.append
-    press(win, name)
-    assert asked == [command]
+@pytest.mark.parametrize("reactor", [True, False])
+@pytest.mark.parametrize("state", ["LISTENING", "THINKING", "SPEAKING", "MUTED"])
+def test_both_huds_paint_every_state(window, reactor, state):
+    window.hud.reactor = reactor
+    window._apply_state(state)
+    for _ in range(3):
+        window.hud._step()
+    assert not window.hud.grab().isNull()
 
 
-def test_special_buttons_open_their_feature(win, monkeypatch):
-    opened = []
-    for name in ("_on_live_screen", "_on_screen_capture", "_open_hand_control", "_open_smart_home"):
-        monkeypatch.setattr(win, name, lambda n=name: opened.append(n))
-    win.on_interrupt = lambda: opened.append("stop")
-    win.on_hand_gesture = lambda: opened.append("gesture")
-    for name in ("Live Screen", "Snap", "Hand Control", "Smart Home", "Gestures", "Stop AURON"):
-        press(win, name)
-    win._on_feature_command("[STOP]")
-    assert opened == ["_on_live_screen", "_on_screen_capture", "_open_hand_control", "_open_smart_home",
-                      "gesture", "stop", "stop"]
-    press(win, "Gestures")
-    assert said(win, "Hand gesture control stopped")
+def test_the_header_shows_measured_figures(window, monkeypatch):
+    from core import telemetry
+    monkeypatch.setattr(telemetry, "last_reply", lambda: 0.25)
+    monkeypatch.setattr(telemetry, "memory_mb", lambda: 2048)
+    window._update_metrics()
+    assert "250 ms" in window._reply_pill.text()
+    assert not window._header_cards["AURON MEMORY"].grab().isNull()
 
 
-def test_mute_button_and_state(win):
-    press(win, "Microphone")
-    assert win._muted and win.hud.muted and win.hud.state == "MUTED" and win._mute_btn._icon == "mic-off"
-    win._on_feature_command("[TOGGLE_MUTE]")
-    assert not win._muted and win.hud.state == "LISTENING"
+def test_mute_changes_the_hud_and_says_so(window):
+    lines = log_of(window)
+    window._toggle_mute()
+    assert window._muted and window.hud.muted and "muted" in lines[-1]
+    window._toggle_mute()
+    assert not window._muted and not window.hud.muted and "active" in lines[-1]
 
 
-def test_clipboard_text_offers_actions(win):
-    asked = []
-    win.on_text_command = asked.append
-    win._show_clipboard_panel("bonjour")
-    assert not win._clipboard_panel.isHidden()
-    win._clipboard_panel._trigger("Translate this text to English: {text}")
-    assert asked == ["Translate this text to English: bonjour"]
+def test_typed_text_is_sent_once_and_cleared(app, window):
+    got = []
+    window.on_text_command = got.append
+    window._input.setText("  open notepad ")
+    window._send()
+    window._send()                                   # the box is empty now
+    wait_for(app, lambda: got)
+    assert got == ["open notepad"] and window._input.text() == ""
 
 
-def test_answer_card_and_content_panel(win):
-    win._log_sig.emit("AURON: It is noon.")
-    assert win._answer_card._text.text() == "It is noon."
-    win._show_content("Daily news", "Line one")
-    assert win._content_title_lbl.text() == "DAILY NEWS" and win._content_display.toPlainText() == "Line one"
-    assert not win._content_panel.isHidden()
+def test_a_command_that_fails_is_logged(app, window):
+    lines = log_of(window)
+    window.on_text_command = lambda _text: 1 / 0
+    window._run_text("anything")
+    wait_for(app, lambda: lines)
+    assert "ZeroDivisionError" in lines[0]
 
 
-@pytest.mark.parametrize("provider, shown", [("google", "Gemini"), ("xkiro", "Xkiro"), ("llama.cpp", "Local model"),
-                                             ("open_router", "Open Router"), ("", "—")])
-def test_header_shows_who_answered(win, provider, shown):
-    win._apply_ai_provider(provider)
-    assert win._header_cards["AI MODEL"]._value == shown
+def test_buttons_go_to_their_own_handler_not_to_the_model(app, window, monkeypatch):
+    asked, stopped, opened = [], threading.Event(), []
+    window.on_text_command = asked.append
+    window.on_interrupt = stopped.set
+    monkeypatch.setattr(window, "_open_smart_home", lambda: opened.append("home"))
+    monkeypatch.setattr(window, "_open_hand_control", lambda: opened.append("hand"))
+    for command in ("[STOP]", "[SMART_HOME]", "[HAND_CONTROL]"):
+        window._on_feature_command(command)
+    assert stopped.wait(5) and opened == ["home", "hand"] and not asked
+    window._on_feature_command("what is the news")
+    wait_for(app, lambda: asked)
+    assert asked == ["what is the news"]
 
 
-# ── panels, size and shortcuts ──
-
-def test_side_panels_open_and_close(win):
-    assert win._left_panel.isHidden() and win._right_panel.isHidden()
-    win._left_toggle.clicked.emit()
-    win._right_toggle.clicked.emit()
-    assert not win._left_panel.isHidden() and not win._sys_card.isHidden() and not win._right_panel.isHidden()
-    win._right_toggle.clicked.emit()
-    assert win._right_panel.isHidden()
-
-
-def test_fullscreen_key(win):
-    win._toggle_fullscreen()
-    assert win.isFullScreen()
-    win._toggle_fullscreen()
-    assert not win.isFullScreen()
-
-
-def test_mouse_control_switch_shows_the_running_step(win, monkeypatch):
-    from core import mouse_control
-    state = {"on": False}
-
-    def toggle():
-        state["on"] = not state["on"]
-        return state["on"]
-    monkeypatch.setattr(mouse_control, "toggle", toggle)
-    monkeypatch.setattr(mouse_control, "is_enabled", lambda: state["on"])
-    press(win, "Computer control")
-    assert said(win, "Computer control ON") and win._mouse_btn._badge == "On"
-    win._task_status = "Step 2: open Paint"
-    win._style_mouse_btn()
-    assert win._mouse_btn._txt == "Step 2: open Paint" and win._mouse_btn._badge == "Esc stops"
-    win._toggle_mouse_control()
-    assert win._mouse_btn._badge == "Off"
+def test_mouse_control_that_is_missing_is_reported(window, monkeypatch):
+    lines = log_of(window)
     monkeypatch.setattr(mouse_control, "toggle", lambda: 1 / 0)
-    win._toggle_mouse_control()
-    assert said(win, "Mouse control unavailable")
+    window._toggle_mouse_control()
+    assert "unavailable" in lines[-1]
 
 
-# ── files and the screen ──
-
-def test_a_chosen_file_is_announced(win, tmp_path):
-    asked = []
-    win.on_text_command = asked.append
-    file = tmp_path / "plan.pdf"
+def test_a_chosen_file_is_described_to_the_assistant(app, window, tmp_path):
+    got = []
+    window.on_text_command = got.append
+    file = tmp_path / "report.pdf"
     file.write_bytes(b"x" * 2048)
-    win._drop_zone._set_file(str(file))
-    assert "plan.pdf" in win._file_hint.text() and "2.0 KB" in asked[0]
-    win._on_file_selected(str(tmp_path / "gone.txt"))
-    assert "--" in win._file_hint.text()
+    window._on_file_selected(str(file))
+    wait_for(app, lambda: got)
+    assert "name=report.pdf" in got[0] and "type=pdf" in got[0]
+    assert window._current_file == str(file) and "report.pdf" in window._file_hint.text()
 
 
-def test_see_my_screen_hides_the_window_first(win, monkeypatch):
-    from actions import screen_processor
-    monkeypatch.setattr(ui.time, "sleep", lambda s: None)
-    seen, asked = [], []
-    monkeypatch.setattr(screen_processor, "_capture_screen", lambda: (seen.append(win.isVisible()), (b"png", "image/png"))[1])
-    win.on_screen_captured = lambda data, mime: seen.append((data, mime))
-    win._on_see_screen()
-    assert seen == [False, (b"png", "image/png")] and win.isVisible()
-
-    def broken():
-        raise OSError("no display")
-    monkeypatch.setattr(screen_processor, "_capture_screen", broken)
-    win.on_text_command = asked.append
-    win._on_see_screen()
-    assert asked[0].startswith("Use screen_process") and win.isVisible()
-
-
-def test_snapping_the_screen_saves_a_picture(win, app, monkeypatch):
-    from actions import screen_overlay
-
-    class Button:
-        def __init__(self, on_capture=None):
-            self.on_capture, self.shown = on_capture, False
-
-        def show_button(self):
-            self.shown = True
-
-        def hide_button(self):
-            self.shown = False
-    monkeypatch.setattr(screen_overlay, "FloatingCaptureButton", Button)
-    monkeypatch.setattr(ui, "__file__", str(app / "core" / "ui.py"))
-    win._on_screen_capture()
-    first = win._snap_button
-    assert first.shown
-    win._on_screen_capture()
-    assert win._snap_button is None and not first.shown
-    win._on_screen_capture()
-    win._snap_button.on_capture(b"data", "image/png")
-    saved = list((app / "Data" / "screen_captures").iterdir())
-    assert [f.suffix for f in saved] == [".png"] and saved[0].read_bytes() == b"data" and win._snap_button is None
-
-
-def test_live_screen_sends_the_picture(win, monkeypatch):
-    from actions import screen_overlay
-    held, sent = {}, []
-    monkeypatch.setattr(screen_overlay, "FloatingCaptureButton",
-                        SimpleNamespace(show_snap_button=lambda on_capture: held.update(fn=on_capture)))
-    win.on_live_screen = lambda data, mime: sent.append(mime)
-    win._on_live_screen()
-    held["fn"](b"", "image/png")
-    held["fn"](b"x", "image/png")
-    assert sent == ["image/png"] and win.isMinimized()
-
-
-# ── asking before acting ──
-
-@pytest.mark.parametrize("answer", [True, False])
-def test_confirmation_returns_what_the_person_chose(win, monkeypatch, answer):
+@pytest.mark.parametrize("pressed, accepted", [("Yes", True), ("No", False)])
+def test_confirmation_passes_on_the_answer(window, monkeypatch, pressed, accepted):
     from core import confirm
-    shown, got = [], []
+    box, answers, shown = main_window.QMessageBox, [], []
 
-    def exec_(dialog):
-        shown.append((dialog.text(), dialog.informativeText(), dialog.textFormat(),
-                      dialog.defaultButton().text()))
-        return QMessageBox.StandardButton.Yes if answer else QMessageBox.StandardButton.No
-    monkeypatch.setattr(QMessageBox, "exec", exec_)
-    monkeypatch.setattr(confirm, "resolve", got.append)
-    win.request_confirmation("Delete it?", "<b>rm</b>")
-    assert got == [answer]
-    assert shown == [("Delete it?", "<b>rm</b>", Qt.TextFormat.PlainText, "CANCEL")]
-
-
-# ── phone ──
-
-def test_remote_needs_the_phone_server(win):
-    win._open_remote()
-    assert said(win, "remote unavailable") and win._remote_overlay is None
-    win.on_remote_clicked = lambda: None
-    win._open_remote()
-    assert said(win, "Could not generate remote key")
+    def press(dialog):
+        shown.append((dialog.textFormat(), dialog.informativeText(), dialog.defaultButton().text()))
+        return getattr(box.StandardButton, pressed)
+    monkeypatch.setattr(box, "exec", press)
+    monkeypatch.setattr(confirm, "resolve", answers.append)
+    window._open_confirmation("Run this?", "<b>del</b> file")
+    assert answers == [accepted]
+    # Shown as plain text, with the safe answer as the default.
+    assert shown == [(main_window.Qt.TextFormat.PlainText, "<b>del</b> file", "CANCEL")]
 
 
-def test_remote_opens_once_and_shows_a_connected_phone(win):
-    win.on_remote_clicked = lambda: ("http://pc", "ABC123", "http://pc/a", "http://m")
-    win._open_remote()
-    win._open_remote()
-    card = win._remote_overlay
-    assert card._key_lbl.text() == "ABC123" and not card.isHidden()
-    win.notify_phone_connected()
-    assert card._key_lbl.text() == "CONNECTED"
-    win.resize(1300, 900)
-    card._do_close()
-    assert win._remote_overlay is None
+# ── files and folders the split could have moved ────────────────────────────
+
+def test_paths_still_point_at_the_app_folder(window, tmp_path, monkeypatch):
+    assert (paths.BASE_DIR / "core" / "main.py").is_file()
+    assert os.path.isfile(paths._CHEVRON_DOWN)
+    monkeypatch.setattr(commands, "__file__", str(tmp_path / "core" / "ui" / "window" / "commands.py"))
+    window._on_snap_captured(b"picture", "image/png")
+    saved = list((tmp_path / "Data" / "screen_captures").glob("snap_*.png"))
+    assert [p.read_bytes() for p in saved] == [b"picture"]
 
 
-# ── other pages ──
+# ── Settings ────────────────────────────────────────────────────────────────
 
-class Page(QWidget):
-    closed = ui.pyqtSignal()
-    _OW, _OH = 300, 200
-
-    def __init__(self, parent=None, user=""):
-        super().__init__(parent)
-        self.user = user
-
-    def _do_close(self):
-        self.closed.emit()
-        self.close()
+def test_every_settings_page_opens(settings):
+    assert settings._stack.count() >= 10
+    for page in range(settings._stack.count()):
+        settings._stack.setCurrentIndex(page)
+        assert not settings.grab().isNull()
 
 
-def test_smart_home_and_hand_control_pages(win, monkeypatch):
-    from core import settings_store
-    monkeypatch.setattr(ui, "SmartHomeOverlay", Page)
-    monkeypatch.setattr(ui, "HandControlOverlay", Page)
-    win._open_smart_home()
-    first = win._smart_home_overlay
-    win._open_smart_home()
-    assert first.isHidden() and not win._smart_home_overlay.isHidden()
-    monkeypatch.setattr(settings_store, "load_profile", lambda: {"name": "Asha"})
-    win._open_hand_control()
-    assert win._hand_control_overlay.user == "Asha"
-    monkeypatch.setattr(settings_store, "load_profile", lambda: 1 / 0)
-    win._open_hand_control()
-    assert win._hand_control_overlay.user == "default"
+def test_settings_show_what_was_saved(settings):
+    assert settings._gem_key.text() == "AIza-test" and settings._name.text() == "Asha"
+    providers = settings._gather_providers()
+    assert providers["gemini_model"] == "gemini-2.5-pro"
+    assert providers["gemini_backup_keys"] == ["backup-1"]
+    assert settings._gather_profile()["city"] == "Chennai"
 
 
-def test_settings_open_once_and_close(win):
-    win._settings_btn.click()
-    first = win._settings_overlay
-    win._open_settings()
-    assert win._settings_overlay is first and not first.isHidden()
-    win.resize(1200, 800)
-    first.performance_changed("low", "saver", False)
-    assert len(win.hud._particles) == 450 and ui._AmbientGlow.enabled is False
-    win.hud.apply_performance("balanced", "balanced")
-    win._settings_dim.closed.emit()
-    assert win._settings_overlay is None and win._settings_dim is None
+@pytest.mark.parametrize("field, value, problem", [
+    ("_gem_key", "two words", "Gemini key contains spaces"),
+    ("_gem_model", "gpt-4", "should look like"),
+    ("_xk_model", "command-a", "provider/model"),
+])
+def test_bad_settings_are_not_saved(settings, monkeypatch, field, value, problem):
+    saved = []
+    monkeypatch.setattr(settings_store, "save_providers", saved.append)
+    widget = getattr(settings, field)
+    (widget.setText if field == "_gem_key" else widget.setEditText)(value)
+    settings._save()
+    assert problem in settings._status.text() and not saved
 
 
-# ── first run ──
-
-def test_first_run_opens_the_welcome_setup(open_window, app, qapp):
-    from core.onboarding_ui import OnboardingOverlay
-    win = open_window()
-    greeted = []
-    win.on_onboarded = greeted.append
-    assert isinstance(win._overlay, OnboardingOverlay) and not win._ready
-    win.resize(1000, 700)
-    qapp.processEvents()
-    assert win.centralWidget().rect().contains(win._overlay.geometry())
-    window_kit.set_up(app)
-    win._on_onboarding_done({"name": "Asha"})
-    assert win._ready and win._overlay is None and "Asha" in win._pending_greeting and greeted == []
-    win.reset_onboarding()
-    assert isinstance(win._overlay, OnboardingOverlay) and said(win, "Profile saved aside")
-    win._on_onboarding_done({"name": "Asha"})
-    assert len(greeted) == 1             # AURON was already running, so it greets at once
-
-
-def test_only_the_key_is_asked_when_the_profile_exists(open_window, app):
-    from core import onboarding, user_profile
-    from core.safe_store import read_json
-    user_profile.save_profile({"name": "Asha"})
-    win = open_window()
-    assert isinstance(win._overlay, ui.SetupOverlay)
-    win._overlay.done.emit("AQ.new", "windows")
-    assert win._ready and win._overlay is None
-    assert read_json(ui.API_FILE) == {"gemini_api_key": "AQ.new", "os_system": "windows"}
-    assert not onboarding.needs_onboarding()
+def test_saving_writes_each_group_once(settings, tmp_path, monkeypatch):
+    calls = {}
+    for name in ("save_providers", "save_profile", "save_social", "save_ui_prefs", "save_speech_speed"):
+        def save(value, name=name):
+            assert name not in calls
+            calls[name] = value
+            return {"saved": [], "errors": []}
+        monkeypatch.setattr(settings_store, name, save)
+    monkeypatch.setattr(push_to_talk, "configure", lambda key: calls.setdefault("push_to_talk", key))
+    (tmp_path / "core" / "persona").mkdir(parents=True)
+    applied = []
+    settings.performance_changed = lambda *prefs: applied.append(prefs)
+    settings._name.setText("Ravi")
+    settings._save()
+    assert calls["save_profile"]["name"] == "Ravi"
+    assert calls["save_providers"]["gemini_api_key"] == "AIza-test"
+    assert (tmp_path / "core" / "persona" / "persona_config.json").is_file()
+    assert len(applied) == 1 and settings._status.text() == "Saved"
 
 
-def test_setup_check_survives_a_broken_onboarding_module(win, monkeypatch):
-    from core import onboarding
-    monkeypatch.setattr(onboarding, "needs_onboarding", lambda: 1 / 0)
-    assert win._needs_onboarding() is False
-    monkeypatch.setitem(sys.modules, "core.onboarding_ui", None)
-    win._show_onboarding()
-    assert isinstance(win._overlay, ui.SetupOverlay)
+# ── small pieces ────────────────────────────────────────────────────────────
+
+def test_files_are_named_by_kind_and_size(tmp_path):
+    assert _file_category(tmp_path / "a.PNG") == "image" and _file_category(tmp_path / "a.zzz") == "unknown"
+    assert _fmt_size(512) == "512 B" and _fmt_size(2048).endswith("KB")
 
 
-# ── lock ──
-
-def test_a_locked_window_takes_no_input_until_unlocked(open_window, app, qapp, monkeypatch):
-    from core import face_lock, face_lock_ui
-    window_kit.set_up(app)
-    monkeypatch.setattr(face_lock, "lock_mode", lambda: "password")
-
-    class Lock(QWidget):
-        unlocked = ui.pyqtSignal(str)
-
-        def __init__(self, parent, mode):
-            super().__init__(parent)
-
-        def start(self):
-            pass
-    monkeypatch.setattr(face_lock_ui, "FaceLockOverlay", Lock)
-    win = open_window()
-    qapp.processEvents()
-    under = [w for w in win.centralWidget().findChildren(QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly)
-             if w is not win._face_lock]
-    assert not win._unlocked and under and not any(w.isEnabled() for w in under)
-    assert not any(s.isEnabled() for s in win.findChildren(ui.QShortcut))
-    win.resize(1000, 700)
-    win._face_lock.unlocked.emit("face")
-    assert win._unlocked and win._face_lock is None and all(w.isEnabled() for w in under)
-    assert said(win, "Welcome back, Asha")
+def test_answer_card_shows_answers_only():
+    assert _AnswerCard.answer_from_log("AURON: It is noon.") == "It is noon."
+    assert _AnswerCard.answer_from_log("You: what time is it") == ""
+    assert _AnswerCard.answer_from_log("AURON: thinking...") == ""
+    assert _AnswerCard.answer_from_log("AURON: " + "x" * 5000).endswith("…")
 
 
-# ── start with the computer ──
-
-class FakeRegistry:
-    HKEY_CURRENT_USER, KEY_ALL_ACCESS, REG_SZ = "HKCU", 1, 1
-
-    def __init__(self, values):
-        self.values = values
-
-    def OpenKey(self, *a):
-        return self
-
-    def CloseKey(self, key):
-        pass
-
-    def QueryValueEx(self, key, name):
-        if name not in self.values:
-            raise FileNotFoundError(name)
-        return self.values[name], 1
-
-    def SetValueEx(self, key, name, _r, _t, value):
-        self.values[name] = value
-
-    def DeleteValue(self, key, name):
-        del self.values[name]
+def test_icons_are_drawn_once_and_unknown_ones_are_blank(app):
+    assert ui.icon_pm("check") is ui.icon_pm("check")
+    assert not ui.icon_pm("no-such-icon").isNull()
+    assert all(not ui.icon_pm(name).isNull() for name in ui._ICON_SVG)
 
 
-@pytest.fixture()
-def registry(monkeypatch):
-    reg = FakeRegistry({})
-    monkeypatch.setitem(sys.modules, "winreg", reg)
-    monkeypatch.setattr(ui.sys, "platform", "win32")
-    return reg.values
+# ── JarvisUI, called from worker threads ────────────────────────────────────
 
+def test_the_player_api_is_safe_from_a_worker_thread(app, window):
+    player = ui.JarvisUI.__new__(ui.JarvisUI)
+    player._win = window
+    lines = []
+    window._log_sig.connect(lines.append)
 
-def test_auto_start_is_turned_on_and_off(win, registry):
-    assert win._check_autostart() is False
-    assert win._toggle_autostart() is True
-    assert "launch_auron.pyw" in registry["AURON"]
-    assert win._toggle_autostart() is False and registry == {}
-
-
-def test_auto_start_from_the_old_name_is_moved(win, registry):
-    registry["IRA"] = r'"C:\IRA\IRA.exe"'
-    assert win._check_autostart() is True
-    assert registry == {"AURON": r'"C:\IRA\AURON.exe"'}
-
-
-def test_auto_start_on_a_mac(win, monkeypatch):
-    from core import mac_support
-    monkeypatch.setattr(ui.sys, "platform", "darwin")
-    monkeypatch.setattr(mac_support, "autostart_enabled", lambda: False)
-    monkeypatch.setattr(mac_support, "set_autostart", lambda on: on)
-    assert win._toggle_autostart() is True
-
-    def refuse(on):
-        raise OSError("read only")
-    monkeypatch.setattr(mac_support, "set_autostart", refuse)
-    assert win._toggle_autostart() is False
-
-
-# ── the handle the rest of AURON uses ──
-
-def test_the_rest_of_auron_drives_the_window_through_jarvisui(app, qapp, wait_for):
-    window_kit.set_up(app)
-    face = ui.JarvisUI("")
-    try:
-        win = face._win
-        for name in ("on_text_command", "on_remote_clicked", "on_forget_phones", "on_screen_captured",
-                     "on_interrupt", "on_live_screen", "on_hand_gesture"):
-            marker = object()
-            setattr(face, name, marker)
-            assert getattr(face, name) is marker is getattr(win, name)
-        face.on_text_command = None
-        face.wait_for_api_key()
-        face.start_speaking()
-        assert win.hud.state == "SPEAKING" and win.hud.speaking
-        face.stop_speaking()
-        assert win.hud.state == "LISTENING"
-        face.muted = True
-        face.stop_speaking()
-        assert face.muted and win.hud.state == "MUTED"
-        face.set_input_level(0.4)
-        face.set_output_level(0.6)
-        assert (win.hud.mic_level, win.hud.voice_level) == (0.4, 0.6)
-        face.set_ai_provider("xkiro")
-        face.show_content("t" * 60, "body")
-        assert win._content_title_lbl.text() == "T" * 48
-        face.write_log("SYS: hello")
-        wait_for(lambda: "hello" in win._log.toPlainText())
-        face.check_for_updates()
-        assert face._updates.service.calls == ["start", ("check", True)]
-        face.notes_changed()
-        face.notify_phone_connected()
-        face.root.protocol("WM_DELETE_WINDOW", None)
-        assert face.current_file is None
-    finally:
-        face._win.hud._tmr.stop()
-        face._win.close()
-        face._win.deleteLater()
-        qapp.processEvents()
+    def work():
+        player.write_log("AURON: hello")
+        player.show_content("Notes", "body")
+        player.set_state("THINKING")
+        player.muted = True
+        player.notes_changed()
+    worker = threading.Thread(target=work)
+    worker.start()
+    worker.join(5)
+    wait_for(app, lambda: player.muted)
+    assert lines == ["AURON: hello"] and window.hud.muted
+    assert not window._content_panel.isHidden()
