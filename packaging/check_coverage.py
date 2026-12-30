@@ -15,10 +15,12 @@ FLOORS = {
     "core/secret_store.py": 80,
     "core/task_agent.py": 85,
     "core/tool_arguments.py": 95,
+    "core/tool_registry.py": 85,
+    "core/assistant/live_tools.py": 90,
     "core/action_loader.py": 85,
     "dashboard/server.py": 85,
 }
-TOTAL_FLOOR = 28
+TOTAL_FLOOR = 31
 
 
 def main(report: str) -> int:

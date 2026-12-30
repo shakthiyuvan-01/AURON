@@ -15,10 +15,17 @@ RISK
     `approve` callback and it returns True. Background agents get no callback,
     so nothing they are told, by a page or by a person, lets them act.
 
+TWO USERS
+    Background agents (core/tasks/tools.py) call ``run`` and get text. The live
+    assistant (core/assistant/live_tools.py) calls ``call``, which also gives the
+    handler's own value and the exception, and passes its own ``check`` because a
+    person is waiting: it converts more and refuses less.
+
 TIMEOUTS AND RETRIES
     A handler that outlives its timeout is reported as unverified, not failed:
     Python cannot stop a thread, so it may still finish. Only `read` tools are
-    ever retried, because running anything else twice may do it twice.
+    ever retried, because running anything else twice may do it twice. A tool with
+    no timeout (None) runs on the caller's own thread.
 
 ADDING A TOOL FROM AN ACTION FILE
     The same TOOL dict action_loader.py reads, with three optional keys:
@@ -56,13 +63,23 @@ class InvalidArguments(ValueError):
 
 
 @dataclass(frozen=True)
+class ToolResult:
+    """What a call came to. ``status``: ok, failed, invalid, refused or timeout."""
+    text: str                             # for the model
+    status: str
+    attempts: int = 0
+    error: Exception | None = None
+    value: Any = None                     # what the handler returned, unchanged
+
+
+@dataclass(frozen=True)
 class ToolSpec:
     name: str
     description: str
     parameters: dict
     handler: Callable[[dict], Any]
     risk: str = ACT
-    timeout: float = 60.0
+    timeout: float | None = 60.0
     retries: int = 0
 
     def __post_init__(self):
@@ -171,12 +188,14 @@ def _is_transient(error: Exception) -> bool:
 
 class ToolRegistry:
     def __init__(self, *, approve: Callable[[ToolSpec, dict], bool] | None = None,
-                 log_path: Path | None = None, owner: str = "", log: Callable[[str], None] = print):
+                 log_path: Path | None = None, owner: str = "", log: Callable[[str], None] = print,
+                 check: Callable[[dict, dict], dict] = validate):
         self._specs: dict[str, ToolSpec] = {}
         self._approve = approve
         self._log_path = Path(log_path) if log_path else None
         self._owner = owner
         self._log = log
+        self._check = check
         self._history: deque = deque(maxlen=_MAX_HISTORY)
 
     # -- what there is --
@@ -215,23 +234,26 @@ class ToolRegistry:
     # -- running one --
     def run(self, name: str, args: dict | None = None) -> str:
         """Always returns text for the model; never raises."""
+        return self.call(name, args).text
+
+    def call(self, name: str, args: dict | None = None) -> ToolResult:
+        """``run``, with everything that is known about how it went."""
         began = time.monotonic()
-        attempts = 0
         spec = self._specs.get(name)
         if spec is None:
-            result, status = outcome.failed(name, "this tool is not available to this agent"), "refused"
+            result = ToolResult(outcome.failed(name, "this tool is not available to this agent"), "refused")
         else:
             try:
-                clean = validate(args or {}, spec.parameters)
-            except InvalidArguments as e:
-                result, status = outcome.failed(name, str(e)), "invalid"
+                clean = self._check(args or {}, spec.parameters)
+            except ValueError as e:              # InvalidArguments is one
+                result = ToolResult(outcome.failed(name, str(e)), "invalid", error=e)
             else:
                 if spec.risk == ACT and not self._approved(spec, clean):
-                    result, status = outcome.failed(name, "this needs the user's approval, and was not given it"), \
-                        "refused"
+                    result = ToolResult(
+                        outcome.failed(name, "this needs the user's approval, and was not given it"), "refused")
                 else:
-                    result, status, attempts = self._attempt(spec, clean)
-        self._record(name, args, status, attempts, time.monotonic() - began, spec, result)
+                    result = self._attempt(spec, clean)
+        self._record(name, args, result.status, result.attempts, time.monotonic() - began, spec, result.text)
         return result
 
     def _approved(self, spec: ToolSpec, args: dict) -> bool:
@@ -243,7 +265,7 @@ class ToolRegistry:
             self._log(f"[Tools] approval for {spec.name} failed: {e}")
             return False
 
-    def _attempt(self, spec: ToolSpec, args: dict) -> tuple[str, str, int]:
+    def _attempt(self, spec: ToolSpec, args: dict) -> ToolResult:
         tries = 1 + (max(0, spec.retries) if spec.risk == READ else 0)
         for attempt in range(1, tries + 1):
             box: dict = {}
@@ -254,20 +276,26 @@ class ToolRegistry:
                 except Exception as e:
                     box["error"] = e
 
-            th = threading.Thread(target=work, daemon=True, name=f"tool-{spec.name}")
-            th.start()
-            th.join(spec.timeout)
-            if th.is_alive():
-                return (outcome.unverified(spec.name, f"no answer after {spec.timeout:g} seconds; "
-                                                      f"it may still be running"), "timeout", attempt)
+            if spec.timeout is None:
+                work()
+            else:
+                th = threading.Thread(target=work, daemon=True, name=f"tool-{spec.name}")
+                th.start()
+                th.join(spec.timeout)
+                if th.is_alive():
+                    return ToolResult(outcome.unverified(
+                        spec.name, f"no answer after {spec.timeout:g} seconds; it may still be running"),
+                        "timeout", attempt)
             error = box.get("error")
             if error is None:
                 text = str(box.get("result") or "Done.")
-                return text, "failed" if text.startswith(f"status={outcome.FAILED} ") else "ok", attempt
+                status = "failed" if text.startswith(f"status={outcome.FAILED} ") else "ok"
+                return ToolResult(text, status, attempt, value=box.get("result"))
             if attempt < tries and _is_transient(error):
                 time.sleep(_RETRY_PAUSE * attempt)
                 continue
-            return outcome.failed(spec.name, f"{type(error).__name__}: {error}"), "failed", attempt
+            return ToolResult(outcome.failed(spec.name, f"{type(error).__name__}: {error}"), "failed", attempt,
+                              error=error)
         raise AssertionError("unreachable")
 
     def _record(self, name, args, status, attempts, seconds, spec, result) -> None:
