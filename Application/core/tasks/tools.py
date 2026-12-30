@@ -132,6 +132,10 @@ _DECLS = {
 }
 
 
+# Small models that are told to inform the user do just that, and give up the task.
+_TRY_AGAIN = " -- This did NOT happen, and only you see this message. Correct the call, or do it another way."
+
+
 def _inside(root: Path, rel: str) -> Path:
     root = root.resolve()
     given = Path(str(rel or ""))
@@ -205,7 +209,7 @@ class TaskTools:
         return self.registry.declarations()
 
     def execute(self, name: str, args: dict) -> str:
-        return self.registry.run(name, args)
+        return self.registry.run(name, args).replace(outcome.TELL_THE_USER, _TRY_AGAIN)
 
     def _run_action(self, name: str, args: dict) -> str:
         from core.action_loader import _call_handler
@@ -280,7 +284,8 @@ class TaskTools:
         target = _inside(self.workdir / "files", rel.removeprefix("files/") or "output.txt")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
-        return outcome.done("write_file", saved=str(target), bytes=target.stat().st_size)
+        return outcome.done("write_file", saved=str(target), bytes=target.stat().st_size,
+                            problem=data.syntax_fault(target) or None)
 
     def _recall(self, args: dict) -> str:
         from memory.memory_manager import search_memory

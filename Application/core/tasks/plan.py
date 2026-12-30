@@ -159,6 +159,8 @@ def failed_checks(step: dict, workdir: Path) -> list[str]:
     for path in step.get("files") or []:
         if not (Path(workdir) / path).is_file():
             out.append(f"{path} was written but is no longer there")
+        elif fault := data.syntax_fault(Path(workdir) / path):
+            out.append(f"{fault}. Save it again, corrected.")
     for check in step.get("checks") or []:
         try:
             problem = _run_check(check, step, Path(workdir))

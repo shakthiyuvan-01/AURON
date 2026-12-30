@@ -262,6 +262,37 @@ def test_a_retry_that_forgets_to_save_the_file_is_reminded(team):
     assert "files/totals.md still holds what was sent back" in reminders[0]
 
 
+def test_a_program_that_cannot_run_is_sent_back_even_if_the_checker_would_pass_it(team):
+    broken, good = 'def f():\n    """Half open."\n', 'def f():\n    """Closed."""\n'
+    told = []
+
+    def work(sid, turns, attempt):
+        if len(turns) == 1:
+            return use(("write_file", {"path": "f.py", "content": good if attempt == 2 else broken}))
+        told.append(results(turns)[0])
+        return say("Saved f.py.")
+
+    def careless(turns):
+        return use(("read_file", {"path": "files/f.py"})) if len(turns) == 1 else verdict("pass", ["def f():"])
+    _, task = team(Model([step("code", "general")], work, check=careless))
+    assert task["status"] == "done", task["error"]
+    assert steps_of(task)["code"]["attempt"] == 2
+    assert "f.py is not valid Python" in told[0] and "problem" not in told[1]
+
+
+def test_an_agent_is_not_told_to_break_bad_news_to_the_user(team):
+    heard = []
+
+    def work(sid, turns, attempt):
+        if len(turns) == 1:
+            return use(("read_file", {"path": "no-such-file.txt"}))
+        heard.append(results(turns)[0])
+        return say("Nothing to report.")
+    team(Model([step("a")], work, check=lambda turns: verdict("pass", ["Nothing to report"])))
+    assert heard[0].startswith("status=failed") and "no file called" in heard[0]
+    assert "Tell the user" not in heard[0] and "Correct the call" in heard[0]
+
+
 def test_a_verdict_in_plain_words_can_fail_work_but_never_pass_it(team):
     def check(turns):
         text = results(turns, "read_file")

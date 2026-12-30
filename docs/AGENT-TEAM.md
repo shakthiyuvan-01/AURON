@@ -64,6 +64,7 @@ can run it yourself with a local model and no API key.
 | A plan's check may not ask for a figure or phrase that is not in the task or the step's instructions. | A lead tends to guess the answer, and correct work would fail. |
 | A pass needs a quote, and the quote must be found in what the checker itself opened. | A checker can also be careless. |
 | Every file a step saved must have been opened before that step passes. | A sum can be right and the file wrong. |
+| A saved `.py` or `.json` file that does not parse is sent back. | A checker reads past a missing quote. |
 | No step can change a file that belongs to a finished or running step. | Checked work stays as it was checked. |
 | A summary with a figure that is in none of the checked results is rejected. | Models slip when they rewrite. |
 | Sums come from `table_query` and `calculate`, never from the model. | Models are poor at arithmetic. |

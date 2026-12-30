@@ -75,6 +75,11 @@ FAILED = "failed"
 ASK = "ask"
 STARTED = "started"
 
+# What follows every failure in a conversation. A background agent has nobody to
+# tell, so core/tasks/tools.py puts advice of its own here.
+TELL_THE_USER = (" -- This did NOT happen. Tell the user so in their own language, with "
+                 "the reason. Do not claim any part of it succeeded.")
+
 
 def _render(value: Any) -> str:
     """One value, quoted only when it has to be.
@@ -126,10 +131,7 @@ def failed(action: str, reason: str, /, **facts: Any) -> str:
     person can act on — "no running application matches that name" rather than
     "returncode 1".
     """
-    return _line(FAILED, action, {**facts, "reason": reason}) + (
-        " -- This did NOT happen. Tell the user so in their own language, with "
-        "the reason. Do not claim any part of it succeeded."
-    )
+    return _line(FAILED, action, {**facts, "reason": reason}) + TELL_THE_USER
 
 
 def started(action: str, /, **facts: Any) -> str:

@@ -12,6 +12,7 @@ from __future__ import annotations
 import ast
 import csv
 import io
+import json
 import operator
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -53,6 +54,21 @@ def read_text(path: Path) -> str:
     if b"\0" in raw[:4096]:
         raise ValueError("that is not a text file")
     return raw.decode("utf-8-sig", errors="replace")
+
+
+def syntax_fault(path: Path) -> str:
+    """Why a program or a JSON file cannot be read by a computer, or "" when it can.
+    Nothing is run: Python files are only parsed."""
+    try:
+        if path.suffix.lower() == ".py":
+            ast.parse(read_text(path))
+        elif path.suffix.lower() == ".json":
+            json.loads(read_text(path))
+    except SyntaxError as e:
+        return f"{path.name} is not valid Python: {e.msg}, line {e.lineno}"
+    except (ValueError, RecursionError, MemoryError) as e:
+        return f"{path.name} cannot be read: {e}"
+    return ""
 
 
 def read_part(path: Path, offset: int = 0) -> str:
