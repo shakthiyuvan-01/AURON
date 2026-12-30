@@ -103,7 +103,7 @@ class FileDropZone(QWidget):
         self._file = Path(path)
         self._size = _size_of(self._file)
         self.update()
-        self.file_selected.emit(path)
+        self.file_selected.emit(str(self._file))        # with backslashes on Windows, where Qt gives slashes
 
     # ── Dragging and clicking ───────────────────────────────────────────────
 
