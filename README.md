@@ -13,7 +13,7 @@
 <a href="https://github.com/shakthiyuvan01-create/AURON/releases/latest"><img src="https://img.shields.io/github/v/release/shakthiyuvan01-create/AURON?label=release" alt="Latest release"/></a>
 <a href="packaging/check_coverage.py"><img src="https://img.shields.io/badge/coverage-over%2070%25-brightgreen" alt="Test coverage: over 70%, checked on every change"/></a>
 <img src="https://img.shields.io/badge/python-3.11-blue" alt="Python 3.11"/>
-<a href="LICENSE"><img src="https://img.shields.io/badge/licence-CC%20BY--NC%204.0-lightgrey" alt="Licence: CC BY-NC 4.0"/></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache%202.0-blue" alt="Licence: Apache 2.0"/></a>
 </p>
 
 ![AURON's main window with a sample conversation](docs/images/auron-main.png)
@@ -112,4 +112,4 @@ A lead plans, specialists work, and a checker that did none of the work opens th
 
 AURON was created by **Yuvan** ([shakthiyuvan01-create](https://github.com/shakthiyuvan01-create)), a software and AI developer from Kothagudem, Telangana.
 
-Yuvan's own work is licensed under [CC BY-NC 4.0](LICENSE): free to share and adapt for non-commercial use, with credit. AURON grew from projects by FatihMakes and titechprabhasolutions, whose code has since been replaced. [NOTICE.md](NOTICE.md) credits everyone.
+AURON's code is licensed under [Apache 2.0](LICENSE): free to use, change and share, also commercially, as long as the licence and credits stay with it. The window uses PyQt6, which is GPL-3.0, so [the installed app follows the GPL as a whole](NOTICE.md#the-installed-app). AURON grew from projects by FatihMakes and titechprabhasolutions, whose code has since been replaced. [NOTICE.md](NOTICE.md) credits everyone.
