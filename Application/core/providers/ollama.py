@@ -13,7 +13,8 @@ Configuration (all optional, read from the ignored .env):
     OLLAMA_FALLBACK_KEEP_ALIVE  How long it stays loaded after a reply where
                        Ollama only stood in for a cloud model (default 2m).
     OLLAMA_TIMEOUT     Seconds to wait for one answer (default 240).
-    OLLAMA_MAX_TOOLS   0 sends every tool; otherwise a fixed core set is used (default 8).
+    OLLAMA_MAX_TOOLS   A list of up to this many tools is sent whole (default 8); a
+                       longer one is cut to a fixed core set. 0 never cuts.
     OLLAMA_CORE_TOOLS  Comma-separated core tools (always sent, same order).
     OLLAMA_EXTRA_TOOLS Request-specific tools added after the core (default 3).
     OLLAMA_AUTOSTART   1 to launch "ollama serve" when it is not running (default 1).
@@ -403,8 +404,13 @@ class OllamaProvider(Provider):
         tools that match the request are appended after them. Measured on this
         PC: an unchanged prompt answers in about 4 s instead of 16-27 s.
         """
-        if not tools or _env_int("OLLAMA_MAX_TOOLS", 8) <= 0:
+        most = _env_int("OLLAMA_MAX_TOOLS", 8)
+        if not tools or most <= 0:
             return tools
+        if len(tools) <= most:
+            # Already short, as for a background agent, which needs all of its own
+            # tools: a checker without submit_verdict could never pass anything.
+            return [OllamaProvider._compact(t) for t in tools]
         core_names = [n.strip() for n in os.getenv("OLLAMA_CORE_TOOLS", ",".join(_CORE_TOOLS)).split(",") if n.strip()]
         by_name = {(t.get("function") or {}).get("name"): t for t in tools}
         core = [by_name[n] for n in core_names if n in by_name]

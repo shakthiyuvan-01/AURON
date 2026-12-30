@@ -45,6 +45,11 @@ script uses the AI providers AURON is set up with and works in a new folder of i
 In the app, complex requests with several parts go to the team, or ask for it: *"Give this to the
 team: ..."*. You can ask how it is going, add an instruction, or stop it and keep what is finished.
 
+## How often it is right
+
+[evals/](../evals/README.md) runs the team on 18 tasks and checks the results with code, not with AI. You
+can run it yourself with a local model and no API key.
+
 ## What code decides
 
 | Rule | Why |

@@ -1,0 +1,50 @@
+{
+  "title": "Two linked deliverables",
+  "category": "multi-step",
+  "prompt": "Use events.csv, where income is tickets times price. First save income.csv with the columns city,income and one row per city. Then save letter.md, a thank-you letter to sponsors of 40 to 150 words that gives the income of each city and the total income of all events.",
+  "checks": [
+    {
+      "kind": "csv_rows",
+      "path": "income.csv",
+      "columns": [
+        "city",
+        "income"
+      ],
+      "rows": [
+        [
+          "Porto",
+          2640
+        ],
+        [
+          "Lisbon",
+          3480
+        ]
+      ]
+    },
+    {
+      "kind": "number",
+      "path": "letter.md",
+      "value": 2640
+    },
+    {
+      "kind": "number",
+      "path": "letter.md",
+      "value": 3480
+    },
+    {
+      "kind": "number",
+      "path": "letter.md",
+      "value": 6120
+    },
+    {
+      "kind": "min_words",
+      "path": "letter.md",
+      "value": 32
+    },
+    {
+      "kind": "max_words",
+      "path": "letter.md",
+      "value": 190
+    }
+  ]
+}

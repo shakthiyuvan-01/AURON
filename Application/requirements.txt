@@ -44,6 +44,7 @@ mediapipe
 openpyxl
 python-docx
 reportlab
+pypdf                         # reads the text of a PDF on this computer, without an online AI
 edge-tts>=7.4.2               # older builds get HTTP 403 from Microsoft's voice service
 miniaudio
 PyQt6-WebEngine

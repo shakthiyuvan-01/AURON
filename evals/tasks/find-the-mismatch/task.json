@@ -1,0 +1,29 @@
+{
+  "title": "Find where a memo disagrees with the ledger",
+  "category": "documents",
+  "prompt": "memo.md gives ticket income by month. ledger.csv holds the payments it should be based on, and the ledger is right. Find the month where the memo is wrong. Save findings.md naming that month, the figure in the memo, the correct figure, and the correct total for the quarter.",
+  "checks": [
+    {
+      "kind": "text",
+      "path": "findings.md",
+      "any": [
+        "February"
+      ]
+    },
+    {
+      "kind": "number",
+      "path": "findings.md",
+      "value": 6150
+    },
+    {
+      "kind": "number",
+      "path": "findings.md",
+      "value": 5850
+    },
+    {
+      "kind": "number",
+      "path": "findings.md",
+      "value": 18530
+    }
+  ]
+}

@@ -59,6 +59,18 @@ class OllamaHelperTests(unittest.TestCase):
         self.assertEqual(names, ["open_app", "weather_report"])  # fixed core order; unrelated dropped
         self.assertLess(len(chosen[0]["function"]["description"]), 260)
 
+    def test_a_background_agent_keeps_all_its_tools(self):
+        from core.tasks import agents
+        from core.tasks.orchestrator import VERDICT_DECL
+        profiles = agents.load([Path(__file__).resolve().parents[2] / "agents"])
+        with mock.patch.dict(os.environ):
+            os.environ.pop("OLLAMA_MAX_TOOLS", None)
+            for name in ("analyst", "general", "verifier"):
+                names = [*profiles[name].tools, *([VERDICT_DECL["name"]] if name == "verifier" else [])]
+                chosen = OllamaProvider.select_tools([{"role": "user", "content": "Add up the sales."}],
+                                                     [_tool(n) for n in names])
+                self.assertEqual([t["function"]["name"] for t in chosen], names)
+
     def test_to_ollama_converts_tool_history(self):
         history = [
             {"role": "user", "content": "weather?"},

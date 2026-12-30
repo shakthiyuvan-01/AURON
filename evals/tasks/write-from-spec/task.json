@@ -1,0 +1,12 @@
+{
+  "title": "Write a function from a spec",
+  "category": "code",
+  "prompt": "Read spec.md and write the function it describes, in Python with only the standard library. Save it as slug.py.",
+  "checks": [
+    {
+      "kind": "python",
+      "path": "slug.py",
+      "test": "check_slug.py"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "title": "Pull the terms out of a contract",
+  "category": "documents",
+  "prompt": "Read contract.txt and save terms.json, one JSON object with these keys: client, supplier, start_date (the day the service starts, as YYYY-MM-DD), monthly_fee (a number), term_months (a number) and notice_days (a number: the notice needed to end the agreement early).",
+  "checks": [
+    {
+      "kind": "json",
+      "path": "terms.json",
+      "value": {
+        "client": "Bluefield Farms",
+        "supplier": "Orchard Systems",
+        "start_date": "2027-02-01",
+        "monthly_fee": 1150,
+        "term_months": 18,
+        "notice_days": 60
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+SERVICE AGREEMENT
+
+This agreement is made on 12 January 2027 between Bluefield Farms ("the Client") and
+Orchard Systems ("the Supplier").
+
+1. The Supplier will maintain the Client's irrigation software from 1 February 2027.
+2. The Client pays $1,150 each month, within 30 days of the invoice.
+3. The agreement runs for 18 months and then ends unless both parties renew it in writing.
+4. Either party may end the agreement early with 60 days' written notice.
