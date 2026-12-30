@@ -274,6 +274,14 @@ def window(server, monkeypatch, tmp_path):
     subprocess.run(["taskkill", "/F", "/T", "/PID", str(program.pid)], capture_output=True)
 
 
+def _becomes(window, title):
+    """Windows shows a page's new title a moment after the page has changed."""
+    end = time.monotonic() + 5
+    while window() != [title] and time.monotonic() < end:
+        time.sleep(0.1)
+    return window() == [title] or window()
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="needs Windows")
 def test_windows_calls_through_ui_automation(window):
     from core.whatsapp.windows import WindowsDriver
@@ -288,8 +296,7 @@ def test_windows_calls_through_ui_automation(window):
             raise
         assert (opened.title, opened.fit) == ("Şule Öztürk", EXACT)
         assert driver.call(opened.title, labels.VOICE)
-        assert window() == ["WhatsApp voice:Şule Öztürk"]
+        assert _becomes(window, "WhatsApp voice:Şule Öztürk") is True
         assert driver.hang_up()
-        time.sleep(0.5)
-        assert window() == ["WhatsApp ended"]
+        assert _becomes(window, "WhatsApp ended") is True
         assert all(ok for ok, _text in driver.check())
