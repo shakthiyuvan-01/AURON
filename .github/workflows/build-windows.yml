@@ -174,12 +174,12 @@ jobs:
             --target ${{ github.sha }} --title "AURON $env:AURON_VERSION" --notes $notes --latest
           if ($LASTEXITCODE -ne 0) { throw "creating the release failed" }
 
-      - name: Keep only the 5 newest builds
+      - name: Keep only the 5 newest builds, and those winget installs from
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $old = gh release list --limit 100 --json tagName,createdAt | ConvertFrom-Json |
-            Where-Object { $_.tagName -like "build-*" } | Sort-Object createdAt -Descending | Select-Object -Skip 5
+          $old = gh release list --limit 100 --json tagName,createdAt,name | ConvertFrom-Json |
+            Where-Object { $_.tagName -like "build-*" -and $_.name -notlike "*(winget)*" } | Sort-Object createdAt -Descending | Select-Object -Skip 5
           foreach ($r in $old) { gh release delete $r.tagName --yes --cleanup-tag }
