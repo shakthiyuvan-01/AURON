@@ -48,12 +48,18 @@ class Run:
     still_running: bool = False
 
 
-def _ask(prompt: str, system: str) -> str:
+def ask_ai(prompt: str, system: str) -> str:
     from core.providers import AI
     reply = str(AI.generate(prompt, system=system, max_tokens=8000, temperature=0.2) or "").strip()
     if not reply or reply.startswith("[AI error"):
         raise ProjectError("no AI provider answered. Check the keys in Settings > AI providers")
     return reply
+
+
+def code_in(reply: str) -> str:
+    """The code in a reply, with or without a code fence around it."""
+    match = _FENCED.search(reply)
+    return (match[1] if match else reply).rstrip() + "\n"
 
 
 # ── Planning and writing ─────────────────────────────────────────────────────
@@ -76,7 +82,7 @@ def _read_plan(reply: str) -> Plan:
 
 
 def make_plan(description: str, language: str) -> Plan:
-    return _read_plan(_ask(
+    return _read_plan(ask_ai(
         f"Language: {language}\nThe computer runs {sys.platform}.\n\nProject:\n{description}",
         "You plan small, complete software projects. Reply with one JSON object and nothing else: "
         '{"name": "short name", "entry": "path of the file that starts it", '
@@ -92,13 +98,12 @@ def write_files(folder: Path, plan: Plan, description: str, progress) -> None:
     for path in sorted(plan.files, key=lambda p: p == plan.entry):
         target = inside(folder, path)
         progress(f"Writing {path}")
-        reply = _ask(
+        reply = ask_ai(
             f"Project: {description}\n\nFiles:\n{outline}\n\nAlready written:\n{written[-40_000:] or '(none)'}\n\n"
             f"Write the complete file {path}.",
             "You write one file of a project. Reply with its full content only, in a single code block, "
             "with nothing left to fill in. It must fit the files already written.")
-        match = _FENCED.search(reply)
-        content = (match[1] if match else reply).rstrip() + "\n"
+        content = code_in(reply)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
         written += f"=== {path} ===\n{content}\n"
@@ -107,7 +112,7 @@ def write_files(folder: Path, plan: Plan, description: str, progress) -> None:
 def repair(folder: Path, plan: Plan, problem: str) -> bool:
     """Asks for corrected files. Returns whether anything changed."""
     sources = "".join(f"=== {path} ===\n{inside(folder, path).read_text(encoding='utf-8')}\n" for path in plan.files)
-    reply = _ask(
+    reply = ask_ai(
         f"{sources[-60_000:]}\n\nStarting {plan.entry} failed with:\n{problem[-4000:]}",
         "You repair a project. Reply only with the files that must change, each complete, in this form:\n"
         "=== path ===\n<file content>\nUse no code fences and no explanation.")
@@ -115,8 +120,7 @@ def repair(folder: Path, plan: Plan, problem: str) -> bool:
     for path, content in _BLOCK.findall(reply):
         if path not in plan.files:
             continue
-        fenced = _FENCED.search(content)
-        content = (fenced[1] if fenced else content).rstrip() + "\n"
+        content = code_in(content)
         target = inside(folder, path)
         if content.strip() and content != target.read_text(encoding="utf-8"):
             target.write_text(content, encoding="utf-8")

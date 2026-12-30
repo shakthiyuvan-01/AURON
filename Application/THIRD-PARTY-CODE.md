@@ -11,22 +11,16 @@ The list comes from a line-by-line comparison of every AURON file with each proj
 
 Creative Commons Attribution-NonCommercial 4.0 (copy in `MARK-LVII-LICENSE.txt`). No commercial use.
 
-- `core/tts.py`
-- `dashboard/static/login.html`
 
 ## Mark-LIII by FatihMakes
 
 Same author and series as Mark-LVII; check its terms before redistributing.
 
-- `dashboard/server.py`
-- `dashboard/static/app.html`
 
 ## Brahma Echo by titechprabhasolutions
 
 See that project's license. Its trademark notice forbids presenting a fork as an original product.
 
-- `actions/website_builder.py`
-- `core/gesture_utils.py`
 
 ## Brahma Sol by titechprabhasolutions
 

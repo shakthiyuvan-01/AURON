@@ -176,7 +176,7 @@ def test_flights_refuse_impossible_dates():
 @pytest.fixture
 def builder(tmp_path, monkeypatch):
     replies = []
-    monkeypatch.setattr(dev_agent, "_ask", lambda prompt, system: replies.pop(0))
+    monkeypatch.setattr(dev_agent, "ask_ai", lambda prompt, system: replies.pop(0))
     monkeypatch.setattr(dev_agent, "_new_folder", lambda name: tmp_path)
     monkeypatch.setattr("actions.code_project._open_project", lambda root: None)
     return replies
