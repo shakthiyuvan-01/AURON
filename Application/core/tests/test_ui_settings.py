@@ -366,11 +366,12 @@ def test_every_page_opens_and_escape_closes(dialog, monkeypatch):
     closed = []
     dialog.closed.connect(lambda: closed.append(1))
     dialog.resize(ui.SettingsOverlay._OW, ui.SettingsOverlay._OH)
-    seen = set()
+    pictures = []
     for i, button in enumerate(dialog._nav_buttons):
         button.click()
         assert dialog._stack.currentIndex() == i
-        seen.add(bytes(dialog.grab().toImage().constBits().asarray(4000)))
+        pictures.append(dialog.grab().toImage())
+    assert all(one != other for one, other in zip(pictures, pictures[1:]))
     dialog._do_close()
     assert closed == [1] and dialog.isHidden()
 
