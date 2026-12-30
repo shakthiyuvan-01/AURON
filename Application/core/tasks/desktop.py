@@ -4,7 +4,7 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from core import outcome
+from core import outcome, phone_notify
 from core.user_paths import app_dir
 
 _lock = threading.RLock()
@@ -73,9 +73,13 @@ def _notify(event: str, task: dict, text: str) -> None:
         failed = event == "failed"
         _call("write_log", f"{'ERR: Background task failed' if failed else 'SYS: Background task finished'}: {title}"
                            + (f" ({(task.get('error') or '')[:160]})" if failed else ""))
+        result = (task.get("result") or "").strip()
+        if task.get("phone"):
+            notice = phone_notify.Notice(title, lambda line: _call("write_log", line))
+            notice.tell(event, ((task.get("error") or "No reason was given.") + (" Some parts were completed." if result else ""))
+                        if failed else result)
         if silent:
             return
-        result = (task.get("result") or "").strip()
         if result:
             # A failed task can still have parts that were completed and checked.
             more = f"\n\nFull report: {task['report']}" if task.get("report") else ""

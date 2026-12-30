@@ -173,13 +173,27 @@ Pick how AURON should talk to you:
 
 If other people use your computer, choose **Password** or **Face, or the password** here. Leave it **Off** and AURON opens straight away. You can change this later in **Settings → Security**.
 
-### Step 6: Check and enter
+### Step 6: Phone notifications (optional)
+
+AURON can tell your phone when something is finished, also when you're away from home.
+
+1. Install the free **ntfy** app on your phone: [Android](https://play.google.com/store/apps/details?id=io.heckel.ntfy) or [iPhone](https://apps.apple.com/us/app/ntfy/id1625396347). You don't need an account.
+2. Scan the QR code on the PC with your phone's camera and follow the page it opens. On Android a button adds AURON to ntfy. On iPhone, copy the name shown there and add it in ntfy with **+**.
+3. Press **SEND A TEST**. The test arrives on your phone, and notifications are on.
+
+![Step 6: Phone notifications](images/onboarding-phone.png)
+
+Then add *"and notify me when it's done"* to any request, such as *"write a report about solar power and notify me when it's done"*. You can also say *"notify me when it's done"* while a background task is running. AURON sends nothing to ntfy unless you ask. If the work needs your OK on the computer, your phone tells you that too.
+
+You can set this up, change it or turn it off later in **Settings → Notifications**. The title and the beginning of the result pass through ntfy.sh, and anyone who knows your private name can read them, so don't share the name. Leave notifications out of requests whose result must stay on your PC.
+
+### Step 7: Check and enter
 
 A summary shows everything you chose. Click **Edit** to change any step, then **Enter AURON**. AURON greets you by name in the personality you picked, and the main screen opens.
 
 ![Step 5: Summary](images/onboarding-step5.png)
 
-### Step 7: Pair your phone (remote control)
+### Step 8: Pair your phone (remote control)
 
 Control AURON from your phone: type commands, get the answers, and send files to the PC.
 

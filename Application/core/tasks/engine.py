@@ -104,8 +104,10 @@ class TaskEngine:
     # ── For the user ─────────────────────────────────────────────────────────
 
     def start(self, task: str, agent: str = "general", minutes=None, rounds=None, deliver: str = "voice",
-              origin: str = "desk", not_before: float = 0.0, files=None, title: str = "") -> dict:
-        """Queues a task. ``not_before`` is the time it may begin. Raises ValueError."""
+              origin: str = "desk", not_before: float = 0.0, files=None, title: str = "",
+              phone: bool = False) -> dict:
+        """Queues a task. ``not_before`` is the time it may begin; ``phone`` also sends its result to the
+        user's phone. Raises ValueError."""
         text = str(task or "").strip()
         if not text:
             raise ValueError("the task is empty")
@@ -119,6 +121,7 @@ class TaskEngine:
         saved = self.store.create({
             "id": tid, "agent": profile.name, "title": title or " ".join(text.split())[:80], "task": text,
             "origin": origin, "deliver": deliver if deliver in ("voice", "panel", "silent") else "voice",
+            "phone": bool(phone),
             "status": "scheduled" if not_before > now else "queued", "created": now, "started": 0.0, "finished": 0.0,
             "not_before": float(not_before or 0), "budget": budget, "used": {"rounds": 0, "seconds": 0.0},
             "waits": 0, "quota_until": 0.0, "wrap_up": False, "notes_in": [], "events": [],
@@ -170,6 +173,13 @@ class TaskEngine:
             else:
                 self._finish(tid, "cancelled")
             return True
+
+    def notify_phone(self) -> dict | None:
+        """The latest unfinished task, whose result now also goes to the phone. None when nothing is running."""
+        task = next((t for t in self.store.all() if t["status"] in ACTIVE), None)
+        if task:
+            self.store.update(task["id"], phone=True)
+        return task
 
     def steer(self, tid: str, note: str) -> bool:
         """Passes on something the user adds while the task runs."""

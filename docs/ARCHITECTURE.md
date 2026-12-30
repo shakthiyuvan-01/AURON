@@ -29,6 +29,7 @@ How AURON (Autonomous Unified Reasoning Operating Network) is put together, for 
 | `core/task_agent.py`, `core/screenact.py` | Doing a list of steps on screen: look, act, look again |
 | `core/self_improve/`, `core/services/` | Proposing changes to AURON's own code, and periodic self-checks |
 | `core/confirm.py` | The approval the AI cannot give itself |
+| `core/phone_notify.py` | "Notify me when it's done": finds the wish in a request and sends the result to the ntfy app |
 | `core/safe_store.py`, `core/secret_store.py` | Files that survive a crash; encrypted keys |
 | `core/lifecycle.py`, `core/supervisor.py`, `core/telemetry.py` | One copy at a time, restarting what fails, measuring |
 | `core/updater.py`, `core/update_apply.py` | Downloading, checking and installing updates |

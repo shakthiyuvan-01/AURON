@@ -15,6 +15,7 @@ To add a tool, see docs/ADDING-TOOLS.md.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import inspect
 import json
 import sys
@@ -649,7 +650,8 @@ class LiveTools:
         self._loop = asyncio.get_running_loop()
         if self.registry.get(name) is None:
             self._add(name)
-        job = self._loop.run_in_executor(None, self.registry.call, name, args)
+        # With the context of the request, which core/phone_notify.py uses to follow it.
+        job = self._loop.run_in_executor(None, contextvars.copy_context().run, self.registry.call, name, args)
         try:
             return await asyncio.wait_for(job, TIMEOUT_S)
         except asyncio.TimeoutError:

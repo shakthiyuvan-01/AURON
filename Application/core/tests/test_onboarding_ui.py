@@ -48,7 +48,10 @@ def test_the_whole_setup_saves_what_was_entered(setup, app):
     w._c_chat.click()
     assert w._c_chat.isChecked() and not w._c_smart.isChecked()
     w._on_next()
-    w._on_next()                          # lock stays off -> summary
+    w._on_next()                          # lock stays off -> phone
+    assert "ntfy" in " ".join(t.text() for t in w._stack.currentWidget().findChildren(page.QLabel))
+    w._on_next()                          # phone stays off -> summary
+    assert "off" in w._sum_rows[5].text()
     assert w._next.text() == "ENTER AURON" and "Asha Rao" in w._sum_rows[2].text()
     assert "Hyderabad" in w._sum_rows[2].text() and "✓ added" in w._sum_rows[0].text()
     w._on_next()
@@ -130,7 +133,7 @@ def test_voice_download_progress_failure_and_retry(setup, monkeypatch):
     monkeypatch.setattr(kokoro_setup, "download", download)
     setup._start_voice()
     assert setup._voice_state == "failed" and setup._voice_text.text().startswith("No internet. AURON will use its online")
-    setup._go(5)
+    setup._go(6)
     assert "not downloaded" in setup._sum_voice.text() and not setup._sum_voice_retry.isHidden()
     result["ok"] = True
     setup._voice_state = "failed"
@@ -151,7 +154,8 @@ def test_a_lock_needs_two_equal_passwords(setup, app):
     w._on_next()
     assert "don't match" in w._status.text()
     w._lock_pw2.setText("correct horse")
-    w._on_next()
+    w._on_next()                          # -> phone
+    w._on_next()                          # -> summary
     w._on_next()
     assert w.done and face_lock.lock_mode() == "password" and face_lock.check_password("correct horse")
     again = page.OnboardingOverlay()

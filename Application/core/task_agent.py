@@ -911,6 +911,8 @@ def start(task: str, *, log: Callable[[str], None] = print,
         _status(f"STEP {n}: {text}")
 
     agent = TaskAgent(task, progress=progress, **kw)
+    from core import phone_notify
+    notice = phone_notify.hand_over()
 
     def _run() -> None:
         result = TaskResult("failed", "The task could not start.")
@@ -919,6 +921,8 @@ def start(task: str, *, log: Callable[[str], None] = print,
         finally:
             _status("")
             log(f"TASK {result.status.upper()} after {result.steps} actions: {result.message}")
+            if notice and result.status != "stopped":        # stopped: the user is at the computer
+                notice.tell({"done": "done", "asked": "waiting"}.get(result.status, "failed"), result.message)
             if finished:
                 finished(result)
 

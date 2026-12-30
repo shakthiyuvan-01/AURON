@@ -23,12 +23,13 @@ from core.ui.buttons import _IconButton
 from core.ui.drawing import _add_glass_shadow, _brush, _font, _pen
 from core.ui.hud.canvas import HudCanvas
 from core.ui.icons import _ICON_SVG, icon_pm
+from core.ui.phone_alerts import PhoneAlerts
 from core.ui.settings.overlay import SettingsOverlay
 from core.ui.theme import C, R, S, T, qcol
 from core.ui.window.main_window import MainWindow
 
 __all__ = [
-    "C", "HudCanvas", "JarvisUI", "MainWindow", "R", "S", "SettingsOverlay", "T",
+    "C", "HudCanvas", "JarvisUI", "MainWindow", "PhoneAlerts", "R", "S", "SettingsOverlay", "T",
     "_ICON_SVG", "_IconButton", "_add_glass_shadow", "_brush", "_font", "_pen",
     "icon_pm", "qcol",
 ]

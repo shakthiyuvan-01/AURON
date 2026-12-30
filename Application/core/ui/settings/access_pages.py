@@ -1,4 +1,4 @@
-"""Part of SettingsOverlay: the Remote and Security pages: paired phones and the start-up lock."""
+"""Part of SettingsOverlay: the Remote, Notifications and Security pages."""
 from __future__ import annotations
 
 from PyQt6.QtCore import QTimer, Qt
@@ -6,11 +6,12 @@ from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QPushButton, QVBoxLayout, QWidget
 
 from core.ui.drawing import _font
+from core.ui.phone_alerts import PhoneAlerts
 from core.ui.theme import C
 
 
 class AccessPages:
-    """The Remote and Security pages: paired phones and the start-up lock.
+    """The Remote, Notifications and Security pages: paired phones, phone alerts and the start-up lock.
 
     Needs: _choice, _ghost_btn, _line, _make_field, _note, _page, _page_title, _secret,
     _set_note.
@@ -92,6 +93,19 @@ class AccessPages:
             self._forget_btn.setText("FORGET PAIRED PHONES")
         except RuntimeError:          # settings closed meanwhile
             pass
+
+    def _build_notifications_page(self):
+        scroll, lay = self._page()
+        self._stack.addWidget(scroll)
+        lay.addLayout(self._page_title(
+            "NOTIFICATIONS", "Add \"and notify me when it's done\" to a request, and AURON sends the result to your "
+                             "phone. It works away from home too."))
+        self._phone_alerts = PhoneAlerts()
+        lay.addWidget(self._phone_alerts)
+        lay.addWidget(self._note(
+            "Free, without an account. The title and the beginning of the result pass through ntfy.sh, which keeps "
+            "them for some hours. Anyone who knows your private name can read them, so don't share it."))
+        lay.addStretch(1)
 
     _LOCKS = [("off", "Off — AURON opens straight away"),
               ("password", "Password"),

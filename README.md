@@ -29,7 +29,7 @@
 | **Works in the background** | Reminders, routines, and longer research that carries on after a restart and ends in a report with sources. |
 | **Sees when asked** | Answers questions about your screen, a photo or the webcam. |
 | **Runs offline** | With [Ollama](https://ollama.com) and the built-in Kokoro voice it can answer without any online AI service. Speech recognition still needs the internet, so you type. |
-| **Goes with you** | Pair your phone with a QR code and use AURON from it over HTTPS on your own Wi-Fi. |
+| **Goes with you** | Pair your phone with a QR code and use AURON from it over HTTPS on your own Wi-Fi. Say "notify me when it's done" and the result reaches your phone anywhere. |
 
 It also has a 3D globe with routes and live data, a 3D design studio you control by voice or hand, and a map of your notes. The [user guide](docs/USER-GUIDE.md#1-what-you-can-ask) lists what you can say.
 
@@ -76,7 +76,7 @@ A lead plans, specialists work, and a checker that did none of the work opens th
 ## Safety and privacy
 
 - **You approve risky actions.** Commands, messages and posts wait for a CONFIRM button that the AI cannot press.
-- **Your data stays with you.** Memory, history and logs are files on your PC. What you ask goes to the AI provider you chose. With Ollama, nothing has to leave the computer.
+- **Your data stays with you.** Memory, history and logs are files on your PC. What you ask goes to the AI provider you chose. With Ollama, nothing has to leave the computer. A phone notification you ask for passes through ntfy.sh.
 - **Keys are encrypted** with AES-256-GCM, and the key that opens them is kept in Windows Credential Manager.
 - **Nothing listens on the network** until you pair a phone.
 - **The last five screen and camera answers** are saved on your computer as text, never as pictures, and go to the AI service you use with your next messages. Say "forget what you saw" to delete them.
