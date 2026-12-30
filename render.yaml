@@ -7,7 +7,7 @@
 # hands out files; no Python, AI model or API key is involved.
 #
 # The public guide (auron-07vg.onrender.com) is published from a separate repository,
-# shakthiyuvan01-create/ira-install-site, which has its own render.yaml.
+# shakthiyuvan01-create/auron-install-site, which has its own render.yaml.
 services:
   - type: web
     runtime: static

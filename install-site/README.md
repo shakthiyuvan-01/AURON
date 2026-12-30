@@ -8,7 +8,7 @@ A friendly, step-by-step website that shows anyone (even total beginners) how to
 > other host, so a working website says nothing about whether the AI works.
 
 The public guide at https://auron-07vg.onrender.com is published from a separate repository,
-[ira-install-site](https://github.com/shakthiyuvan01-create/ira-install-site). Changes here don't reach it.
+[auron-install-site](https://github.com/shakthiyuvan01-create/auron-install-site). Changes here don't reach it.
 
 Plain static site: `index.html`, `styles.css`, `app.js` and an `assets/` folder. No framework, no build step.
 
