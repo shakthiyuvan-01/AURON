@@ -31,6 +31,11 @@ flowchart TD
     W -- pass --> D([Report, with how<br/>each part was checked])
 ```
 
+With a model on your own computer (Ollama) two things differ. Steps run one at a time, because the model
+answers one question at a time. And a job on your files that asks for one file at most is first given to
+one specialist whole, because small models split such work into steps that cannot pass on their own. It is
+checked in the same way, and the lead plans it after all when it keeps failing.
+
 ## Try it
 
 ```
@@ -51,14 +56,20 @@ data, sent the report back, and passed the corrected one.*
 In the app, complex requests with several parts go to the team, or ask for it: *"Give this to the
 team: ..."*. You can ask how it is going, add an instruction, or stop it and keep what is finished.
 
+## How often it is right
+
+[evals/](../evals/README.md) runs the team on 18 tasks and checks the results with code, not with AI. You
+can run it yourself with a local model and no API key.
+
 ## What code decides
 
 | Rule | Why |
 |---|---|
-| A plan must name real agents, have no circular steps, and use only checks code can run. | A model's plan is a proposal. |
+| A plan must name real agents and have no circular steps. Checks code cannot run are left out. | A model's plan is a proposal. |
 | A plan's check may not ask for a figure or phrase that is not in the task or the step's instructions. | A lead tends to guess the answer, and correct work would fail. |
 | A pass needs a quote, and the quote must be found in what the checker itself opened. | A checker can also be careless. |
 | Every file a step saved must have been opened before that step passes. | A sum can be right and the file wrong. |
+| A saved `.py` or `.json` file that does not parse is sent back. | A checker reads past a missing quote. |
 | No step can change a file that belongs to a finished or running step. | Checked work stays as it was checked. |
 | A summary with a figure that is in none of the checked results is rejected. | Models slip when they rewrite. |
 | Sums come from `table_query` and `calculate`, never from the model. | Models are poor at arithmetic. |

@@ -1,0 +1,40 @@
+name: Set up Ollama
+description: Starts Ollama with one model on this computer, keeping both in the cache.
+inputs:
+  model:
+    description: The model to have ready
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/ollama
+        key: ollama-0.40.26-${{ inputs.model }}
+
+    - name: Download Ollama
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        VERSION: 0.40.26
+        SHA256: af4d3fd9162092b20626fcf1c28903d45fffe4b32a58a10343121467122a802d
+      run: |
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/ollama.tar.zst" \
+          "https://github.com/ollama/ollama/releases/download/v$VERSION/ollama-linux-amd64.tar.zst"
+        echo "$SHA256  $RUNNER_TEMP/ollama.tar.zst" | sha256sum -c -
+        mkdir -p ~/ollama
+        # The graphics card libraries are most of the download, and there is no graphics card here.
+        tar -x --zstd -C ~/ollama -f "$RUNNER_TEMP/ollama.tar.zst" --exclude='*cuda*' --exclude='*vulkan*' --exclude='*mlx*'
+        rm "$RUNNER_TEMP/ollama.tar.zst"
+
+    - name: Start Ollama and get the model
+      shell: bash
+      env:
+        MODEL: ${{ inputs.model }}
+      run: |
+        export OLLAMA_MODELS="$HOME/ollama/models"
+        nohup ~/ollama/bin/ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+        for _ in $(seq 30); do curl -fs http://127.0.0.1:11434/api/version && break; sleep 1; done
+        ~/ollama/bin/ollama show "$MODEL" > /dev/null 2>&1 || ~/ollama/bin/ollama pull "$MODEL" > /dev/null
+        ~/ollama/bin/ollama list

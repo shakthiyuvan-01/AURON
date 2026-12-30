@@ -1,0 +1,11 @@
+id,employee,category,amount
+E01,Asha,Meals,42.50
+E02,Ben,Travel,310.00
+E03,Asha,Travel,250.00
+E04,Chen,Meals,61.20
+E05,Ben,Meals,18.75
+E06,Dina,Travel,250.01
+E07,Chen,Supplies,99.00
+E08,Dina,Meals,50.00
+E09,Asha,Meals,75.90
+E10,Ben,Supplies,140.00

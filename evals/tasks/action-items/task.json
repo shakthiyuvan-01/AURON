@@ -1,0 +1,30 @@
+{
+  "title": "Action items from an email thread",
+  "category": "documents",
+  "prompt": "Read thread.txt, an email thread from 2027. Save actions.csv with the columns owner,task,due and one row for each action that still has to be done, with the due date that applies now, written as YYYY-MM-DD.",
+  "smoke": true,
+  "checks": [
+    {
+      "kind": "csv_rows",
+      "path": "actions.csv",
+      "columns": [
+        "owner",
+        "due"
+      ],
+      "rows": [
+        [
+          "Ines",
+          "2027-04-28"
+        ],
+        [
+          "Mara",
+          "2027-04-30"
+        ],
+        [
+          "Leo",
+          "2027-05-01"
+        ]
+      ]
+    }
+  ]
+}

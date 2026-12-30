@@ -1,0 +1,42 @@
+{
+  "title": "Summarise a PDF and an email",
+  "category": "documents",
+  "prompt": "notice.pdf announces an office move and update.eml is a later email that changes some of it. Save summary.md, at most 120 words, saying where the office moves to, the date of the move that now applies, what the movers charge, and the date by which desks must now be packed.",
+  "checks": [
+    {
+      "kind": "text",
+      "path": "summary.md",
+      "any": [
+        "Canal Street"
+      ]
+    },
+    {
+      "kind": "pattern",
+      "path": "summary.md",
+      "any": [
+        "16(th)?( of)? march",
+        "march 16",
+        "2027-03-16"
+      ]
+    },
+    {
+      "kind": "number",
+      "path": "summary.md",
+      "value": 4850
+    },
+    {
+      "kind": "pattern",
+      "path": "summary.md",
+      "any": [
+        "11(th)?( of)? march",
+        "march 11",
+        "2027-03-11"
+      ]
+    },
+    {
+      "kind": "max_words",
+      "path": "summary.md",
+      "value": 140
+    }
+  ]
+}

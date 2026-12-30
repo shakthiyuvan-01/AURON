@@ -21,6 +21,8 @@ _WEB_TOOLS = {"search_web", "web_search", "fetch_page"}
 # Tools of the live assistant that are safe here too: the module that holds each.
 _SHARED = {"web_search": "actions.web_search", "file_processor": "actions.file_processor"}
 _MAX_FILE = 2_000_000
+# Small models that are told to inform the user do just that, and give up the task.
+_TRY_AGAIN = "It did not happen, and only you see this message. Correct the call, or do it another way."
 
 # name: (risk, timeout in seconds, retries)
 _POLICY = {
@@ -71,7 +73,8 @@ _DECLS = {
     },
     "read_file": {
         "name": "read_file",
-        "description": ("Read a text file in this task's folder, exactly as it is. Files the user "
+        "description": ("Read a file in this task's folder: text exactly as it is, or the text of a "
+                        "PDF, Word or PowerPoint file. Files the user "
                         "attached are inputs/<name>; files written during the task are files/<name>. "
                         "Long files come in parts: pass the offset it gives you to read on."),
         "parameters": {"type": "OBJECT", "properties": {
@@ -148,7 +151,7 @@ class TaskTools:
         return self.registry.declarations()
 
     def execute(self, name: str, args: dict) -> str:
-        return self.registry.run(name, args)
+        return self.registry.run(name, args).replace(outcome.TELL_THE_USER, _TRY_AGAIN)
 
     def _run_action(self, name: str, args: dict) -> str:
         from core.action_loader import _call_handler
@@ -202,8 +205,12 @@ class TaskTools:
             return outcome.failed("write_file", "the file would be larger than 2 MB")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
+        fixed = data.real_newlines(content)
+        # In a program or JSON, backslash-n may be meant: change it only when that is what makes the file readable.
+        if fixed != content and (target.suffix.lower() not in (".py", ".json") or data.syntax_fault(target)):
+            target.write_text(fixed, encoding="utf-8")
         return outcome.done("write_file", path=f"files/{target.relative_to((self.workdir / 'files').resolve()).as_posix()}",
-                            characters=len(content))
+                            characters=len(content), problem=data.syntax_fault(target) or None)
 
     def _recall(self, args: dict) -> str:
         from core.memory.memory_manager import search_memory

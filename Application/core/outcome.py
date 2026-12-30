@@ -16,9 +16,12 @@ import re
 
 DONE, STARTED, FAILED, UNVERIFIED = "done", "started", "failed", "unverified"
 
+# A background agent has nobody to tell, so core/tasks/tools.py puts advice of its own here.
+TELL_THE_USER = "It did not happen. Tell the user, or try another way."
+
 _ADVICE = {
     STARTED: "It has only started. Say so, and do not describe a result yet.",
-    FAILED: "It did not happen. Tell the user, or try another way.",
+    FAILED: TELL_THE_USER,
     UNVERIFIED: "Nobody has seen whether it worked. Say that, or check it, before calling it done.",
 }
 

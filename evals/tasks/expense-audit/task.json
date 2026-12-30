@@ -1,0 +1,37 @@
+{
+  "title": "Find expenses over the limit",
+  "category": "data",
+  "prompt": "expenses.csv lists expense claims and policy.md gives the limit for each category. Find every claim that is over its category's limit. A claim exactly at the limit is allowed. Save the claims that are over as violations.csv, with the same columns as expenses.csv.",
+  "checks": [
+    {
+      "kind": "csv_rows",
+      "path": "violations.csv",
+      "columns": [
+        "id",
+        "amount"
+      ],
+      "rows": [
+        [
+          "E02",
+          310
+        ],
+        [
+          "E04",
+          61.2
+        ],
+        [
+          "E06",
+          250.01
+        ],
+        [
+          "E09",
+          75.9
+        ],
+        [
+          "E10",
+          140
+        ]
+      ]
+    }
+  ]
+}

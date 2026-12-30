@@ -9,12 +9,13 @@ import json
 import re
 import threading
 import time
+import zlib
 from pathlib import Path
 
 import pytest
 
 from core import outcome
-from core.tasks import orchestrator
+from core.tasks import data, orchestrator
 from core.tasks.brain import NoModel
 from core.tasks.engine import TaskEngine
 from core.tasks.plan import failed_checks, parse_plan
@@ -192,7 +193,8 @@ def test_a_task_is_planned_done_checked_and_reported_without_help(team):
     assert {json.loads(line)["owner"] for line in log.splitlines()} == {"analyst", "general", "verifier"}
 
 
-def test_steps_that_do_not_need_each_other_run_at_the_same_time(team):
+def test_steps_that_do_not_need_each_other_run_at_the_same_time(team, monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER_ORDER", "gemini")
     together = threading.Barrier(2)
 
     def work(sid, turns, attempt):
@@ -202,6 +204,99 @@ def test_steps_that_do_not_need_each_other_run_at_the_same_time(team):
     _, task = team(Model([step("a"), step("b"), step("last", needs=["a", "b"])], work,
                          check=lambda turns: verdict("pass", ["nothing to report"])))
     assert task["status"] == "done", task["error"]
+
+
+def test_a_model_on_this_computer_gets_one_step_at_a_time(team, monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER_ORDER", "ollama")
+    monkeypatch.setattr(orchestrator.TeamRunner, "_whole_step", lambda self: None)
+    busy, most = set(), []
+
+    def work(sid, turns, attempt):
+        busy.add(sid)
+        most.append(len(busy))
+        time.sleep(0.1)
+        busy.discard(sid)
+        return say(f"{sid}: nothing to report")
+    _, task = team(Model([step("a"), step("b")], work, check=lambda turns: verdict("pass", ["nothing to report"])))
+    assert task["status"] == "done", task["error"]
+    assert most == [1, 1]
+
+
+@pytest.mark.parametrize("order, task, planned", [
+    ("ollama", "Total the sales in sales.csv and save report.md.", False),
+    ("ollama", "Total the sales and tell me the figure.", False),
+    ("ollama", "Total the sales. Save report.md and a letter in letter.md.", True),
+    ("gemini", "Total the sales in sales.csv and save report.md.", True)])
+def test_a_local_model_gets_a_job_with_one_result_whole(team, monkeypatch, order, task, planned):
+    monkeypatch.setenv("AI_PROVIDER_ORDER", order)
+    model = Model([step("write", checks=[{"kind": "file_exists", "path": "report.md"}])],
+                  lambda *_: say("nothing to report"), check=lambda turns: verdict("pass", ["nothing to report"]))
+
+    def work(system, turns, decls):
+        if "[PHASE: WORK]" in system:
+            if len(turns) == 1:
+                return use(("write_file", {"path": "report.md", "content": "nothing to report"}))
+            return say("nothing to report")
+        if "[PHASE: CHECK]" in system and len(turns) == 1:
+            model.log.append("CHECK")
+            return use(("read_file", {"path": "files/report.md"}))
+        return model(system, turns, decls)
+    _, done = team(work, task=task)
+    assert done["status"] == "done", done["error"]
+    assert ("PLAN" in model.log) is planned
+
+
+def test_a_whole_job_that_keeps_failing_is_planned_after_all(team, monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER_ORDER", "ollama")
+    model = Model([step("total")], None)
+    asked = []
+
+    def ask(system, turns, decls):
+        if "[PHASE: WORK]" in system:
+            return say("nothing to report")
+        if "[PHASE: CHECK]" in system:
+            asked.append(turns)
+            return verdict("pass", ["nothing to report"]) if "PLAN" in model.log else verdict("fail", problems=["No."])
+        return model(system, turns, decls)
+    _, task = team(ask, task="Total the sales.")
+    assert task["status"] == "done", task["error"]
+    assert model.log.count("PLAN") == 1 and task["team"]["replans"] == 1 and len(asked) >= 4
+
+
+def test_the_checker_is_told_what_belongs_to_other_steps(team):
+    model = Model([step("load"), step("write", needs=["load"])], lambda *_: say("nothing to report"),
+                  check=lambda turns: verdict("pass", ["nothing to report"]))
+    team(model)
+    first, second, whole = [opening for phase, opening in model.prompts if phase == "CHECK"]
+    assert "[OTHER STEPS" in first and "- Step write" in first and "- Step load" not in first
+    assert "- Step load" in second
+    assert "[OTHER STEPS" not in whole
+
+
+def _pdf(text):
+    """A real one-page PDF with a compressed page, as programs write them."""
+    page = zlib.compress(f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode())
+    parts = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+             b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+             b"<</Length %d/Filter/FlateDecode>>stream\n%s\nendstream" % (len(page), page),
+             b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    out, starts = b"%PDF-1.4\n", []
+    for n, part in enumerate(parts, 1):
+        starts.append(len(out))
+        out += b"%d 0 obj%s\nendobj\n" % (n, part)
+    table = b"".join(b"%010d 00000 n \n" % at for at in starts)
+    return out + b"xref\n0 6\n0000000000 65535 f \n" + table + \
+        b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % len(out)
+
+
+def test_agents_read_the_words_of_a_pdf_not_its_code(tmp_path):
+    pytest.importorskip("pypdf")
+    path = tmp_path / "notice.pdf"
+    path.write_bytes(_pdf("The movers charge 4850 dollars"))
+    assert data.read_part(path) == "The movers charge 4850 dollars"
+    path.write_bytes(_pdf(""))
+    with pytest.raises(ValueError, match="may be a scan"):
+        data.read_part(path)
 
 
 # ── Noticing its own mistakes ──
@@ -222,7 +317,7 @@ def test_code_checks_come_before_the_checker(team):
         if len(turns) == 1:
             return use(("write_file", {"path": "report.md", "content": "Total: 2450"}))
         return say("Saved.")
-    model = Model([step("r", checks=[{"kind": "file_exists", "path": "report.md"}])], work)
+    model = Model([step("r", instructions="Save report.md.", checks=[{"kind": "file_exists", "path": "report.md"}])], work)
     _, task = team(model)
     assert task["status"] == "done"
     second = [p for phase, p in model.prompts if phase == "WORK" and "WAS SENT BACK" in p][0]
@@ -260,6 +355,37 @@ def test_a_retry_that_forgets_to_save_the_file_is_reminded(team):
     assert task["status"] == "done", task["error"]
     assert steps_of(task)["totals"]["attempt"] == 2
     assert "files/totals.md still holds what was sent back" in reminders[0]
+
+
+def test_a_program_that_cannot_run_is_sent_back_even_if_the_checker_would_pass_it(team):
+    broken, good = 'def f():\n    """Half open."\n', 'def f():\n    """Closed."""\n'
+    told = []
+
+    def work(sid, turns, attempt):
+        if len(turns) == 1:
+            return use(("write_file", {"path": "f.py", "content": good if attempt == 2 else broken}))
+        told.append(results(turns)[0])
+        return say("Saved f.py.")
+
+    def careless(turns):
+        return use(("read_file", {"path": "files/f.py"})) if len(turns) == 1 else verdict("pass", ["def f():"])
+    _, task = team(Model([step("code", "general")], work, check=careless))
+    assert task["status"] == "done", task["error"]
+    assert steps_of(task)["code"]["attempt"] == 2
+    assert "f.py is not valid Python" in told[0] and "problem" not in told[1]
+
+
+def test_an_agent_is_not_told_to_break_bad_news_to_the_user(team):
+    heard = []
+
+    def work(sid, turns, attempt):
+        if len(turns) == 1:
+            return use(("read_file", {"path": "no-such-file.txt"}))
+        heard.append(results(turns)[0])
+        return say("Nothing to report.")
+    team(Model([step("a")], work, check=lambda turns: verdict("pass", ["Nothing to report"])))
+    assert heard[0].startswith("status=failed") and "no file called" in heard[0]
+    assert "Tell the user" not in heard[0] and "Correct the call" in heard[0]
 
 
 def test_a_verdict_in_plain_words_can_fail_work_but_never_pass_it(team):
@@ -363,13 +489,79 @@ def test_a_lead_that_cannot_plan_still_gets_checked_work(team):
 
 @pytest.mark.parametrize("change, said", [
     ({"id": "Not An Id!"}, "id must be short"), ({"instructions": " "}, "instructions are empty"),
-    ({"depends_on": ["ghost"]}, "does not exist"), ({"checks": [{"kind": "vibes"}]}, "kind must be one of"),
+    ({"depends_on": ["ghost"]}, "does not exist"),
     ({"checks": [{"kind": "file_exists", "path": "../x"}]}, "plain file name"),
     ({"checks": [{"kind": "min_words", "path": "a", "text": "many"}]}, "whole number"),
-    ({"id": "old"}, "already used")])
+    ({"id": "kept"}, "already used")])
 def test_what_a_plan_may_not_contain(change, said):
-    _, problems = parse_plan({"steps": [{**step("a"), **change}]}, ["analyst"], used_ids=["old"])
+    _, problems = parse_plan({"steps": [{**step("a"), **change}]}, ["analyst"], finished=["kept"], used_ids=["kept"])
     assert said in " ".join(problems)
+
+
+def test_a_new_plan_may_reuse_the_name_of_an_abandoned_step():
+    steps, problems = parse_plan({"steps": [step("read"), step("write", needs=["read", "kept"])]}, ["analyst"],
+                                 finished=["kept"], used_ids=["kept", "read"])
+    assert not problems
+    assert [(s["id"], s["depends_on"]) for s in steps] == [("read-2", []), ("write", ["read-2", "kept"])]
+
+
+def test_a_plan_does_not_check_that_the_users_own_file_was_saved():
+    """Seen live: a step that only read inputs/a.py was sent back three times for not writing it."""
+    steps, problems = parse_plan({"steps": [step("read", checks=[{"kind": "file_exists", "path": "inputs/a.py"}])]},
+                                 ["analyst"])
+    assert not problems and steps[0]["checks"] == []
+
+
+@pytest.mark.parametrize("check", [
+    {"kind": "vibes"}, {"kind": "has_columns", "path": "terms.json", "text": "client, fee"},
+    {"kind": "file_exists", "path": "never-mentioned.csv"}])
+def test_a_check_that_could_never_pass_is_left_out(check):
+    steps, problems = parse_plan({"steps": [step("a", instructions="Save terms.json.", checks=[check])]}, ["analyst"])
+    assert not problems and steps[0]["checks"] == []
+
+
+def test_a_step_cannot_take_the_file_a_later_step_must_write(team):
+    """Seen live: the first step also wrote the report, and the step meant to write it was locked out."""
+    refused = []
+
+    def work(sid, turns, attempt):
+        if sid == "read" and len(turns) == 1:
+            return use(("write_file", {"path": "report.md", "content": "Total: 1\n"}))
+        if sid == "read":
+            refused.append(results(turns)[0])
+            return say("The total is 2450.")
+        return use(("write_file", {"path": "report.md", "content": "Total: 2450\n"})) if len(turns) == 1 else \
+            say("Saved report.md.")
+
+    def check(turns):
+        if "report.md" not in turns[0]["text"].split("[FILES IT SAVED]")[1].split("[ALL")[0]:
+            return verdict("pass", ["The total is 2450"])
+        return use(("read_file", {"path": "files/report.md"})) if len(turns) == 1 else verdict("pass", ["Total: 2450"])
+    _, task = team(Model([step("read", instructions="Total the sales."),
+                          step("report", "general", needs=["read"], instructions="Write report.md.",
+                               checks=[{"kind": "file_exists", "path": "report.md"}])], work, check=check))
+    assert "is for step report to write" in refused[0]
+    assert steps_of(task)["report"]["status"] == "done" and task["status"] == "done", task["error"]
+
+
+@pytest.mark.parametrize("path, given, saved", [
+    ("a.csv", r"region,total\nNorth,5\n", "region,total\nNorth,5\n"),
+    ("a.md", "one\nC\\new", "one\nC\\new"), ("a.txt", r"See C:\new\notes", r"See C:\new\notes"),
+    ("a.py", r'print(\"hi\")\nx = 1', 'print("hi")\nx = 1'), ("b.py", r'print("a\nb")', r'print("a\nb")'),
+    ("a.json", r'{"a": "x\ny"}', r'{"a": "x\ny"}')])
+def test_line_breaks_a_model_wrote_as_text_are_put_right(tmp_path, path, given, saved):
+    """Seen live: every CSV one agent saved was a single line, and each was sent back."""
+    from core.tasks.tools import TaskTools
+    TaskTools(tmp_path, ["write_file"], log=lambda m: None).execute("write_file", {"path": path, "content": given})
+    assert (tmp_path / "files" / path).read_text(encoding="utf-8") == saved
+
+
+def test_a_quote_over_several_lines_counts_however_its_line_breaks_are_written(team):
+    def check(turns):
+        return use(("read_file", {"path": "files/totals.md"})) if len(turns) == 1 else \
+            verdict("pass", [r"# Sales\nTotal: 2450"])
+    _, task = team(Model([step("totals")], writer(), check=check))
+    assert task["status"] == "done" and steps_of(task)["totals"]["attempt"] == 1
 
 
 @pytest.mark.parametrize("text, kept", [
@@ -377,7 +569,7 @@ def test_what_a_plan_may_not_contain(change, said):
     ("Total: 120000", False), ("Best region: East", False), ("Limit 750", False)])
 def test_a_plan_cannot_demand_an_answer_it_only_guessed(text, kept):
     """Seen live: a lead that expected 120000 had correct work sent back three times."""
-    raw = step("a", instructions="Write a heading, Regional sales, then a Total: line. Limit 750.",
+    raw = step("a", instructions="In r.md, write a heading, Regional sales, then a Total: line. Limit 750.",
                checks=[{"kind": "file_contains", "path": "r.md", "text": text}, {"kind": "file_exists", "path": "r.md"}])
     steps, problems = parse_plan({"steps": [raw]}, ["analyst"], known="Report on sales. Budget: 5000")
     assert problems == [] and len(steps[0]["checks"]) == (2 if kept else 1)

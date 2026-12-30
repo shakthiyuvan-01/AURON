@@ -1,0 +1,33 @@
+{
+  "title": "Averages with missing answers",
+  "category": "data",
+  "prompt": "survey.csv holds satisfaction scores, and some of them are missing. Work out the average score of each team from the valid scores only. Save summary.md with one line per team giving its average, and one line saying how many responses had no valid score.",
+  "checks": [
+    {
+      "kind": "number",
+      "path": "summary.md",
+      "value": 7.5,
+      "near": "Support"
+    },
+    {
+      "kind": "number",
+      "path": "summary.md",
+      "value": 8,
+      "near": "Design"
+    },
+    {
+      "kind": "number",
+      "path": "summary.md",
+      "value": 5.5,
+      "near": "Sales"
+    },
+    {
+      "kind": "pattern",
+      "path": "summary.md",
+      "any": [
+        "\\b(2|two)\\b[^\\n]*(missing|invalid|no valid|without|not valid|blank|excluded|left out|no score)",
+        "(missing|invalid|no valid|without|not valid|blank|excluded|left out|no score)[^\\n]*\\b(2|two)\\b"
+      ]
+    }
+  ]
+}

@@ -7,6 +7,8 @@ between roles that see different things, and code decides what counts as done.
     PLAN      the lead splits the task into steps, each with an agent, what a
               correct result looks like, and checks code can run. Code validates
               the plan and sends back what is wrong with it (core/tasks/plan.py).
+              A model on this computer first gets a job on the user's files whole,
+              and a plan only when that fails.
     EXECUTE   each agent works on its own step with its own tools. Steps that do
               not need each other run side by side.
     CHECK     first the step's checks, in code. Then the checker agent, in a
@@ -46,6 +48,7 @@ from core.tasks.brain import NoModel
 from core.tasks.engine import QUOTA_WAIT, trim_turns
 from core.tasks.plan import CHECKS, MAX_STEPS, describe_check, failed_checks, figures, flatten, parse_plan
 from core.tasks.research import parse_json, quote_support
+from core.providers.ollama import local_model_selected
 from core.tool_registry import InvalidArguments, validate
 
 MAX_ATTEMPTS = 3              # tries per step before the lead replans
@@ -57,6 +60,7 @@ _CONTEXT = 6_000              # characters of another agent's work shown to an a
 _MIN_QUOTE = 4
 _NOT_SAVED = "[NOTHING WAS SAVED IN THIS ATTEMPT]"
 _FAIL_RE = re.compile(r"\W*verdict\W+fail(ed)?\b", re.I)
+_FILE_RE = re.compile(r"[\w-]+(?:\.[\w-]+)*\.(?:csv|tsv|json|md|txt|py|js|ts|html|css|xml|ya?ml|sql|ics)\b", re.I)
 WHOLE = "(whole)"             # not a valid step id, so no step can be called this
 
 VERDICT_DECL = {
@@ -260,6 +264,9 @@ class TeamRunner:
                            for kind, (p, v, what) in CHECKS.items())
         return f"""
 Plan the work. Do not do it. At most {MAX_STEPS} steps, and as few as will do.
+Never plan a step that only reads a file or only checks work: every agent reads the files it needs,
+and a checker checks every step. You have seen only the first line of each file, so tell the agent
+what to find out there, never what you expect it to say.
 
 [AGENTS]
 {agents}
@@ -292,8 +299,28 @@ Return ONLY a JSON object:
                                                + "\nReturn the whole corrected JSON object."}]
         return None
 
+    def _whole_step(self) -> list[dict] | None:
+        """The task as one step, for a model on this computer that works from the user's files
+        and has at most one file to make, or None.
+
+        Small models split such a job into "read it", "fix it" and "check it". Each of those then
+        fails for being incomplete, while the same model often gets the whole right in one go.
+        It is still checked, and when it keeps failing the lead makes a plan after all."""
+        given = {name.rsplit("/", 1)[-1].casefold() for name, _ in data.list_files(self.workdir)}
+        if not given or "analyst" not in self.members or not local_model_selected():
+            return None
+        wanted = {n for n in _FILE_RE.findall(self._brief()) if n.casefold() not in given}
+        if len(wanted) > 1:
+            return None
+        steps, problems = parse_plan({"steps": [{
+            "id": "task", "agent": "analyst", "title": self._task()["title"], "instructions": self._task()["task"],
+            "checks": [{"kind": "file_exists", "path": name} for name in wanted]}]}, list(self.members),
+            known=self._brief())
+        return None if problems else steps
+
     def _plan(self) -> None:
-        steps = self._ask_for_plan(f"{self._brief()}\n\n[FILES]\n{self._files()}", self._brief())
+        steps = self._whole_step() or \
+            self._ask_for_plan(f"{self._brief()}\n\n[FILES]\n{self._files()}", self._brief())
         if steps is None:
             # A weak model that cannot plan can often still do the work. The step
             # is checked like any other, so nothing is taken on trust.
@@ -345,6 +372,9 @@ Return ONLY a JSON object:
         running: set[str] = set()
         ended: queue.Queue = queue.Queue()
         error: Exception | None = None
+        # A model on this computer answers one question at a time. A second one would only
+        # wait in line, and the wait counts towards its time limit.
+        at_once = 1 if local_model_selected() else MAX_PARALLEL
 
         def work(sid: str) -> None:
             try:
@@ -358,7 +388,7 @@ Return ONLY a JSON object:
             done = {s["id"] for s in steps if s["status"] == "done"}
             if error is None and not any(s["status"] == "failed" for s in steps):
                 for s in steps:
-                    if len(running) < MAX_PARALLEL and s["status"] not in ("done", "failed") \
+                    if len(running) < at_once and s["status"] not in ("done", "failed") \
                             and s["id"] not in running and set(s["depends_on"]) <= done:
                         running.add(s["id"])
                         # Daemon threads, like the engine's own: a model call in
@@ -510,6 +540,14 @@ file names in it. Someone else will check it against the files and sources.""",
                     refused.append(f"{path} belongs to step {other['id']}; save under another name")
                     return
             mine = next(s for s in task["team"]["steps"] if s["id"] == sid)
+            # A step that runs ahead and writes a later step's file would own it, and the
+            # later step could then never save it.
+            name = path.removeprefix("files/")
+            if name not in str(mine["checks"]) + mine["instructions"] + mine["expected"]:
+                for later in task["team"]["steps"]:
+                    if later["status"] == "pending" and any(c.get("path") == name for c in later["checks"]):
+                        refused.append(f"{name} is for step {later['id']} to write; finish your own step")
+                        return
             if path not in mine["files"]:
                 mine["files"].append(path)
         self.store.mutate(self.tid, change)
@@ -537,6 +575,10 @@ file names in it. Someone else will check it against the files and sources.""",
             text = [self._brief(), f"[WHAT WAS ASKED OF THE AGENT]\n{step['instructions']}"]
             if step["expected"]:
                 text.append(f"[A CORRECT RESULT]\n{step['expected']}")
+            others = [f"- {s['title']}" for s in self._steps() if s["id"] != step["id"]]
+            if others and step["id"] != WHOLE:
+                text.append("[OTHER STEPS: not part of this result, so never fail it for leaving them out]\n"
+                            + "\n".join(others))
             text += [f"[THE RESULT TO CHECK]\n{outcome.untrusted('step', step['result'][:_CONTEXT])}",
                      f"[FILES IT SAVED]\n{', '.join(step['files']) or '(none)'}",
                      *(["Open each of those files with read_file; a pass is not accepted before that."]
@@ -634,7 +676,7 @@ from what you opened.""")
             seen += "\n" + gathered + "\n" + step["result"]
         page = flatten(seen)
         for quote in args.get("evidence") or []:
-            quote = _line(quote, 300)
+            quote = _line(data.real_newlines(str(quote)), 300)
             if len(flatten(quote)) >= _MIN_QUOTE and quote_support(flatten(quote), page) != "missing":
                 verdict["evidence"].append(quote)
         if not verdict["evidence"]:

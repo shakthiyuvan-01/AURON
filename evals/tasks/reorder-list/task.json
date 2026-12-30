@@ -1,0 +1,25 @@
+{
+  "title": "Items to reorder, as JSON",
+  "category": "data",
+  "prompt": "Use inventory.csv. An item needs reordering when its stock is below its reorder_level. Save reorder.json: a JSON list with one object for each item that needs reordering, in the order of the file, with the keys \"sku\" and \"short\", where short is reorder_level minus stock.",
+  "checks": [
+    {
+      "kind": "json",
+      "path": "reorder.json",
+      "value": [
+        {
+          "sku": "A10",
+          "short": 6
+        },
+        {
+          "sku": "A12",
+          "short": 22
+        },
+        {
+          "sku": "A14",
+          "short": 7
+        }
+      ]
+    }
+  ]
+}

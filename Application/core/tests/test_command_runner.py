@@ -1,6 +1,7 @@
 """Commands run only after a press on screen, exactly as shown, without AURON's keys."""
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -44,7 +45,8 @@ def ran(monkeypatch):
     def run(argv, **kw):
         calls.append((argv, kw))
         return subprocess.CompletedProcess(argv, 0, "hello\n", "")
-    monkeypatch.setattr(cr.subprocess, "run", run)
+    # Only for this tool: a background thread left by another test may be starting programs too.
+    monkeypatch.setattr(cr, "subprocess", SimpleNamespace(**{**vars(subprocess), "run": run}))
     return calls
 
 

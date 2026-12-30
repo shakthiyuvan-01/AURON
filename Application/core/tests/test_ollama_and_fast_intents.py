@@ -59,6 +59,18 @@ class OllamaHelperTests(unittest.TestCase):
         self.assertEqual(names, ["open_app", "weather_report"])  # fixed core order; unrelated dropped
         self.assertLess(len(chosen[0]["function"]["description"]), 260)
 
+    def test_a_background_agent_keeps_all_its_tools(self):
+        from core.tasks import agents
+        from core.tasks.orchestrator import VERDICT_DECL
+        profiles = agents.load([Path(__file__).resolve().parents[2] / "agents"])
+        with mock.patch.dict(os.environ):
+            os.environ.pop("OLLAMA_MAX_TOOLS", None)
+            for name in ("analyst", "general", "verifier"):
+                names = [*profiles[name].tools, *([VERDICT_DECL["name"]] if name == "verifier" else [])]
+                chosen = OllamaProvider.select_tools([{"role": "user", "content": "Add up the sales."}],
+                                                     [_tool(n) for n in names])
+                self.assertEqual([t["function"]["name"] for t in chosen], names)
+
     def test_to_ollama_converts_tool_history(self):
         history = [
             {"role": "user", "content": "weather?"},
@@ -82,6 +94,23 @@ class OllamaHelperTests(unittest.TestCase):
         self.assertEqual(call["function"]["name"], "open_app")
         self.assertEqual(json.loads(call["function"]["arguments"]), {"app_name": "notepad"})
         self.assertEqual(message["content"], "")
+
+    def test_a_malformed_tool_call_is_asked_for_again(self):
+        bad = mock.Mock(status_code=500, text='{"error":"llama-server returned invalid tool call arguments"}')
+        good = mock.Mock(status_code=200)
+        good.json.return_value = {"message": {"role": "assistant", "content": "ok"}}
+        for replies, tools, works in (([bad, good], [_tool("open_app")], True),
+                                      ([bad, bad], [_tool("open_app")], False),
+                                      ([bad], None, False)):
+            provider = OllamaProvider()
+            with mock.patch.object(provider, "_post_chat", side_effect=replies) as post, \
+                    mock.patch.object(provider, "capabilities", return_value=set()):
+                if works:
+                    self.assertEqual(provider._chat_request([], None, 10, 0, tools)["content"], "ok")
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "Ollama 500"):
+                        provider._chat_request([], None, 10, 0, tools)
+            self.assertEqual(post.call_count, len(replies))
 
 
 class ProviderOrderTests(unittest.TestCase):

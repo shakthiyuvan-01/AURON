@@ -12,7 +12,9 @@ from __future__ import annotations
 import ast
 import csv
 import io
+import json
 import operator
+import re
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -21,6 +23,7 @@ OPERATIONS = ("count", "sum", "mean", "min", "max")
 MAX_READ = 20_000             # characters returned by one read
 MAX_BYTES = 20_000_000
 MAX_GROUPS = 200
+DOCUMENTS = {".pdf": b"%PDF", ".docx": b"PK", ".pptx": b"PK"}     # how such a file really starts
 
 
 def find_file(workdir: Path, name: str) -> Path:
@@ -47,12 +50,50 @@ def list_files(workdir: Path) -> list[tuple[str, int]]:
 
 
 def read_text(path: Path) -> str:
+    """The words in a file. For a PDF, Word or PowerPoint file that is the text a reader sees."""
     if path.stat().st_size > MAX_BYTES:
         raise ValueError("that file is larger than 20 MB")
     raw = path.read_bytes()
+    if raw.startswith(DOCUMENTS.get(path.suffix.lower(), b"\0")):
+        return _document_text(path)
     if b"\0" in raw[:4096]:
         raise ValueError("that is not a text file")
     return raw.decode("utf-8-sig", errors="replace")
+
+
+def _document_text(path: Path) -> str:
+    from actions.file_processor import document_text
+    try:
+        text = document_text(path)
+    except Exception as e:               # a damaged file, or the library for it is missing
+        raise ValueError(f"{path.name} cannot be read: {e}") from e
+    if not text.strip():
+        raise ValueError(f"{path.name} has no text in it; it may be a scan")
+    return text
+
+
+def syntax_fault(path: Path) -> str:
+    """Why a program or a JSON file cannot be read by a computer, or "" when it can.
+    Nothing is run: Python files are only parsed."""
+    try:
+        if path.suffix.lower() == ".py":
+            ast.parse(read_text(path))
+        elif path.suffix.lower() == ".json":
+            json.loads(read_text(path))
+    except SyntaxError as e:
+        return f"{path.name} is not valid Python: {e.msg}, line {e.lineno}"
+    except (ValueError, RecursionError, MemoryError) as e:
+        return f"{path.name} cannot be read: {e}"
+    return ""
+
+
+def real_newlines(text: str) -> str:
+    """Text whose line breaks a model wrote as the two characters \\ and n, put right.
+    Small models do that in tool calls. Text that has real line breaks is left alone,
+    and so is a line with a Windows path in it, like C:\\new."""
+    if "\n" in text or "\\n" not in text or re.search(r"\b[A-Za-z]:\\", text):
+        return text
+    return text.replace("\\r", "").replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"')
 
 
 def read_part(path: Path, offset: int = 0) -> str:

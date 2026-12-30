@@ -1,0 +1,10 @@
+region,product,units,revenue
+North,Lamp,12,1440
+South,Lamp,7,840
+North,Chair,5,2250
+East,Desk,3,2700
+South,Chair,9,4050
+East,Lamp,20,2400
+North,Desk,2,1800
+South,Desk,4,3600
+East,Chair,6,2700

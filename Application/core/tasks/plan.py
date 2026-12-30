@@ -47,22 +47,26 @@ def figures(text: str) -> set[str]:
 
 
 def _is_guess(check: dict, step: dict, known: str) -> bool:
-    """Whether a check asks for words the planner cannot know will be there.
+    """Whether a check asks for something the planner cannot know will be there.
 
     A plan is made before the work, yet models like to fill in the answer they
     expect. Correct work would then fail for not matching a guess. So the text
     must be in the task or in what the agent was told to write, and any figure
-    in it must come from the task (or from finished steps), not from the plan."""
+    in it must come from the task (or from finished steps), not from the plan.
+    In the same way a file must have been asked for by name."""
+    told = flatten(" ".join((known, step["instructions"], step["expected"])))
+    if "path" in check and flatten(check["path"].rsplit("/", 1)[-1]) not in told:
+        return True
     if not check["kind"].endswith("_contains"):
         return False
     text = flatten(check["text"]).lstrip("#* ")
-    told = flatten(" ".join((known, step["instructions"], step["expected"])))
     return text not in told or not figures(text) <= figures(known)
 
 
 def _check(raw, where: str, problems: list[str]) -> dict | None:
+    """One check as code will run it, or None. A check that could never be run, or never
+    pass, is left out without rejecting the plan: the checker agent judges every step anyway."""
     if not isinstance(raw, dict) or raw.get("kind") not in CHECKS:
-        problems.append(f"{where}: a check's kind must be one of {', '.join(CHECKS)}")
         return None
     needs_path, needs_value, _ = CHECKS[raw["kind"]]
     out = {"kind": raw["kind"]}
@@ -72,6 +76,10 @@ def _check(raw, where: str, problems: list[str]) -> dict | None:
             problems.append(f"{where}: check {raw['kind']} needs a path, as a plain file name")
             return None
         out["path"] = path
+        if path.startswith("inputs/"):
+            return None               # the user's own file: no step can write it, so there is nothing to check
+        if raw["kind"] in ("min_rows", "has_columns") and path.lower().endswith((".json", ".md", ".txt", ".py")):
+            return None               # not a table
     if needs_value:
         value = raw.get("text", raw.get("value"))
         if isinstance(value, list):
@@ -85,9 +93,14 @@ def _check(raw, where: str, problems: list[str]) -> dict | None:
     return out
 
 
+def _unused(sid: str, taken) -> str:
+    return next(name for n in range(2, 1000) if (name := f"{sid[:20]}-{n}") not in taken)
+
+
 def parse_plan(raw, agents, finished=(), used_ids=(), known="") -> tuple[list[dict], list[str]]:
     """(steps, problems). `finished` are ids a step may depend on; `used_ids` may
-    not be given to a new step. Steps are usable only when problems is empty.
+    not be given to a new step: one that repeats the id of an abandoned step is
+    renamed, along with what depends on it. Steps are usable only when problems is empty.
     `known` is the task's own text: checks that guess beyond it are dropped,
     and the checker agent judges that part instead."""
     problems: list[str] = []
@@ -98,6 +111,7 @@ def parse_plan(raw, agents, finished=(), used_ids=(), known="") -> tuple[list[di
         problems.append(f"use at most {MAX_STEPS} steps")
     steps: list[dict] = []
     ids: set[str] = set()
+    renamed: dict[str, str] = {}
     for n, item in enumerate(items[:MAX_STEPS], 1):
         if not isinstance(item, dict):
             problems.append(f"step {n} is not an object")
@@ -106,7 +120,10 @@ def parse_plan(raw, agents, finished=(), used_ids=(), known="") -> tuple[list[di
         where = f"step {sid}"
         if not _ID_RE.match(sid):
             problems.append(f"step {n}: id must be short, lowercase letters, digits, - or _")
-        if sid in ids or sid in used_ids:
+        if sid in used_ids and sid not in finished and sid not in renamed:
+            renamed[sid] = _unused(sid, {*used_ids, *ids})
+            sid = renamed[sid]
+        elif sid in ids or sid in used_ids:
             problems.append(f"{where}: that id is already used; pick another")
         ids.add(sid)
         agent = str(item.get("agent") or "").strip().lower()
@@ -129,6 +146,7 @@ def parse_plan(raw, agents, finished=(), used_ids=(), known="") -> tuple[list[di
         steps[-1]["checks"] = [c for c in checks if not _is_guess(c, steps[-1], known)]
     known = ids | set(finished)
     for step in steps:
+        step["depends_on"] = [renamed.get(dep, dep) for dep in step["depends_on"]]
         for dep in step["depends_on"]:
             if dep not in known:
                 problems.append(f"step {step['id']}: depends on {dep!r}, which does not exist")
@@ -159,6 +177,8 @@ def failed_checks(step: dict, workdir: Path) -> list[str]:
     for path in step.get("files") or []:
         if not (Path(workdir) / path).is_file():
             out.append(f"{path} was written but is no longer there")
+        elif fault := data.syntax_fault(Path(workdir) / path):
+            out.append(f"{fault}. Save it again, corrected.")
     for check in step.get("checks") or []:
         try:
             problem = _run_check(check, step, Path(workdir))
