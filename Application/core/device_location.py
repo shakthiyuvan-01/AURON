@@ -31,7 +31,7 @@ _remembered: dict | None = None
 
 
 def _get_json(url: str, timeout: float = 3.0) -> dict:
-    with urllib.request.urlopen(urllib.request.Request(url, headers=_HEADERS), timeout=timeout) as r:
+    with urllib.request.urlopen(urllib.request.Request(url, headers=_HEADERS), timeout=timeout) as r:  # fixed https addresses  # nosec B310  # nosemgrep: dynamic-urllib-use-detected
         return json.loads(r.read().decode("utf-8"))
 
 

@@ -183,7 +183,7 @@ class NeuralMemory:
         with self.store._lock:
             marks = ",".join("?" * len(kinds))
             rows = self.store._conn.execute(
-                f"SELECT id FROM memories WHERE kind IN ({marks})", kinds).fetchall()
+                f"SELECT id FROM memories WHERE kind IN ({marks})", kinds).fetchall()  # only question marks  # nosec B608
         return np.fromiter((r[0] for r in rows), dtype=np.int64, count=len(rows))
 
     def search(self, query: str, k: int = 8, kinds: list[str] | None = None,

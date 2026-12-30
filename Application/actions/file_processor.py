@@ -401,11 +401,14 @@ def handle_json(path: Path, action: str, args: dict) -> str:
             return f"Saved {len(data)} rows as {out.name}."
     elif action == "validate":
         if path.suffix.lower() == ".xml":
-            import xml.etree.ElementTree as ET
+            from defusedxml import DefusedXmlException
+            from defusedxml.ElementTree import ParseError, fromstring
             try:
-                ET.fromstring(raw)
+                fromstring(raw)
                 return f"{path.name} is well-formed XML."
-            except ET.ParseError as e:
+            except DefusedXmlException:
+                return f"{path.name} defines its own entities, which can hide an attack, so I didn't open it."
+            except ParseError as e:
                 return f"{path.name} isn't well-formed XML: {e}."
     prompt = _instruction(args, f"Explain what this {path.suffix.lstrip('.').upper()} data contains and its structure.")
     return _deliver(path, "analysis", ask(f"{prompt}\n\n{raw[:_TEXT_LIMIT]}"), args.get("save", True))
@@ -530,7 +533,7 @@ def handle_archive(path: Path, action: str, args: dict) -> str:
         dest.mkdir(parents=True, exist_ok=True)
         if is_zip:
             with zipfile.ZipFile(path) as z:      # zipfile drops ../ and absolute paths
-                z.extractall(dest)
+                z.extractall(dest)  # nosec B202
         else:
             with tarfile.open(path) as t:
                 t.extractall(dest, filter="data")  # refuses paths that escape dest

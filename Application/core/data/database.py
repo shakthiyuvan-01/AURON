@@ -182,7 +182,7 @@ class Database:
         set_clause = ", ".join(f"{k} = ?" for k in updates)
         values = list(updates.values()) + [task_id]
         conn = self.connect()
-        conn.execute(f"UPDATE tasks SET {set_clause} WHERE id = ?", values)
+        conn.execute(f"UPDATE tasks SET {set_clause} WHERE id = ?", values)  # column names come from `allowed`  # nosec B608
         conn.commit()
         return self.get_task(task_id)
 

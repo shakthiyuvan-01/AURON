@@ -48,6 +48,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from core.secret_store import environment_without_secrets
+
 _GUIDE_FILES = ("AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", ".github/CONTRIBUTING.md",
                 ".cursorrules", ".github/copilot-instructions.md")
 _GUIDE_CHARS = 40_000
@@ -353,7 +355,7 @@ def project_guide(folder: Path, stack: dict | None = None) -> str:
 def fingerprint(folder: Path) -> str:
     """Changes when files are added, removed or resized — the cue to re-learn
     a project, without reading every byte of it."""
-    h = hashlib.sha1()
+    h = hashlib.sha256()
     for p in sorted(_walk(folder, 5000)):
         try:
             h.update(f"{p.relative_to(folder).as_posix()}:{p.stat().st_size}\n".encode())
@@ -471,7 +473,7 @@ def runtime_problems(folder: Path, written: dict[str, str], originals: dict[str,
     if not imports and not plugin_runs:
         return {}
 
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", PYTHONIOENCODING="utf-8",
+    env = environment_without_secrets(QT_QPA_PLATFORM="offscreen", PYTHONIOENCODING="utf-8",
                OPENBLAS_NUM_THREADS="1", PYTHONDONTWRITEBYTECODE="1")
     limit = min(timeout, 30 + 10 * len(plugin_runs))
     try:
@@ -555,7 +557,7 @@ def run_tests(folder: Path, stack: dict) -> dict | None:
     cmd = stack.get("test_cmd")
     if not cmd:
         return None
-    env = dict(os.environ, CI="1", PYTHONDONTWRITEBYTECODE="1", QT_QPA_PLATFORM="offscreen",
+    env = environment_without_secrets(CI="1", PYTHONDONTWRITEBYTECODE="1", QT_QPA_PLATFORM="offscreen",
                PYTHONIOENCODING="utf-8")
     try:
         r = subprocess.run(cmd, cwd=str(folder), env=env, capture_output=True, text=True,
