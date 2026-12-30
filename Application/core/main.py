@@ -1,7 +1,6 @@
 import asyncio
 import re
 import threading
-import json
 import sys
 import traceback
 import concurrent.futures
@@ -76,41 +75,16 @@ sys.stderr = _safe_stream(sys.stderr)
 from google.genai import types
 from core.ui import JarvisUI
 from core.memory.memory_manager import append_chat
-from core.memory.memory_tool import memory_tool as new_memory_tool, session_search_tool
 
-from actions.file_processor import file_processor
-from actions.flight_finder     import flight_finder
 from actions.open_app          import open_app
-from actions.weather_report    import weather_action
-from actions.send_message      import send_message
-from actions.reminder          import reminder
-from actions.computer_settings import computer_settings
 from core import push_to_talk
-from actions.youtube_video     import youtube_video
-from actions.desktop           import desktop_control
-from actions.browser_control   import browser_control
-from actions.file_controller   import file_controller
-from actions.web_search        import web_search as web_search_action
-from actions.computer_control  import computer_control
-from actions.game_updater      import game_updater
-from actions.system_monitor    import SystemMonitor, get_system_status
-from actions.folder_analyzer     import analyze_folder
+from actions.system_monitor    import SystemMonitor
 from actions.project_review      import review_project
-from actions.ppt_builder         import create_presentation
-from actions.clipboard_manager   import clipboard, start_clipboard_watch
-from actions.command_runner      import run_command
-from actions.discord_control     import discord_send, start_discord_bot
-from actions.telegram_control    import telegram_send, start_telegram_bot
-from actions.scheduler           import scheduler, start_scheduler
-from actions.slack_control       import slack_send, start_slack_bot
-from actions.image_generator    import image_generator
-from actions.content_writer     import content_writer
-from actions.rss_collector     import rss_collector
-from actions.web_scraper       import web_scraper
-from actions.content_drafter   import content_drafter
-from actions.expense_tracker   import expense_tracker
-from actions.task_manager      import task_manager
-from core.self_repair         import auto_heal
+from actions.clipboard_manager   import start_clipboard_watch
+from actions.discord_control     import start_discord_bot
+from actions.telegram_control    import start_telegram_bot
+from actions.scheduler           import start_scheduler
+from actions.slack_control       import start_slack_bot
 from core import telemetry
 from core.supervisor import keep_running
 
@@ -119,20 +93,15 @@ from core.services.background_tasks import BackgroundTaskManager
 from actions.proactive import ProactiveEngine
 
 # ── Light AURON imports (used at module init) ────────────────────────
-from actions.daily_briefing      import compile_daily_briefing
-from actions.music_control       import music_control as _music_control
-from actions.pc_health           import system_diagnostics as _system_diagnostics
 
 # ── The assistant's own parts (see core/assistant/__init__.py) ───────────────
 from core.assistant.background import Background
 from core.assistant.chat import Chat
 from core.assistant.context import API_CONFIG_PATH, BASE_DIR, _personalize, _user_name
 from core.assistant.listening import Listening
+from core.assistant.live_tools import LiveTools
 from core.assistant.speech import Speech
-from core.assistant.tool_declarations import (
-    TOOL_DECLARATIONS, _GLOBE_TOOL, _HANDLER_TOOLS, _LEARNED_RULES_TOOL, _LIVE_INFO_TOOL,
-    _NASA_WALLPAPER_TOOL, _WORKSPACE_SNAPSHOT_TOOL, _load_ingested_tools,
-)
+from core.assistant.tool_declarations import TOOL_DECLARATIONS, _load_ingested_tools
 
 try:
     # HTTPS that also trusts certifi's roots, so a Windows certificate store that
@@ -255,6 +224,7 @@ class JarvisLive(Speech, Listening, Chat, Background):
         self._smart_home       = None
         self._workspace_store  = None
         self._meeting_assistant = None
+        self._live_tools       = None
 
         # ── Hand gesture control ──────────────────────────────────────────
         self._gesture_service = None
@@ -935,730 +905,31 @@ class JarvisLive(Speech, Listening, Chat, Background):
 
     @telemetry.timed_tool
     async def _execute_tool(self, fc) -> types.FunctionResponse:
-        name = fc.name
-        from core.tool_arguments import fit_call
-        try:
-            args = fit_call(TOOL_DECLARATIONS, name, dict(fc.args or {}))
-        except ValueError as e:
-            print(f"[JARVIS] 🔧 {name} refused: {e}")
-            return types.FunctionResponse(id=fc.id, name=name, response={"result": str(e)})
-
+        """Run one tool the AI asked for. What each does is in core/assistant/live_tools.py."""
+        name, args = fc.name, dict(fc.args or {})
         # Names only: the values can be messages, file contents or an API key.
         print(f"[JARVIS] 🔧 {name}  ({', '.join(args)})")
         self.ui.set_state("THINKING")
-
-        if name == "save_memory":
-            # Legacy compatibility — delegate to new memory tool
-            category = args.get("category", "notes")
-            key      = args.get("key", "")
-            value    = args.get("value", "")
-            if key and value:
-                target = "user" if category in ("identity", "preferences", "relationships") else "memory"
-                new_memory_tool(action="add", target=target, content=f"{key}: {value}")
-                print(f"[Memory] 💾 save_memory → {target}/{key} = {value}")
-            if not self.ui.muted:
-                self.ui.set_state("LISTENING")
-            return types.FunctionResponse(
-                id=fc.id, name=name,
-                response={"result": "ok", "silent": True}
-            )
-
-        if name == "memory":
-            result_json = new_memory_tool(**args)
-            if not self.ui.muted:
-                self.ui.set_state("LISTENING")
-            return types.FunctionResponse(
-                id=fc.id, name=name,
-                response=json.loads(result_json)
-            )
-
-        if name == "session_search":
-            result_json = session_search_tool(
-                query=args.get("query", ""),
-                limit=args.get("limit", 10),
-            )
-            if not self.ui.muted:
-                self.ui.set_state("LISTENING")
-            return types.FunctionResponse(
-                id=fc.id, name=name,
-                response=json.loads(result_json)
-            )
-
-        if name == "neural_memory":
-            from core.neural_memory import get_memory
-            from core.neural_memory.tool import run as run_neural_memory
-
-            def _open_memory_window():
-                from core.neural_memory.window import MemoryWindow
-                MemoryWindow.open()
-
-            response = await asyncio.to_thread(
-                run_neural_memory, get_memory(), dict(args), _open_memory_window)
-            if not self.ui.muted:
-                self.ui.set_state("LISTENING")
-            return types.FunctionResponse(id=fc.id, name=name, response=response)
-
-        loop   = asyncio.get_event_loop()
-        result = "Done."
-
-        try:
-            if name == "open_app":
-                r = await loop.run_in_executor(None, lambda: open_app(parameters=args, response=None, player=self.ui))
-                result = r or f"Opened {args.get('app_name')}."
-
-            elif name == "weather_report":
-                r = await loop.run_in_executor(None, lambda: weather_action(parameters=args, player=self.ui))
-                result = r or "Weather delivered."
-                if result.startswith("Showing the weather"):
-                    # The tool opens a forecast page; no figures come back. Saying so
-                    # keeps smaller models from inventing a temperature.
-                    result += (" The forecast is open on screen. No temperature or "
-                               "conditions were returned, so do not state any.")
-
-            elif name == "browser_control":
-                r = await loop.run_in_executor(None, lambda: browser_control(parameters=args, player=self.ui))
-                result = r or "Done."
-
-            elif name == "file_controller":
-                action = (args.get("action") or "").strip().lower()
-                if action == "delete":
-                    target = str(args.get("name") or args.get("path") or "the selected item")
-                    result = self._request_user_confirmation(
-                        "Move this item to the Trash?" if sys.platform == "darwin"
-                        else "Move this item to the Recycle Bin?",
-                        "Delete file or folder",
-                        target,
-                        run=lambda a=dict(args): file_controller(parameters=a, player=self.ui),
-                    )
-                elif action == "organize_desktop":
-                    result = self._request_user_confirmation(
-                        "Organize the desktop files?",
-                        "This will move desktop files into type-based folders. Existing folders and shortcuts stay in place.",
-                        "You can undo the file moves from AURON's Undo panel.",
-                        run=lambda a=dict(args): file_controller(parameters=a, player=self.ui),
-                    )
-                else:
-                    r = await loop.run_in_executor(None, lambda: file_controller(parameters=args, player=self.ui))
-                    result = r or "Done."
-
-            elif name == "project_review":
-                r = await loop.run_in_executor(
-                    None,
-                    lambda: review_project(parameters=args, player=self.ui),
-                )
-                result = r or "Project review completed."
-                if r and "Project:" in r and hasattr(self.ui, "show_content"):
-                    self.ui.show_content("PROJECT REVIEW", r)
-
-            elif name == "code_project":
-                from actions.code_project import code_project as _code_project
-                result = await loop.run_in_executor(
-                    None,
-                    lambda: _code_project(parameters=args, player=self.ui, speak=self.speak),
-                )
-
-            elif name == "build_project":
-                from actions.dev_agent import dev_agent as _dev_agent
-                detail = str(args.get("description") or args.get("task") or "Build project")[:4000]
-                result = self._request_user_confirmation(
-                    "Build and run this project?", "Build project", detail,
-                    run=lambda a=dict(args): _dev_agent(
-                        parameters=a, player=self.ui, speak=self.speak
-                    ) or "Done.",
-                )
-
-            elif name == "send_message":
-                detail = (
-                    f"Platform: {args.get('platform', 'WhatsApp')}\n"
-                    f"Recipient: {args.get('receiver', '')}\n\n"
-                    f"Message:\n{args.get('message_text', '')}"
-                )
-                result = self._request_user_confirmation(
-                    "Send this message?", "Send message", detail,
-                    run=lambda a=dict(args): send_message(
-                        parameters=a, response=None, player=self.ui, session_memory=None
-                    ),
-                )
-
-            elif name == "reminder":
-                r = await loop.run_in_executor(None, lambda: reminder(parameters=args, response=None, player=self.ui))
-                result = r or "Reminder set."
-
-            elif name == "youtube_video":
-                r = await loop.run_in_executor(None, lambda: youtube_video(parameters=args, response=None, player=self.ui))
-                result = r or "Done."
-
-            elif name in ("youtube_account", "instagram_account"):
-                result = await self._run_social_tool(name, args)
-
-            elif name == "generate_images":
-                r = await loop.run_in_executor(None, lambda: image_generator(parameters=args, response=None, player=self.ui, speak=self.speak))
-                result = r or "Done."
-
-            elif name == "write_content":
-                r = await loop.run_in_executor(None, lambda: content_writer(parameters=args, response=None, player=self.ui, speak=self.speak))
-                result = r or "Done."
-
-            elif name == "collect_rss":
-                r = await loop.run_in_executor(None, lambda: rss_collector(parameters=args, response=None, player=self.ui, speak=self.speak))
-                result = r or "Done."
-
-            elif name == "scrape_web":
-                r = await loop.run_in_executor(None, lambda: web_scraper(parameters=args, response=None, player=self.ui, speak=self.speak))
-                result = r or "Done."
-
-            elif name == "draft_content":
-                r = await loop.run_in_executor(None, lambda: content_drafter(parameters=args, response=None, player=self.ui, speak=self.speak))
-                result = r or "Done."
-
-            elif name == "read_gmail":
-                from core.composio_integration import read_recent_gmail
-                r = await loop.run_in_executor(
-                    None, lambda: read_recent_gmail(args.get("count", 5))
-                )
-                result = r or "Done."
-
-            elif name == "track_expenses":
-                r = await loop.run_in_executor(None, lambda: expense_tracker(parameters=args, response=None, player=self.ui, speak=self.speak))
-                result = r or "Done."
-
-            elif name == "task_manager":
-                r = await loop.run_in_executor(None, lambda: task_manager(parameters=args, response=None, player=self.ui, speak=self.speak))
-                result = r or "Done."
-
-            elif name == "auto_heal":
-                action = args.get("action", "heal")
-                r = await loop.run_in_executor(
-                    None,
-                    lambda: auto_heal(parameters=args, player=self.ui, speak=self.speak)
-                )
-                result = r or f"Self-repair {action} finished."
-
-            elif name == "screen_process":
-                # JARVIS-style vision: capture screen/camera, analyze through the
-                # MAIN brain, SPEAK the answer and remember what was seen.
-                q_text = (args.get("text") or args.get("user_text") or
-                          "What do you see? Describe it briefly.").strip()
-                ang = (args.get("angle") or "screen").lower().strip()
-                try:
-                    from actions.screen_processor import vision_text
-                    captured = vision_text(angle=ang, question=q_text, speak=self.speak)
-                    # Remember what AURON saw (JARVIS memory).
-                    try:
-                        self._log_seen(ang, q_text, captured)
-                    except Exception:
-                        pass
-                    result = captured or "I looked but couldn't interpret what I saw."
-                except Exception as e:
-                    result = f"Vision error: {e}"
-                    self.ui.write_log(f"ERR: Screen vision failed: {e}")
-
-            elif name == "slack_send":
-                result = self._request_user_confirmation(
-                    "Send this Slack message?", "Send message",
-                    str(args.get("message", ""))[:4000],
-                    run=lambda a=dict(args): slack_send(parameters=a, response=None, player=self.ui),
-                )
-
-            elif name == "scheduler":
-                r = await loop.run_in_executor(None, lambda: scheduler(parameters=args, response=None, player=self.ui))
-                result = r or "Done."
-
-            elif name == "telegram_send":
-                result = self._request_user_confirmation(
-                    "Send this Telegram message?", "Send message",
-                    str(args.get("message") or args.get("text") or "")[:4000],
-                    run=lambda a=dict(args): telegram_send(parameters=a, response=None, player=self.ui),
-                )
-
-            elif name == "discord_send":
-                result = self._request_user_confirmation(
-                    "Send this Discord message?", "Send message",
-                    str(args.get("message", ""))[:4000],
-                    run=lambda a=dict(args): discord_send(parameters=a, response=None, player=self.ui),
-                )
-
-            elif name == "run_command":
-                result = run_command(parameters=args)      # asks on screen before it runs
-
-            elif name == "clipboard":
-                r = await loop.run_in_executor(None, lambda: clipboard(parameters=args, response=None, player=self.ui))
-                result = r or "Done."
-
-            elif name == "create_presentation":
-                r = await loop.run_in_executor(None, lambda: create_presentation(parameters=args, response=None, player=self.ui))
-                result = r or "Done."
-
-            elif name == "analyze_folder":
-                r = await loop.run_in_executor(None, lambda: analyze_folder(parameters=args, response=None, player=self.ui))
-                result = r or "Done."
-
-            elif name == "read_emails":
-                from core.composio_integration import read_recent_gmail
-                r = await loop.run_in_executor(
-                    None, lambda: read_recent_gmail(args.get("count", 5))
-                )
-                result = r or "Done."
-
-            elif name == "computer_settings":
-                r = await loop.run_in_executor(None, lambda: computer_settings(parameters=args, response=None, player=self.ui))
-                result = r or "Done."
-
-            elif name == "desktop_control":
-                action = (args.get("action") or "").strip().lower()
-                # Free-form tasks ask for confirmation inside desktop_control,
-                # once the exact steps are known.
-                if action in {"organize", "clean"}:
-                    title = {
-                        "organize": "Organize desktop files?",
-                        "clean": "Move desktop files into an archive?",
-                    }[action]
-                    approved_args = dict(args)
-                    if action == "organize":
-                        from actions.desktop import (
-                            describe_desktop_plan, plan_desktop_organization,
-                        )
-                        plan = plan_desktop_organization(args.get("mode", "by_type"))
-                        if not plan:
-                            result = "There are no desktop files to organize."
-                            plan = None
-                        else:
-                            detail = describe_desktop_plan(plan)
-                            approved_args["_approval_plan"] = plan
-                    else:
-                        from actions.desktop import plan_desktop_clean
-                        archive_dir, files = plan_desktop_clean()
-                        if not files:
-                            result = f"There are no files to archive from {archive_dir.parent}."
-                            files = None
-                        else:
-                            detail = (
-                                f"{len(files)} files into 1 folder:\n{archive_dir.name}\n\n"
-                                + "\n".join(source.name for source, _folder in files[:12])
-                            )
-                            if len(files) > 12:
-                                detail += f"\n…and {len(files) - 12} more files."
-                            approved_args["_approval_clean_plan"] = (archive_dir, files)
-                    if (action == "organize" and plan) or (action == "clean" and files):
-                        result = self._request_user_confirmation(
-                            title, "Desktop action", detail,
-                            run=lambda a=approved_args: desktop_control(parameters=a, player=self.ui),
-                        )
-                else:
-                    r = await loop.run_in_executor(None, lambda: desktop_control(parameters=args, player=self.ui))
-                    result = r or "Done."
-
-            elif name == "web_search":
-                r = await loop.run_in_executor(None, lambda: web_search_action(parameters=args, player=self.ui))
-                result = r or "Done."
-                # Mirror substantial results to the on-screen content panel
-                if r and len(r) > 120:
-                    mode  = args.get("mode", "search").upper()
-                    query = args.get("query") or ", ".join(args.get("items", []))
-                    label = f"{mode} — {query[:38]}" if query else mode
-                    self.ui.show_content(label, r)
-            elif name == "file_processor":
-                if not args.get("file_path") and self.ui.current_file:
-                    args["file_path"] = self.ui.current_file
-                r = await loop.run_in_executor(
-                    None,
-                    lambda: file_processor(parameters=args, player=self.ui, speak=self.speak)
-                )
-                result = r or "Done."
-
-            elif name == "computer_control":
-                r = await loop.run_in_executor(None, lambda: computer_control(parameters=args, player=self.ui))
-                result = r or "Done."
-
-            elif name == "game_updater":
-                def _update_games(a=dict(args)):
-                    return game_updater(parameters=a, player=self.ui, speak=self.speak) or "Done."
-                if str(args.get("shutdown_when_done", "")).strip().lower() == "true":
-                    result = self._request_user_confirmation(
-                        "Shut down this computer after the update?", "Update games, then shut down",
-                        f"Game: {args.get('game_name') or 'all games'}\n"
-                        "The computer turns off when the download ends. Unsaved work will be lost.",
-                        run=_update_games,
-                    )
-                else:
-                    result = await loop.run_in_executor(None, _update_games)
-
-            elif name == "flight_finder":
-                r = await loop.run_in_executor(None, lambda: flight_finder(parameters=args, player=self.ui))
-                result = r or "Done."
-
-            elif name == "system_status":
-                r = await loop.run_in_executor(None, get_system_status)
-                result = str(r)
-
-            elif name == "shutdown_assistant":
-                def _shutdown_after_approval():
-                    self.ui.write_log("SYS: Shutdown requested.")
-                    self.speak("Goodbye, Yuvan.")
-                    threading.Thread(target=self._quit_after_goodbye, daemon=True).start()
-                    return "AURON is shutting down."
-                result = self._request_user_confirmation(
-                    "Shut down AURON?", "Stop AURON", "The assistant will close after you confirm.",
-                    run=_shutdown_after_approval,
-                )
-
-            elif name == "trigger_heartbeat":
-                r = await self._bg_tasks.trigger_heartbeat()
-                if r.get("updated"):
-                    result = "Heartbeat complete. Memory has been updated with new facts from our conversation."
-                elif r.get("skipped"):
-                    result = f"Heartbeat skipped: {r.get('reason', 'not enough activity yet')}"
-                else:
-                    result = "Heartbeat check complete. Memory is already up to date."
-
-            elif name == "trigger_eval":
-                r = await self._bg_tasks.trigger_eval()
-                score = r.get("overall", 0)
-                result = f"Evaluation complete. Overall quality score: {score}%"
-                if r.get("regression"):
-                    result += f" ⚠️ Note: {r['regression']}"
-                # Show detailed results on screen
-                details = r.get("details", [])
-                if details:
-                    detail_str = "\n".join(
-                        f"  {d['area']}: {d['score']}%" for d in details
-                    )
-                    self.ui.show_content("EVAL RESULTS", detail_str)
-
-            elif name == "run_self_optimize":
-                r = await self._bg_tasks.trigger_optimize()
-                if r.get("kept"):
-                    result = (f"Self-optimization improved my {r.get('target')} score "
-                              f"from {r.get('baseline')}% to {r.get('candidate')}%. "
-                              f"The improvement has been applied.")
-                elif r.get("error"):
-                    result = f"Optimization failed: {r['error']}"
-                else:
-                    result = (f"I attempted to improve my {r.get('target')} area "
-                              f"but the score didn't increase enough to keep the change. "
-                              f"Reverted to previous prompt.")
-
-            elif name == "provider_status":
-                try:
-                    from core.providers import AI
-                    st = AI.status()
-                    lines = ["Multi-Provider Chain Status:"]
-                    for name, avail in st.get("available", {}).items():
-                        status = "✅" if avail else "❌"
-                        lines.append(f"  {status} {name}")
-                    last = st.get("last_used")
-                    if last:
-                        lines.append(f"\nLast used: {last}")
-                    open_circuits = st.get("circuit_open", {})
-                    if open_circuits:
-                        lines.append("\nProviders in cooldown:")
-                        for p, secs in open_circuits.items():
-                            lines.append(f"  ⏳ {p} ({secs}s remaining)")
-                    result = "\n".join(lines)
-                except Exception as e:
-                    result = f"Provider system: {e}"
-
-            elif name == "audio_list_devices":
-                result = (
-                    "AURON uses the current Windows default microphone and speaker. "
-                    "No separate audio device is selected in AURON."
-                )
-
-            elif name == "audio_set_device":
-                result = (
-                    "AURON follows the Windows default microphone and speaker. "
-                    "Change the defaults in Windows Settings if needed."
-                )
-
-            elif name == "set_voice":
-                try:
-                    mode = args.get("mode", "").strip().lower()
-                    if mode not in ("gemini", "elevenlabs"):
-                        result = "Invalid voice mode. Use 'gemini' or 'elevenlabs'."
-                    else:
-                        from core.safe_store import update_json
-
-                        # Also save ElevenLabs key if provided
-                        api_key = args.get("api_key", "")
-                        if api_key:
-                            update_json(API_CONFIG_PATH, {"elevenlabs_api_key": api_key})
-                        update_json(BASE_DIR / "core" / "persona" / "persona_config.json", {"tts_mode": mode})
-
-                        if mode == "elevenlabs":
-                            result = "Voice switched to premium quality. Your next response will use premium voice."
-                        else:
-                            result = "Gemini TTS voice enabled for spoken replies."
-                except Exception as e:
-                    result = f"Voice switch failed: {e}"
-
-            # ── AURON Feature Integrations ─────────────────────────────────────
-            elif name == "smart_home":
-                action = args.get("action", "list_devices")
-                try:
-                    from smart_home import SmartHomeService
-                    if self._smart_home is None:
-                        self._smart_home = SmartHomeService()
-                    smart_home = self._smart_home
-                    if action == "list_devices":
-                        devices = smart_home.list_devices(args.get("search", ""), args.get("room", ""))
-                        result = f"Smart Home Devices ({len(devices)}):\n" + "\n".join(
-                            f"  {d.get('name')} ({d.get('room')}) - {'✅ On' if d.get('is_on') else '❌ Off'}"
-                            for d in devices
-                        ) if devices else "No smart home devices connected."
-                    elif action == "device_count":
-                        count = smart_home.device_count()
-                        result = f"You have {count} smart home device(s) connected."
-                    elif action == "home_status":
-                        status = smart_home.home_status()
-                        result = f"Smart Home: {'Connected' if status['connected'] else 'Disconnected'} — {status['device_count']} device(s)"
-                    elif action == "execute_command":
-                        r = smart_home.execute_command(args.get("command", ""))
-                        result = f"Smart Home: {r.get('detail', 'Done.')}"
-                    elif action == "list_platforms":
-                        platforms = smart_home.list_platforms()
-                        result = "Available Smart Home Platforms:\n" + "\n".join(
-                            f"  {'✅' if p.available else '⏳'} {p.name} ({p.key})"
-                            for p in platforms
-                        )
-                    elif action == "recent_activity":
-                        activities = smart_home.recent_activity(args.get("limit", 10))
-                        result = "Recent Smart Home Activity:\n" + "\n".join(
-                            f"  {a.get('title')}: {a.get('detail')}" for a in activities
-                        ) if activities else "No recent activity."
-                    else:
-                        result = f"Unknown smart_home action: {action}"
-                except Exception as e:
-                    result = f"Smart Home error: {e}"
-
-            elif name == "composio":
-                from core.composio_integration import approval_detail, run_composio
-                detail = approval_detail(args)
-                if detail:
-                    result = self._request_user_confirmation(
-                        "Let AURON make this change?", "Connected app action", detail,
-                        run=lambda a=dict(args): run_composio(a),
-                    )
-                else:
-                    result = await loop.run_in_executor(None, lambda: run_composio(args))
-
-            elif name == "agent_execute":
-                from actions.background_tasks import background_tasks as _background_tasks
-                result = await asyncio.to_thread(
-                    _background_tasks,
-                    parameters={"action": "start", "task": args.get("goal", ""),
-                                "agent": "team", "deliver": "voice"},
-                    player=self,
-                )
-
-            elif name == "task_queue_status":
-                from actions.background_tasks import background_tasks as _background_tasks
-                result = await asyncio.to_thread(
-                    _background_tasks, parameters={"action": "list"}, player=self
-                )
-
-            elif name == "routines":
-                from actions.routines import routines as _routines
-                result = await asyncio.to_thread(
-                    _routines, parameters=args, player=self.ui
-                )
-
-            elif name == "background_tasks":
-                from actions.background_tasks import background_tasks as _background_tasks
-                result = await asyncio.to_thread(
-                    _background_tasks, parameters=args, player=self
-                )
-
-            elif name == "gemini_code":
-                description = str(args.get("description", ""))
-                from core.agent.executor import _run_generated_code
-                result = self._request_user_confirmation(
-                    "Run generated code?", "Execute code automation", description[:4000],
-                    run=lambda d=description: _run_generated_code(
-                        d, speak=self.speak
-                    ) or "Code automation completed.",
-                )
-
-            elif name == "word_document":
-                from actions.docx_tools import word_document as _wd
-                r = await loop.run_in_executor(
-                    None, lambda: _wd(parameters=args, player=self.ui, speak=self.speak)
-                )
-                result = r or "Document created."
-
-            elif name == "create_pdf":
-                from actions.pdf_tools import create_pdf as _cp
-                r = await loop.run_in_executor(
-                    None, lambda: _cp(parameters=args, player=self.ui)
-                )
-                result = r or "PDF created."
-
-            elif name == "create_office_presentation":
-                from actions.office_builder import create_presentation as _cop
-                r = await loop.run_in_executor(
-                    None, lambda: _cop(parameters=args, player=self.ui)
-                )
-                result = r or "Presentation created."
-
-            elif name == "create_spreadsheet":
-                from actions.office_builder import create_spreadsheet as _cs
-                r = await loop.run_in_executor(
-                    None, lambda: _cs(parameters=args, player=self.ui)
-                )
-                result = r or "Spreadsheet created."
-
-            elif name == "auron_plugins":
-                from actions.auron_plugins import auron_plugins as _auron_plugins
-                result = await loop.run_in_executor(
-                    None, lambda: _auron_plugins(parameters=args, player=self.ui)
-                )
-
-            elif name == "website_builder":
-                from actions.website_builder import website_builder as _wb
-                r = await loop.run_in_executor(
-                    None, lambda: _wb(parameters=args, player=self.ui)
-                )
-                result = r or "Website built."
-
-            elif name == "daily_briefing":
-                try:
-                    r = compile_daily_briefing({})
-                    result = r or "Good morning! Here's your briefing."
-                except Exception as e:
-                    result = f"Briefing error: {e}"
-
-            elif name == "meeting_assistant":
-                action = args.get("action", "status")
-                if action == "start":
-                    if not self._meeting_assistant:
-                        from actions.meeting_assistant import MeetingAssistant as _MA
-                        self._meeting_assistant = _MA(
-                            on_update=lambda d: self.ui.write_log(f"MEETING: {d.get('summary', '')}"),
-                            on_state=lambda s: self.ui.set_state(s),
-                        )
-                    self._meeting_assistant.start(
-                        title=args.get("title", "Meeting"),
-                        context=args.get("context", ""),
-                    )
-                    from actions.meeting_assistant import NO_SOUND_ON_MAC
-                    if sys.platform == "darwin" and not self._meeting_assistant._audio_source:
-                        result = "Meeting assistant started. I'm watching the screen. " + NO_SOUND_ON_MAC
-                        self.ui.write_log(f"SYS: {NO_SOUND_ON_MAC}")
-                    else:
-                        result = "Meeting assistant started. I'm watching and listening."
-                elif action == "stop":
-                    if hasattr(self, '_meeting_assistant') and self._meeting_assistant:
-                        self._meeting_assistant.stop()
-                        result = "Meeting assistant stopped."
-                    else:
-                        result = "Meeting assistant is not running."
-                else:
-                    running = hasattr(self, '_meeting_assistant') and self._meeting_assistant and self._meeting_assistant._running if hasattr(self._meeting_assistant, '_running') else False
-                    result = f"Meeting assistant is {'running' if running else 'stopped'}."
-
-            elif name == "nasa_wallpaper":
-                r = await loop.run_in_executor(
-                    None, lambda: _NASA_WALLPAPER_TOOL["handler"](parameters=args, player=self.ui)
-                )
-                result = r or "Done."
-
-            elif name == "live_info":
-                r = await loop.run_in_executor(
-                    None, lambda: _LIVE_INFO_TOOL["handler"](parameters=args, player=self.ui)
-                )
-                result = r or "Done."
-
-            elif name == "globe_view":
-                r = await loop.run_in_executor(
-                    None, lambda: _GLOBE_TOOL["handler"](parameters=args, player=self.ui)
-                )
-                result = r or "Done."
-
-            elif name == "learned_rules":
-                result = _LEARNED_RULES_TOOL["handler"](parameters=args)
-
-            elif name in _HANDLER_TOOLS:
-                handler = _HANDLER_TOOLS[name]["handler"]
-                r = await loop.run_in_executor(None, lambda: handler(parameters=args, player=self.ui))
-                result = r or "Done."
-                if name == "quick_notes":
-                    self.ui.notes_changed()
-
-            elif name == "iris_protocol":
-                result = await self._run_iris_protocol(apply=bool(args.get("apply")))
-
-            elif name == "feature_ingest":
-                result = await self._run_feature_ingest(args)
-
-            elif name == "workspace_snapshot":
-                r = await loop.run_in_executor(
-                    None, lambda: _WORKSPACE_SNAPSHOT_TOOL["handler"](parameters=args, player=self.ui)
-                )
-                result = r or "Done."
-
-            elif name == "spotify_controller":
-                r = await loop.run_in_executor(
-                    None, lambda: _music_control(parameters=args, player=self.ui)
-                )
-                result = r or "Done."
-
-            elif name == "system_diagnostics":
-                if str(args.get("action", "")).lower() in ("kill", "terminate", "close_app", "end_process"):
-                    result = "Closing apps goes through the task manager tool, which asks you first."
-                else:
-                    r = await loop.run_in_executor(
-                        None, lambda: _system_diagnostics(parameters=args, player=self.ui)
-                    )
-                    result = r or "Done."
-
-            elif name == "workspace_store":
-                action = args.get("action", "list")
-                try:
-                    from core.services.workspace_store import WorkspaceStore as _WS
-                    if self._workspace_store is None:
-                        self._workspace_store = _WS()
-                    store = self._workspace_store
-                    if action == "save":
-                        key = args.get("key", "default")
-                        data = args.get("data", "{}")
-                        import json as _json
-                        if isinstance(data, str):
-                            data = _json.loads(data)
-                        store.save(key, data)
-                        result = f"Workspace '{key}' saved."
-                    elif action == "load":
-                        key = args.get("key", "default")
-                        data = store.load(key)
-                        result = f"Workspace '{key}': {data}" if data else f"Workspace '{key}' not found."
-                    elif action == "list":
-                        keys = store.list_keys()
-                        result = "Saved workspaces: " + (", ".join(keys) if keys else "none")
-                    elif action == "delete":
-                        key = args.get("key", "")
-                        store.delete(key)
-                        result = f"Workspace '{key}' deleted."
-                    else:
-                        result = f"Unknown workspace action: {action}"
-                except Exception as e:
-                    result = f"Workspace store error: {e}"
-
-            else:
-                from actions import ingested as _ingested
-                ingested_tool = _ingested.registry().get(name)
-                if ingested_tool:
-                    r = await loop.run_in_executor(
-                        None, lambda: ingested_tool["handler"](parameters=args, player=self.ui)
-                    )
-                    result = r or "Done."
-                else:
-                    result = f"Unknown tool: {name}"
-
-        except Exception as e:
-            result = f"Tool '{name}' failed: {e}"
-            traceback.print_exc()
-            self.speak_error(name, e)
-
+        if self._live_tools is None:
+            self._live_tools = LiveTools(self)
+        done = await self._live_tools.call(name, args)
         if not self.ui.muted:
             self.ui.set_state("LISTENING")
+
+        if isinstance(done.value, dict):                 # the memory tools answer in fields
+            return types.FunctionResponse(id=fc.id, name=name, response=done.value)
+        result = done.text
+        if done.status == "refused":
+            result = f"Unknown tool: {name}"
+        elif done.status == "invalid":
+            result = str(done.error)
+        elif done.error is not None:
+            result = f"Tool '{name}' failed: {done.error}"
+            telemetry.log_failure("tool", done.error, tool=name)
+            traceback.print_exception(done.error)
+            self.speak_error(name, done.error)
+        elif done.status == "timeout":
+            telemetry.log_event("tool", "no answer in time", "warning", tool=name)
 
         result = _personalize(result)
         try:
@@ -1669,11 +940,7 @@ class JarvisLive(Speech, Listening, Chat, Background):
         except Exception as exc:
             print(f"[Companion] tool observe skipped: {exc}")
         print(f"[JARVIS] 📤 {name} → {str(result)[:80]}")
-        return types.FunctionResponse(
-            id=fc.id, name=name,
-            response={"result": result}
-        )
-
+        return types.FunctionResponse(id=fc.id, name=name, response={"result": result})
 
     # ── Phone audio relay ───────────────────────────────────────────────────────
 
