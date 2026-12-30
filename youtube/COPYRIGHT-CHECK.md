@@ -7,14 +7,13 @@ Checked in December 2026. This is a careful reading of the licences, not legal a
 Publishing a **non-monetized** video with the credits in the description is the low-risk choice. **Keep monetization off**
 until the borrowed code is replaced or its authors give written permission:
 
-- 0 files in AURON come from other projects. That is about 24,800 of its 78,000 lines of Python (tests not counted).
+- One file, the window (`core/ui.py`), still holds about 430 lines from other projects. The other borrowed files were replaced.
 - Mark-LVII's licence (CC BY-NC 4.0) allows non-commercial use only, with credit.
 - YouTube says videos showing software can be monetized only if you have the rights from the software's publisher, and
   that long recordings of software in use may not be accepted ([YouTube Help](https://support.google.com/youtube/answer/138161)).
 - Brahma's trademark notice forbids presenting a fork as an original product, so always name it in the credits.
 
-Credit does not fix every Brahma question. Brahma Sol's licence file and README contradict each other, so asking its
-author is the only sure way to clear that code, for the download as well as the video.
+Older releases and the repository's history still contain the borrowed code, under its authors' terms.
 
 ## What was checked
 

@@ -74,7 +74,7 @@ and [Architecture](../docs/ARCHITECTURE.md#adding-things) shows how to add one.
 | **3D** | `globe_view`, `design_3d` |
 | **Code** | `project_review`, `project_check`, `code_project`, `build_project`, `website_builder`, `gemini_code` |
 | **Home and games** | `smart_home` (TP-Link Kasa and Atomberg), `game_updater` (Steam and Epic) |
-| **Longer work** | `background_tasks`, `agent_execute` |
+| **Longer work** | `background_tasks` |
 | **AURON itself** | `iris_protocol`, `feature_ingest`, `self_improve`, `pronunciation`, `provider_status` |
 
 Short commands for volume, brightness, YouTube and Notepad skip the AI and run at once.
@@ -180,5 +180,5 @@ When that file is missing (a fresh clone), `core/ui.py` shows `core/onboarding_u
 
 ## Borrowed code
 
-Some modules come from other projects while they are being rewritten. Read
-[THIRD-PARTY-CODE.md](THIRD-PARTY-CODE.md) for the list and the terms before you redistribute AURON.
+Parts of the window come from another project. Read
+[THIRD-PARTY-CODE.md](THIRD-PARTY-CODE.md) for the details and the terms before you redistribute AURON.

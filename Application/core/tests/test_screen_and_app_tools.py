@@ -1,4 +1,4 @@
-"""Offline checks for the tools built on Mark-LVII modules (no clicks or keys are sent)."""
+"""Offline checks for the screen, app and project tools (no clicks or keys are sent)."""
 import sys
 import unittest
 from pathlib import Path

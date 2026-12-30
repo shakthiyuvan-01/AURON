@@ -930,7 +930,7 @@ _SYSTEM_DIAGNOSTICS_TOOL = {
     },
 }
 
-# Tools that bring their own handler (see THIRD-PARTY-CODE.md).
+# Tools that bring their own handler.
 _HANDLER_TOOLS = {t["name"]: t for t in (_SCREEN_AGENT_TOOL, _APP_CONTROL_TOOL, _PROJECT_CHECK_TOOL,
                                          _DESIGN_3D_TOOL, _FOOD_NUTRITION_TOOL, _FOLDER_ORGANIZER_TOOL,
                                          _KNOWLEDGE_GALAXY_TOOL, _PRONUNCIATION_TOOL,

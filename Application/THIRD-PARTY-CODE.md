@@ -1,33 +1,24 @@
 # Code from other projects that is still in AURON
 
-AURON is being rewritten so that every feature is its own code. Until a file below
-is replaced, it is a copy or close adaptation of the project named above it, and
-that project's terms apply to it. When a file is rewritten it is removed from
-this list. Settle these terms before publishing or selling AURON.
+AURON began with code from other people's assistants. That code has been replaced step by step.
+A file leaves this list when it has been rewritten or removed.
 
-The list comes from a line-by-line comparison of every AURON file with each project.
+## What is left
 
-## Mark-LVII by FatihMakes
+- `core/ui.py`
 
-Creative Commons Attribution-NonCommercial 4.0 (copy in `MARK-LVII-LICENSE.txt`). No commercial use.
+About 430 of its 7,100 lines are copied or closely adapted: the file drop area, the first set-up and phone pairing
+panels, the clipboard panel, the meters and parts of the main window. They come from Mark-LVII by FatihMakes
+([CC BY-NC 4.0](MARK-LVII-LICENSE.txt), no commercial use) and, for a few lines, from Brahma AI Lite by
+titechprabhasolutions (Brahma Source-Available License). Those terms apply to these parts.
 
+## How this was checked
 
-## Mark-LIII by FatihMakes
+In December 2026 every AURON file was compared, line by line, with all published versions of Mark-LVIII (the
+repository that also held Mark-LIII, LVI and LVII), Mark-XXXIX-OR, Brahma Echo, Brahma Sol and Brahma AI Lite. Files with five
+or more matching lines in a row were looked at. Short matches outside `core/ui.py` are common phrases of Python, Qt
+and Windows, such as `except Exception as e:`, and names that other parts of AURON rely on.
 
-Same author and series as Mark-LVII; check its terms before redistributing.
-
-
-## Brahma Echo by titechprabhasolutions
-
-See that project's license. Its trademark notice forbids presenting a fork as an original product.
-
-
-## Brahma Sol by titechprabhasolutions
-
-`LICENSE` says GPL-3.0, its README says personal use only; `TRADEMARK.md` restricts rebranded forks.
-
-
-## Brahma AI Lite by titechprabhasolutions
-
-Same author as Brahma Sol; same caution.
-
+The replacements were written from what each file has to do: its callers, tests and data formats. This was not a legal
+"clean room", where the writer has never seen the original. Earlier versions, in this repository's history and in older
+releases, still contain the original code under its authors' terms.

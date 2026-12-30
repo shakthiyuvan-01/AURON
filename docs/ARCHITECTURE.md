@@ -45,7 +45,7 @@ How AURON (Autonomous Unified Reasoning Operating Network) is put together, for 
 
 **Storage assumes the power can go at any moment.** `core/safe_store.py` writes a copy first, then the file, each with a rename. An unreadable file is moved aside, never overwritten.
 
-**Some code from other projects is still in use.** Each file is listed in `THIRD-PARTY-CODE.md` and leaves the list when it is rewritten.
+**Parts of the window come from another project.** `THIRD-PARTY-CODE.md` says which, and they leave it when they are rewritten.
 
 ## When something fails
 
