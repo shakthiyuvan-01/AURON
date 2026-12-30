@@ -823,7 +823,8 @@ TOOL_DECLARATIONS = [
                 },
                 "target": {
                     "type": "STRING",
-                    "description": "'memory' for notes, 'user' for user profile"
+                    "description": ("'memory' for notes, 'user' for user profile, 'seen' with action 'remove' to "
+                                    "forget everything recently seen on the screen or camera")
                 },
                 "content": {
                     "type": "STRING",

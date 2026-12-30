@@ -70,6 +70,11 @@ def memory_tool(
 
     Returns JSON string with results.
     """
+    if target == "seen":
+        if action != "remove":
+            return json.dumps({"success": False, "error": "Screen and camera looks can only be removed, all at once."})
+        from core.memory import recent_looks
+        return json.dumps({"success": True, "message": f"Forgot {recent_looks.clear()} screen and camera looks."})
     store = get_memory_store()
 
     if target is None:

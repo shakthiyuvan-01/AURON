@@ -26,6 +26,14 @@ def _no_background_readings():
         metrics._metrics._running = False
 
 
+@pytest.fixture(autouse=True)
+def _private_looks(tmp_path_factory, monkeypatch):
+    """What a test makes AURON see is not saved on this computer."""
+    from core.memory import recent_looks
+    path = tmp_path_factory.mktemp("looks") / "recent_looks.json"
+    monkeypatch.setattr(recent_looks, "_path", lambda: path)
+
+
 # ── Shared helpers for tests that touch AURON's own files, windows or the network ──
 
 @pytest.fixture()

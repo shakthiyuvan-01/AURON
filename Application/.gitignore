@@ -29,6 +29,7 @@ memory/tasks/
 reports/
 # data/ — track database.py code, ignore generated content + db
 core/data/*.txt
+core/data/recent_looks.json*
 core/data/*.db
 core/data/*.sqlite3
 # staging/ — runtime forge scratch
