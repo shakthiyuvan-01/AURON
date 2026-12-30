@@ -68,16 +68,16 @@ class OwnVoiceTranscriptTests(unittest.TestCase):
 
 
 def _barge_methods():
-    """Load AURON's barge-in handlers from main.py without importing the whole app."""
+    """Load AURON's barge-in handlers from their source without importing the whole app."""
     import ast
     import types
-    src = (Path(__file__).resolve().parents[1] / "main.py").read_text(encoding="utf-8")
+    src = (Path(__file__).resolve().parents[1] / "assistant" / "listening.py").read_text(encoding="utf-8")
     wanted = {"_on_user_voice", "_note_barge_false_alarm"}
     funcs = [n for n in ast.walk(ast.parse(src))
              if isinstance(n, ast.FunctionDef) and n.name in wanted]
     module = ast.Module(body=funcs, type_ignores=[])
     ns = {"time": time}
-    exec(compile(module, "main.py", "exec"), ns)
+    exec(compile(module, "listening.py", "exec"), ns)
     return ns
 
 

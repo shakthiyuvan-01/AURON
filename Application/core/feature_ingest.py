@@ -174,8 +174,8 @@ def _auron_tools() -> dict[str, str]:
     """Existing AURON capabilities: tool names -> descriptions, plus module names
     and the source files listed in AURON's *-ATTRIBUTION.md files (already adopted)."""
     tools: dict[str, str] = {}
-    main_src = (APP_DIR / "core" / "main.py").read_text(encoding="utf-8")
-    for m in re.finditer(r'"name":\s*"([a-z_0-9]+)",\s*\n?\s*"description":\s*\(?\s*"([^"]*)', main_src):
+    declared = (APP_DIR / "core" / "assistant" / "tool_declarations.py").read_text(encoding="utf-8")
+    for m in re.finditer(r'"name":\s*"([a-z_0-9]+)",\s*\n?\s*"description":\s*\(?\s*"([^"]*)', declared):
         tools[m.group(1)] = m.group(2)
     for folder in ("actions", "core"):
         for path in (APP_DIR / folder).rglob("*.py"):

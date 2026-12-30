@@ -38,7 +38,7 @@ from pathlib import Path
 
 import requests
 
-from core.lifecycle import stop_process_tree
+from core.lifecycle import is_stopping, stop_process_tree
 
 from .base import Provider
 
@@ -90,7 +90,8 @@ class OllamaProvider(Provider):
     name = "ollama"
 
     _start_lock = threading.Lock()
-    _start_attempted = False
+    _next_start = 0.0              # not launched (again) before this time
+    _start_wait = 60.0             # doubles each time, so a broken install is left alone
     _process = None                # the "ollama serve" AURON launched, if any
     _cache_lock = threading.Lock()
     _tags: tuple[float, set[str]] = (0.0, set())
@@ -145,9 +146,17 @@ class OllamaProvider(Provider):
             # loads several GB just because a cloud call failed.
             return False
         with self._start_lock:
-            if OllamaProvider._start_attempted:
+            if is_stopping():
                 return False
-            OllamaProvider._start_attempted = True
+            old = OllamaProvider._process
+            if old is not None and old.poll() is None:
+                return False                  # running, only slow to answer
+            if time.monotonic() < OllamaProvider._next_start:
+                return False
+            OllamaProvider._next_start = time.monotonic() + OllamaProvider._start_wait
+            OllamaProvider._start_wait = min(1800.0, OllamaProvider._start_wait * 2)
+            if old is not None:
+                log.warning("ollama serve ended by itself (code %s); starting it again", old.poll())
             exe = os.getenv("OLLAMA_EXE", "").strip() or shutil.which("ollama")
             if not exe:
                 local = Path(os.getenv("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
@@ -163,12 +172,16 @@ class OllamaProvider(Provider):
                 )
             except OSError:
                 return False
-            atexit.register(self.shutdown)
+            if old is None:
+                atexit.register(self.shutdown)
+            proc = OllamaProvider._process
             log.info("Started ollama serve (local model selected); it stops when AURON closes")
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
             if self._fetch_tags(timeout=1.0) is not None:
                 return True
+            if proc.poll() is not None:
+                return False                  # it ended at once: nothing to wait for
             time.sleep(0.5)
         return False
 
@@ -242,8 +255,14 @@ class OllamaProvider(Provider):
             body["think"] = False  # voice replies: answer directly, no reasoning dump
         if tools:
             body["tools"] = tools
-        r = requests.post(f"{self.base_url}/api/chat", json=body,
-                          timeout=_env_int("OLLAMA_TIMEOUT", 240))
+        try:
+            r = self._post_chat(body)
+        except requests.ConnectionError:
+            # The server is gone. If it is one AURON launched, bring it back and
+            # ask again, so the user gets the answer instead of an error.
+            if self._fetch_tags() is None and not self._try_autostart():
+                raise
+            r = self._post_chat(body)
         if r.status_code >= 400:
             raise RuntimeError(f"Ollama {r.status_code}: {r.text[:200]}")
         data = r.json()
@@ -257,6 +276,10 @@ class OllamaProvider(Provider):
             "generate_s": round((data.get("eval_duration") or 0) / 1e9, 1),
         }
         return data.get("message") or {}
+
+    def _post_chat(self, body: dict):
+        return requests.post(f"{self.base_url}/api/chat", json=body,
+                             timeout=_env_int("OLLAMA_TIMEOUT", 240))
 
     def _generate(self, prompt, system, model, max_tokens, temperature) -> str:
         messages = []
