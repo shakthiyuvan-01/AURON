@@ -64,13 +64,11 @@ See that project's license. Its trademark notice forbids presenting a fork as an
 - `core/gesture_utils.py`
 - `core/memory/memory_manager.py`
 - `core/services/workspace_store.py`
-- `smart_home_page.py`
 
 ## Brahma Sol by titechprabhasolutions
 
 `LICENSE` says GPL-3.0, its README says personal use only; `TRADEMARK.md` restricts rebranded forks.
 
-- `actions/computer_settings.py`
 - `actions/meeting_assistant.py`
 
 ## Brahma AI Lite by titechprabhasolutions
