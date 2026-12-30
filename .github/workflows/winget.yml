@@ -1,0 +1,179 @@
+# Offers new AURON releases to winget (microsoft/winget-pkgs).
+#
+# - After each "Build Windows app" run on main: test the newest release as a
+#   winget package, then open a pull request at microsoft/winget-pkgs. Skipped
+#   while an earlier AURON pull request is still open there; the next release
+#   after it closes catches up.
+# - Pull requests that touch packaging/winget: test only, never submit.
+# - Manual runs: test, and submit if the box is ticked.
+#
+# Submitting needs the WINGET_TOKEN secret (docs/RELEASING.md).
+name: winget
+
+on:
+  workflow_run:
+    workflows: ["Build Windows app"]
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - "packaging/winget/**"
+      - ".github/workflows/winget.yml"
+  workflow_dispatch:
+    inputs:
+      submit:
+        description: "Submit to Microsoft after the test"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winget-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test the winget package
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: windows-2025
+    timeout-minutes: 60
+    outputs:
+      submit: ${{ steps.plan.outputs.submit }}
+      tag: ${{ steps.plan.outputs.tag }}
+      version: ${{ steps.plan.outputs.version }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HAS_TOKEN: ${{ secrets.WINGET_TOKEN != '' }}
+      WANTED: ${{ github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.submit) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Find the newest release and decide what to do
+        id: plan
+        shell: pwsh
+        run: |
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest"
+          if ($LASTEXITCODE -ne 0) { throw "could not read the latest release" }
+          $release | Set-Content -Encoding utf8 release.json
+          $tag = ($release | ConvertFrom-Json).tag_name
+          gh release download $tag --pattern version.json --clobber
+          if ($LASTEXITCODE -ne 0) { throw "could not download version.json" }
+          $version = (Get-Content version.json -Raw | ConvertFrom-Json).version
+
+          $submit = $env:WANTED -eq 'true'
+          if ($submit -and $env:HAS_TOKEN -ne 'true') {
+            Write-Host "::notice::Not submitting: the WINGET_TOKEN secret is not set (docs/RELEASING.md)."
+            $submit = $false
+          }
+          if ($submit) {
+            $open = gh api -X GET search/issues -f q="repo:microsoft/winget-pkgs is:pr is:open in:title Yuvan.AURON" --jq .total_count
+            if ($LASTEXITCODE -ne 0) { throw "could not search microsoft/winget-pkgs" }
+            if ([int]$open -gt 0) {
+              Write-Host "::notice::Not submitting: an AURON pull request is still open at microsoft/winget-pkgs."
+              $submit = $false
+            }
+          }
+          $test = $submit -or $env:GITHUB_EVENT_NAME -ne 'workflow_run'
+          "tag=$tag", "version=$version", "submit=$("$submit".ToLower())", "test=$("$test".ToLower())" |
+            Add-Content $env:GITHUB_OUTPUT
+
+      - name: Write the manifest
+        if: steps.plan.outputs.test == 'true'
+        shell: pwsh
+        run: |
+          python packaging/winget/make_manifest.py release.json version.json manifest
+          if ($LASTEXITCODE -ne 0) { throw "writing the manifest failed" }
+          Get-Content manifest\*.yaml
+
+      - name: Validate the manifest
+        if: steps.plan.outputs.test == 'true'
+        shell: pwsh
+        run: |
+          winget --version
+          winget validate --manifest manifest --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw "winget rejected the manifest" }
+          winget settings --enable LocalManifestFiles
+          winget search auron --source winget --accept-source-agreements --disable-interactivity
+          $global:LASTEXITCODE = 0   # "nothing found" is not a failure
+
+      - name: Install, start and uninstall AURON with winget
+        if: steps.plan.outputs.test == 'true'
+        shell: pwsh
+        run: |
+          winget install --manifest manifest --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw "winget install failed with $LASTEXITCODE" }
+
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{642360FA-4EFE-4BAE-954E-A6B46BBC9EBA}_is1"
+          $entry = Get-ItemProperty $key
+          Write-Host "Installed: $($entry.DisplayName) $($entry.DisplayVersion) by $($entry.Publisher)"
+          if ($entry.DisplayVersion -ne "${{ steps.plan.outputs.version }}") { throw "wrong version installed" }
+
+          $exe = "$env:LOCALAPPDATA\Programs\AURON\AURON.exe"
+          $report = Join-Path $env:RUNNER_TEMP "selftest.txt"
+          $p = Start-Process $exe -ArgumentList "--selftest", "`"$report`"" -Wait -PassThru
+          if (Test-Path $report) { Get-Content $report }
+          if ($p.ExitCode -ne 0) { throw "self-test failed with $($p.ExitCode)" }
+
+          winget uninstall --manifest manifest --silent --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw "winget uninstall failed with $LASTEXITCODE" }
+          if (Test-Path $exe) { throw "AURON.exe is still there after uninstalling" }
+
+      - name: Get Microsoft's submission tool
+        if: steps.plan.outputs.test == 'true'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          $sig = Get-AuthenticodeSignature wingetcreate.exe
+          Write-Host "$($sig.Status)  $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") {
+            throw "wingetcreate.exe is not signed by Microsoft"
+          }
+          .\wingetcreate.exe submit --help
+          $global:LASTEXITCODE = 0
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.plan.outputs.test == 'true'
+        with:
+          name: winget
+          path: |
+            manifest/
+            wingetcreate.exe
+          retention-days: 14
+
+  submit:
+    name: Submit to Microsoft
+    needs: test
+    if: needs.test.outputs.submit == 'true' && github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: write      # marks the release so it is never deleted
+    env:
+      TAG: ${{ needs.test.outputs.tag }}
+      VERSION: ${{ needs.test.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: winget
+
+      - name: Keep this release
+        # winget downloads from it for good; build-windows.yml deletes old
+        # releases except the ones with "(winget)" in the title.
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release edit $env:TAG --repo $env:GITHUB_REPOSITORY --title "AURON $env:VERSION (winget)"
+          if ($LASTEXITCODE -ne 0) { throw "could not mark the release" }
+
+      - name: Open the pull request
+        shell: pwsh
+        env:
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          .\wingetcreate.exe submit --no-open --prtitle "Yuvan.AURON version $env:VERSION" manifest
+          if ($LASTEXITCODE -ne 0) { throw "submitting failed" }

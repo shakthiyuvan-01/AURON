@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+PackageIdentifier: Yuvan.AURON
+PackageVersion: "@VERSION@"
+Platform:
+- Windows.Desktop
+MinimumOSVersion: 10.0.0.0
+InstallerType: inno
+Scope: user
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+InstallerSwitches:
+  # AURON offers its voice on first start and uses the Chrome or Edge that is
+  # already there, so a winget install doesn't wait for those extra downloads.
+  Custom: /MERGETASKS="!voice,!browser"
+UpgradeBehavior: install
+ProductCode: "{642360FA-4EFE-4BAE-954E-A6B46BBC9EBA}_is1"
+ReleaseDate: "@DATE@"
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/shakthiyuvan01-create/AURON/releases/download/@TAG@/AURON-Setup.exe
+  InstallerSha256: "@SHA256@"
+ManifestType: installer
+ManifestVersion: 1.12.0

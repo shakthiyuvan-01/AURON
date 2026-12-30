@@ -2,9 +2,22 @@
 
 ## What happens after a merge to `main`
 
-**Build Windows app** tests the packaged app and publishes the release `build-N` with `AURON-Setup.exe`, `AURON-portable.zip`, `SHA256SUMS.txt` and `version.json`. The install site and the auto-updater use the latest release. Only the 5 newest builds are kept.
+**Build Windows app** tests the packaged app and publishes the release `build-N` with `AURON-Setup.exe`, `AURON-portable.zip`, `SHA256SUMS.txt` and `version.json`. The install site and the auto-updater use the latest release. Only the 5 newest builds are kept, plus those published to winget, which have `(winget)` in their title. Don't delete those: `winget install` downloads from them.
 
 AURON is released for Windows only.
+
+## winget
+
+After each release, the **winget** workflow installs, starts and uninstalls it with winget, then opens a pull request at [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/pulls?q=is%3Apr+Yuvan.AURON). Microsoft checks and publishes it. While one of these pull requests is open, newer releases wait, so winget can be a few builds behind; AURON's own updater closes the gap.
+
+It submits only once the `WINGET_TOKEN` secret exists:
+
+1. Create a [classic token with only `public_repo`](https://github.com/settings/tokens/new?scopes=public_repo&description=AURON%20winget). Microsoft's tool doesn't accept fine-grained tokens. This token can write to all your public repositories, so give it an expiry date and renew it then.
+2. Save it as `WINGET_TOKEN` under [Settings → Secrets and variables → Actions](https://github.com/shakthiyuvan01-create/AURON/settings/secrets/actions/new).
+3. Actions → [winget](https://github.com/shakthiyuvan01-create/AURON/actions/workflows/winget.yml) → Run workflow, tick **Submit**. Or wait for the next release.
+4. On the first pull request, Microsoft's bot asks you to accept its contributor agreement. Reply to it from your account.
+
+The package is described in `packaging/winget/templates`. Never change its ID, `Yuvan.AURON`: installed copies are matched by it.
 
 ## Same source, same packages
 
