@@ -157,6 +157,13 @@ def timed_tool(run):
     return wrapper
 
 
+def last_reply() -> float | None:
+    """Seconds the latest reply took, or None before the first one."""
+    with _stats_lock:
+        timing = _timings.get("reply")
+        return timing.recent[-1] if timing else None
+
+
 def timings() -> dict[str, dict]:
     """name -> count, failures, and the median, 95th percentile and slowest recent time."""
     out = {}
