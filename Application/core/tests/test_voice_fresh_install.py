@@ -1,7 +1,7 @@
 """Fresh-install voice: Gemini Live on v1beta, mic model fallback, Kokoro never blocks speech.
 
-main.py imports the whole app (Qt, audio devices), so the voice methods are
-lifted out of its source and run on a small stand-in object.
+The voice and microphone parts import audio and Gemini packages, so the methods
+are lifted out of their source and run on a small stand-in object.
 """
 import ast
 import json
@@ -20,19 +20,20 @@ METHODS = {
 
 
 def _voice_class(namespace):
-    tree = ast.parse((CORE / "main.py").read_text(encoding="utf-8"))
+    trees = [ast.parse((CORE / "assistant" / f).read_text(encoding="utf-8"))
+             for f in ("speech.py", "listening.py")]
     body = []
-    for cls in (n for n in tree.body if isinstance(n, ast.ClassDef)):
+    for cls in (n for tree in trees for n in tree.body if isinstance(n, ast.ClassDef)):
         for node in cls.body:
             name = getattr(node, "name", None) or (
                 node.targets[0].id if isinstance(node, ast.Assign) else None)
             if name in METHODS:
                 body.append(node)
-    assert len(body) == len(METHODS), "voice methods missing from main.py"
+    assert len(body) == len(METHODS), "voice methods missing from core/assistant"
     module = ast.Module(body=[ast.ClassDef(
         name="Voice", bases=[], keywords=[], body=body, decorator_list=[])], type_ignores=[])
     ast.fix_missing_locations(module)
-    exec(compile(module, "main.py", "exec"), namespace)
+    exec(compile(module, "voice", "exec"), namespace)
     return namespace["Voice"]
 
 
