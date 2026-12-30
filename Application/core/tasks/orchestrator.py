@@ -52,7 +52,7 @@ MAX_ATTEMPTS = 3              # tries per step before the lead replans
 MAX_REPLANS = 2
 MAX_PARALLEL = 2              # steps at once; more would mostly wait on model quota
 STEP_ROUNDS = 14              # model turns one agent gets for one attempt
-CHECK_ROUNDS = 8
+CHECK_ROUNDS = 12
 _CONTEXT = 6_000              # characters of another agent's work shown to an agent
 _MIN_QUOTE = 4
 WHOLE = "(whole)"             # not a valid step id, so no step can be called this
@@ -528,6 +528,8 @@ file names in it. Someone else will check it against the files and sources.""",
                 text.append(f"[A CORRECT RESULT]\n{step['expected']}")
             text += [f"[THE RESULT TO CHECK]\n{outcome.untrusted('step', step['result'][:_CONTEXT])}",
                      f"[FILES IT SAVED]\n{', '.join(step['files']) or '(none)'}",
+                     *(["Open each of those files with read_file; a pass is not accepted before that."]
+                       if step["files"] else []),
                      f"[ALL FILES]\n{self._files()}"]
             if gathered:
                 text.append(f"[WHAT ITS TOOLS RETURNED]\n{outcome.untrusted('tools', gathered)}")
@@ -540,7 +542,7 @@ from what you opened.""")
         decls = tools.declarations() + [VERDICT_DECL]
         for n in range(sum(1 for t in turns if t["role"] == "model"), CHECK_ROUNDS):
             self._check_budget()
-            last = n >= CHECK_ROUNDS - 2
+            last = n >= CHECK_ROUNDS - 1
             reply = self._call(system, turns, [VERDICT_DECL] if last else decls)
             calls = reply.get("calls") or []
             turns.append({"role": "model", "text": reply.get("text") or "", "calls": calls})
@@ -557,7 +559,12 @@ from what you opened.""")
                     result = tools.execute(call["name"], call.get("args") or {})
                 else:
                     verdict, objection = self._judge(call.get("args") or {}, step, turns, gathered)
-                    result = outcome.failed(call["name"], objection) if objection else outcome.done(call["name"])
+                    result = "Accepted."
+                    if objection:
+                        # Plain words, not outcome.failed: that one tells the model
+                        # to explain itself to the user, and small ones then do.
+                        result = f"Not accepted: {objection}. Do that now, then call submit_verdict again."
+                        self._say("Code check", f"[{step['id']}] verdict not accepted: {objection}")
                 results.append({"id": call["id"], "name": call["name"], "result": result})
             turns.append({"role": "tool", "results": results})
             self.store.save_turns(self.tid, turns, key)

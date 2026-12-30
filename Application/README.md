@@ -190,7 +190,7 @@ currently include a Xero connector.
   checks each result, then a separate checker opens the files and works the figures out again. A pass
   counts only with a quote found in what the checker opened. Failed steps are sent back, then
   replanned; what cannot be completed is reported as not finished. It asks the AI more often than a
-  single agent. Try it outside the app with `python tools/try_agent_team.py`.
+  single agent. See [the agent team guide](../docs/AGENT-TEAM.md).
 - **Limits for background agents** — every tool call goes through `core/tool_registry.py`, which checks
   the arguments, applies a timeout and logs the call. These agents cannot control the computer, send
   messages, or touch files outside the task's own folder.
