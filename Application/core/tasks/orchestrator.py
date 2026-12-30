@@ -55,6 +55,7 @@ STEP_ROUNDS = 14              # model turns one agent gets for one attempt
 CHECK_ROUNDS = 12
 _CONTEXT = 6_000              # characters of another agent's work shown to an agent
 _MIN_QUOTE = 4
+_NOT_SAVED = "[NOTHING WAS SAVED IN THIS ATTEMPT]"
 _FAIL_RE = re.compile(r"\W*verdict\W+fail(ed)?\b", re.I)
 WHOLE = "(whole)"             # not a valid step id, so no step can be called this
 
@@ -436,7 +437,12 @@ file names in it. Someone else will check it against the files and sources.""",
             calls = [] if final else reply.get("calls") or []
             turns.append({"role": "model", "text": reply.get("text") or "", "calls": calls})
             if not calls:
+                unsaved = "" if final else self._unsaved(step, turns)
+                if unsaved:
+                    turns.append({"role": "user", "text": unsaved})
                 self.store.save_turns(self.tid, turns, key)
+                if unsaved:
+                    continue
                 return (reply.get("text") or "").strip()
             results = []
             for call in calls:
@@ -445,6 +451,17 @@ file names in it. Someone else will check it against the files and sources.""",
                                 "result": self._use_tool(step, tools, call, seen)})
             turns.append({"role": "tool", "results": results})
             self.store.save_turns(self.tid, turns, key)
+
+    def _unsaved(self, step: dict, turns: list) -> str:
+        """Asked once, when a retry ends without touching the files that were sent
+        back. Models tend to correct the figure in their answer and forget the file."""
+        saved = any(c["name"] == "write_file" for t in turns if t["role"] == "model" for c in t["calls"])
+        files = self._step(step["id"])["files"]
+        if step["attempt"] == 1 or saved or not files or \
+                any(t["role"] == "user" and t["text"].startswith(_NOT_SAVED) for t in turns):
+            return ""
+        return (f"{_NOT_SAVED} {', '.join(files)} still holds what was sent back. If the mistake is in "
+                f"there, save the corrected file now with write_file. Then give your result again.")
 
     def _opening(self, step: dict) -> str:
         parts = [self._brief(), f"[YOUR STEP: {step['title']}]\n{step['instructions']}"]
