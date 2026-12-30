@@ -8,22 +8,22 @@ How AURON (Autonomous Unified Reasoning Operating Network) is put together, for 
 2. **Short commands** such as "volume up" are recognised by `core/fast_intents.py` and its siblings (`core/*_intents.py`) and run at once, without an AI.
 3. **Chat** (`core/assistant/chat.py`) builds the prompt: who AURON is, rules you taught it, the window in front, and memories that relate to the question.
 4. **The provider chain** asks each AI in `AI_PROVIDER_ORDER` until one answers. A provider that hits a limit is left alone for a while.
-5. **Tools.** The AI may ask for tools, declared in `core/assistant/tool_declarations.py`. `JarvisLive._execute_tool` in `core/main.py` runs them and hands back the result, for at most six rounds.
+5. **Tools.** The AI may ask for tools, declared in `core/assistant/tool_declarations.py`. `core/tool_registry.py` checks the arguments and runs the tool's entry in `core/assistant/live_tools.py`, and the result goes back to the AI, for at most six rounds.
 6. **Speech** (`core/assistant/speech.py`) starts talking while the answer is still being written.
 
 ## The parts
 
 | Folder or file | Job |
 |---|---|
-| `core/main.py` | Starts the app, joins the parts into one assistant, runs tools |
-| `core/assistant/` | The assistant's parts: `speech`, `listening`, `chat`, `background`, `context`, `tool_declarations` |
+| `core/main.py` | Starts the app and joins the parts into one assistant |
+| `core/assistant/` | The assistant's parts: `speech`, `listening`, `chat`, `background`, `context`, `tool_declarations`, and `live_tools` with one function per tool |
 | `core/ui.py` | The desktop window (PyQt6) |
 | `core/providers/` | One file per AI service, and the chain that tries them in order |
 | `core/tts.py`, `core/audio_devices.py` | Voices, playback and microphones |
 | `core/neural_memory/`, `core/memory/` | Long-term memory found by meaning; notes, chat log and its search |
 | `core/companion/` | Tone, mood and when to speak first |
 | `core/tasks/` | Background tasks that are saved after every round and resume after a restart, and the [agent team](AGENT-TEAM.md) |
-| `core/tool_registry.py` | Checks, times and logs every tool call of a background agent |
+| `core/tool_registry.py` | Checks, times and logs every tool call, from the live assistant and the background agents |
 | `core/tool_arguments.py` | Fits what the AI sends to the types a tool declares, or refuses it |
 | `core/routines/` | Things that happen at a time or an event |
 | `core/task_agent.py`, `core/screenact.py` | Doing a list of steps on screen: look, act, look again |
@@ -72,7 +72,7 @@ A freeze is logged with the line that caused it. The usual cause is slow work on
 
 **A tool, the short way:** one file in `plugins/`. See [plugins/README](../Application/plugins/README.md).
 
-**A built-in tool:** write `actions/<topic>.py` with a `TOOL` dictionary (`name`, `description`, `parameters`, `handler`), then add it to `_HANDLER_TOOLS` in `core/assistant/tool_declarations.py`. `actions/auron_performance.py` is the smallest example. If it changes something outside AURON, send it through `core/confirm.py`.
+**A built-in tool:** one file in `actions/` with a `TOOL` description, added to one list. [Adding a tool](ADDING-TOOLS.md) has an example and the rules.
 
 **An AI provider:** a class in `core/providers/` based on `Provider` from `base.py`, added to `_ALL` in `manager.py`.
 
@@ -80,5 +80,5 @@ A freeze is logged with the line that caused it. The usual cause is slow work on
 
 ## What is still too big
 
-- `_execute_tool` in `core/main.py` is one function of about 730 lines, one branch per tool. New tools use a handler instead, and old branches move out over time.
 - `core/ui.py` is about 7,000 lines. The settings pages are the natural first piece to move.
+- `core/main.py` is about 1,200 lines. Most of it recognises short commands and starts the app.
