@@ -4690,7 +4690,7 @@ class JarvisLive:
                 result = await asyncio.to_thread(
                     _background_tasks,
                     parameters={"action": "start", "task": args.get("goal", ""),
-                                "agent": "general", "deliver": "voice"},
+                                "agent": "team", "deliver": "voice"},
                     player=self,
                 )
 

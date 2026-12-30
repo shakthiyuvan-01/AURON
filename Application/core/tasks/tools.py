@@ -19,6 +19,9 @@ THE RULES
 
     Files stay in the task's folder. Anything the user attached is copied into
     it at the start; reads and writes resolve inside it and refuse to leave.
+
+Every call goes through core/tool_registry.py, which checks the arguments,
+applies the timeout and writes one line per call to the task's tool_log.jsonl.
 """
 from __future__ import annotations
 
@@ -26,11 +29,20 @@ import time
 from pathlib import Path
 
 from core import outcome
+from core.tasks import data
+from core.tool_registry import READ, WORKSPACE, ToolRegistry, ToolSpec
 
 _WEB = {"web_search", "search_web", "fetch_page"}
 KNOWN = ("search_web", "web_search", "fetch_page", "notes", "write_file", "file_processor",
-         "recall_memory")
+         "recall_memory", "read_file", "list_files", "table_query", "calculate")
 _MAX_WRITE = 2_000_000
+# name: (risk, timeout in seconds, retries)
+_POLICY = {
+    "search_web": (READ, 60, 1), "web_search": (READ, 120, 1), "fetch_page": (READ, 120, 1),
+    "recall_memory": (READ, 30, 0), "read_file": (READ, 30, 0), "list_files": (READ, 30, 0),
+    "table_query": (READ, 60, 0), "calculate": (READ, 10, 0),
+    "notes": (WORKSPACE, 30, 0), "write_file": (WORKSPACE, 30, 0), "file_processor": (WORKSPACE, 300, 0),
+}
 
 _DECLS = {
     "search_web": {
@@ -81,6 +93,42 @@ _DECLS = {
         "description": "Look up a stored fact about the user. Empty query lists all.",
         "parameters": {"type": "OBJECT", "properties": {"query": {"type": "STRING"}}},
     },
+    "read_file": {
+        "name": "read_file",
+        "description": ("Read a text file in this task's folder, exactly as it is. Files the user "
+                        "attached are inputs/<name>; files written during the task are files/<name>. "
+                        "Long files come in parts: pass the offset it gives you to read on."),
+        "parameters": {"type": "OBJECT", "properties": {
+            "path": {"type": "STRING", "description": "e.g. inputs/sales.csv or files/report.md"},
+            "offset": {"type": "INTEGER", "description": "character to start from, default 0"}},
+            "required": ["path"]},
+    },
+    "list_files": {
+        "name": "list_files",
+        "description": "List the files in this task's folder, with their sizes.",
+        "parameters": {"type": "OBJECT", "properties": {}},
+    },
+    "table_query": {
+        "name": "table_query",
+        "description": ("Exact arithmetic over a CSV file: count, sum, mean, min or max of a column, "
+                        "optionally per group and for matching rows only. Use this for every figure "
+                        "taken from a table; never add numbers up yourself."),
+        "parameters": {"type": "OBJECT", "properties": {
+            "path": {"type": "STRING", "description": "e.g. inputs/sales.csv"},
+            "operation": {"type": "STRING", "enum": list(data.OPERATIONS)},
+            "column": {"type": "STRING", "description": "the numeric column; not needed for count"},
+            "group_by": {"type": "STRING", "description": "a column to group rows by"},
+            "where_column": {"type": "STRING", "description": "only rows where this column..."},
+            "where_value": {"type": "STRING", "description": "...has this value"}},
+            "required": ["path", "operation"]},
+    },
+    "calculate": {
+        "name": "calculate",
+        "description": ("Work out one arithmetic expression exactly, e.g. (1240 - 980) / 980 * 100. "
+                        "Numbers, + - * / // % **, brackets, and abs, min, max, round, sum."),
+        "parameters": {"type": "OBJECT", "properties": {"expression": {"type": "STRING"}},
+                       "required": ["expression"]},
+    },
 }
 
 
@@ -94,7 +142,7 @@ def _inside(root: Path, rel: str) -> Path:
 
 
 class TaskTools:
-    def __init__(self, workdir: Path, wanted, log=print):
+    def __init__(self, workdir: Path, wanted, log=print, owner: str = ""):
         self.workdir = Path(workdir)
         self.workdir.mkdir(parents=True, exist_ok=True)
         self._log = log
@@ -106,6 +154,8 @@ class TaskTools:
             names.remove("recall_memory")
         self.names = names
         self._borrowed: dict = {}
+        self.registry = ToolRegistry(log_path=self.workdir / "tool_log.jsonl", owner=owner, log=log)
+        self._register()
         # Called with (requested_url, document) for every page read in full —
         # the research runner keeps the text to check quotes against.
         self.on_page = None
@@ -123,11 +173,16 @@ class TaskTools:
             self._borrowed[name] = tool
         return self._borrowed[name]
 
-    def declarations(self) -> list[dict]:
-        out = []
+    def _register(self) -> None:
+        native = {"fetch_page": self._fetch, "search_web": self._search, "notes": self._notes,
+                  "write_file": self._write, "recall_memory": self._recall, "read_file": self._read,
+                  "list_files": self._list, "table_query": self._table, "calculate": self._calculate}
         for name in self.names:
-            if name in _DECLS:
-                out.append(dict(_DECLS[name]))
+            risk, timeout, retries = _POLICY[name]
+            if name in native:
+                decl = _DECLS[name]
+                self.registry.register(ToolSpec(name, decl["description"], decl["parameters"],
+                                                native[name], risk, timeout, retries))
                 continue
             try:
                 tool = self._action(name)
@@ -142,38 +197,30 @@ class TaskTools:
                 desc = ("A quick synthesised answer from a search engine, with sources. Good for "
                         "orienting; for evidence, read the pages themselves with fetch_page. "
                         "mode: search | news | research | price | compare.")
-            out.append({"name": name, "description": desc, "parameters": tool["parameters"]})
-        return out
+            self.registry.register(ToolSpec(name, desc, tool["parameters"],
+                                            lambda args, n=name: self._run_action(n, args),
+                                            risk, timeout, retries))
+
+    def declarations(self) -> list[dict]:
+        return self.registry.declarations()
 
     def execute(self, name: str, args: dict) -> str:
-        args = dict(args or {})
-        if name not in self.names:
-            return outcome.failed(name, "this tool is not available to this agent")
-        try:
-            if name == "fetch_page":
-                return self._fetch(args)
-            if name == "search_web":
-                return self._search(args)
-            if name == "notes":
-                return self._notes(args)
-            if name == "write_file":
-                return self._write(args)
-            if name == "recall_memory":
-                from memory.memory_manager import search_memory
-                return search_memory(str(args.get("query") or ""), limit=8)
-            from core.action_loader import _call_handler
-            if name == "file_processor":
-                if str(args.get("action") or "").lower() in ("run", "test"):
-                    return outcome.failed(name, "running code is not available to background tasks")
-                if not args.get("file_path"):
-                    return outcome.failed(name, "file_path is required")
-                args["file_path"] = str(_inside(self.workdir, args["file_path"]))
-            result = str(_call_handler(self._action(name)["handler"], args, {}) or "Done.")
-            if "<<<UNTRUSTED" not in result and name in ("file_processor", "web_search"):
-                result = outcome.untrusted("file" if name == "file_processor" else "web", result)
-            return result
-        except Exception as e:
-            return outcome.failed(name, f"{type(e).__name__}: {e}")
+        return self.registry.run(name, args)
+
+    def _run_action(self, name: str, args: dict) -> str:
+        from core.action_loader import _call_handler
+        if name == "file_processor":
+            if str(args.get("action") or "").lower() in ("run", "test"):
+                return outcome.failed(name, "running code is not available to background tasks")
+            if not args.get("file_path"):
+                return outcome.failed(name, "file_path is required")
+            args["file_path"] = str(_inside(self.workdir, args["file_path"]))
+            if args.get("destination"):
+                args["destination"] = str(_inside(self.workdir / "files", args["destination"]))
+        result = str(_call_handler(self._action(name)["handler"], args, {}) or "Done.")
+        if "<<<UNTRUSTED" not in result:
+            result = outcome.untrusted("file" if name == "file_processor" else "web", result)
+        return result
 
     # ── native tools ─────────────────────────────────────────────────────────
     def _fetch(self, args: dict) -> str:
@@ -229,7 +276,30 @@ class TaskTools:
         content = str(args.get("content") or "")
         if len(content.encode("utf-8")) > _MAX_WRITE:
             return outcome.failed("write_file", "that is larger than 2 MB")
-        target = _inside(self.workdir / "files", str(args.get("path") or "").strip() or "output.txt")
+        rel = str(args.get("path") or "").strip().replace("\\", "/") or "output.txt"
+        target = _inside(self.workdir / "files", rel.removeprefix("files/") or "output.txt")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
         return outcome.done("write_file", saved=str(target), bytes=target.stat().st_size)
+
+    def _recall(self, args: dict) -> str:
+        from memory.memory_manager import search_memory
+        return search_memory(str(args.get("query") or ""), limit=8)
+
+    def _read(self, args: dict) -> str:
+        path = data.find_file(self.workdir, args["path"])
+        return outcome.untrusted("file", data.read_part(path, args.get("offset") or 0))
+
+    def _list(self, _args: dict) -> str:
+        rows = data.list_files(self.workdir)
+        return outcome.untrusted("file", "\n".join(f"{name} ({size} bytes)" for name, size in rows)
+                                 or "No files yet.")
+
+    def _table(self, args: dict) -> str:
+        path = data.find_file(self.workdir, args["path"])
+        return outcome.untrusted("file", data.table_query(
+            path, args["operation"], args.get("column") or "", args.get("group_by") or "",
+            args.get("where_column") or "", args.get("where_value") or ""))
+
+    def _calculate(self, args: dict) -> str:
+        return f"{args['expression']} = {data.calculate(args['expression'])}"

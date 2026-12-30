@@ -185,7 +185,16 @@ currently include a Xero connector.
 - **Deep research** — choose the `researcher` agent for multi-source research. It reads pages in full,
   checks quoted evidence against fetched page text, reviews for gaps, and saves a cited report in
   `reports/`.
-- **Editable agents** — Markdown profiles in `agents/` define the `general` and `researcher` roles.
+- **Agent team** — choose the `team` agent (complex multi-step requests use it by themselves). A lead
+  splits the task into steps and gives each to the `analyst`, `general` or `researcher` agent. Code
+  checks each result, then a separate checker opens the files and works the figures out again. A pass
+  counts only with a quote found in what the checker opened. Failed steps are sent back, then
+  replanned; what cannot be completed is reported as not finished. It asks the AI more often than a
+  single agent. Try it outside the app with `python tools/try_agent_team.py`.
+- **Limits for background agents** — every tool call goes through `core/tool_registry.py`, which checks
+  the arguments, applies a timeout and logs the call. These agents cannot control the computer, send
+  messages, or touch files outside the task's own folder.
+- **Editable agents** — Markdown profiles in `agents/` define the agents and their tools.
 - **Routines and quiet hours** — schedule a spoken reminder, a prompt, or a background task for a
   time, interval, startup, or quiet period. Set quiet hours by voice; routine state stays local.
 - **Task and routine panels** — task status, results, agent profiles, and routines display in AURON's

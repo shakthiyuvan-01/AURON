@@ -39,6 +39,13 @@ def _row(t: dict) -> str:
     return f"{t['id']} [{t['status']}] {t['agent']} · {t['title']} · {_minutes(t)}"
 
 
+def _plan(task: dict) -> str:
+    """A team task's steps, one line each; '' for every other task."""
+    steps = [s for s in (task.get("team") or {}).get("steps") or [] if s["status"] != "dropped"]
+    return "\n".join(f"{s['id']} [{s['status']}] {s['agent']} · {s['title']}"
+                     + (f" · attempt {s['attempt']}" if s["attempt"] > 1 else "") for s in steps)
+
+
 def background_tasks(parameters: dict, player=None) -> str:
     from core import outcome
     from core.tasks import ACTIVE
@@ -103,8 +110,17 @@ def background_tasks(parameters: dict, player=None) -> str:
                             agent=task["agent"], title=task["title"], time=_minutes(task),
                             rounds=f"{task['used']['rounds']}/{task['budget']['rounds']}",
                             recent=" | ".join(recent) or None, error=task.get("error") or None)
+        plan = _plan(task)
+        if plan:
+            text += "\n" + outcome.untrusted("task-plan", plan)
         return show("BACKGROUND TASK STATUS", text)
     if action == "result":
+        if task["status"] == "failed" and task.get("result"):
+            text = (outcome.failed("background_tasks", task.get("error") or "not finished",
+                                   task_id=task["id"], report=task.get("report") or None)
+                    + "\nThe parts below were completed.\n"
+                    + outcome.untrusted("task-result", task["result"][:12_000]))
+            return show("BACKGROUND TASK RESULT", text)
         if task["status"] != "done":
             return outcome.done("background_tasks", task_id=task["id"], status=task["status"],
                                 note="not finished yet")
@@ -135,7 +151,9 @@ TOOL = {
         "list. For a quick answer the user is waiting for, use web_search instead. "
         "start = hand the task to an agent — agent 'researcher' for research (it plans, reads "
         "sources in full, checks every quote against the page and writes a cited report), "
-        "'general' for other work; task = the whole request, self-contained, in the user's words; "
+        "'team' for work with several parts, or figures that must be right (a lead plans it, agents do "
+        "the steps, a separate checker confirms each one), 'general' for other work; "
+        "task = the whole request, self-contained, in the user's words; "
         "minutes = the time budget when the user gives one ('research this for 10 minutes' -> 10); "
         "without one, 10 for research, more (20-40) when the user asks for something thorough or "
         "in depth; at = start later, "
@@ -155,7 +173,7 @@ TOOL = {
             "action": {"type": "STRING",
                        "enum": ["start", "list", "status", "result", "finish", "cancel", "steer", "agents"]},
             "task": {"type": "STRING", "description": "for start: the whole task, self-contained"},
-            "agent": {"type": "STRING", "description": "for start: researcher | general"},
+            "agent": {"type": "STRING", "description": "for start: researcher | team | general"},
             "minutes": {"type": "INTEGER", "description": "for start: time budget in minutes"},
             "at": {"type": "STRING", "description": "for start: when to begin, local time"},
             "deliver": {"type": "STRING", "enum": ["voice", "panel", "silent"],
