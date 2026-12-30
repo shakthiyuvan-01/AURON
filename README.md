@@ -16,6 +16,10 @@
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache%202.0-blue" alt="Licence: Apache 2.0"/></a>
 </p>
 
+> **AURON is a desktop app. It runs on your Windows PC, not in the cloud.**
+> The [website](https://auron.shakthiyuvan01.workers.dev), also at [auron-07vg.onrender.com](https://auron-07vg.onrender.com), is only the installation guide: static pages with the steps and download links. It does not run the AI, and there is no online version of AURON.
+> The app on your PC contacts the online AI services you choose, such as Gemini, or uses Ollama on the PC itself.
+
 ![AURON's main window with a sample conversation](docs/images/auron-main.png)
 
 ## What it does
@@ -44,9 +48,11 @@ You need Windows 10 or 11, a microphone and speakers. Choose one:
   irm https://raw.githubusercontent.com/shakthiyuvan01-create/AURON/main/Install-AURON.ps1 | iex
   ```
 
-The first start walks you through a free Gemini key, or Ollama if you prefer to stay offline. Every step, with pictures, is in the [user guide](docs/USER-GUIDE.md), and so is [troubleshooting](docs/USER-GUIDE.md#8-troubleshooting).
+The first start walks you through a free Gemini key, or Ollama if you prefer to stay offline. Every step, with pictures, is on the [installation website](https://auron.shakthiyuvan01.workers.dev) and in the [user guide](docs/USER-GUIDE.md), and so is [troubleshooting](docs/USER-GUIDE.md#8-troubleshooting).
 
 ## How it works
+
+Everything below runs on your PC, except the online AI providers and accounts you connect.
 
 ```mermaid
 flowchart LR

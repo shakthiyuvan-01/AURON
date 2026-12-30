@@ -2,6 +2,12 @@
 
 How AURON (Autonomous Unified Reasoning Operating Network) is put together, for someone about to change it. Paths are relative to `Application/`.
 
+## Where it runs
+
+AURON is a desktop program on the user's Windows PC. It has no server of its own in the cloud. From that PC it calls the AI providers in `AI_PROVIDER_ORDER`, or a local model, and any accounts the user connects.
+
+[`render.yaml`](../render.yaml) and [`install-site/`](../install-site) are unrelated to the running app: they publish the installation guide as static pages. A live [website](https://auron-07vg.onrender.com) shows that the guide is up, not that the AI is.
+
 ## The path of one request
 
 1. **Listening** (`core/assistant/listening.py`) streams the microphone to Gemini and gets text back. It drops AURON's own voice and, with English-only listening on, speech in other languages. Typed text and the phone remote skip this step.
