@@ -252,7 +252,7 @@ class Background:
                 append_chat("AURON", line)
 
     async def _run_routine_builtin(self, name: str, options: dict | None = None) -> None:
-        """Run Mark LVII's built-in routines through AURON's existing services."""
+        """Run the built-in routines through AURON's existing services."""
         options = options or {}
         if name == "briefing":
             await self._send_startup_briefing()

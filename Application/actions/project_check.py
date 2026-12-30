@@ -1,7 +1,6 @@
 """Check any code project: what it is built with, syntax and static problems, and its tests.
 
-Uses the project checks adapted from Mark-LVII (CC BY-NC 4.0, see
-MARK-LVII-ATTRIBUTION.md). Reading and syntax checks never run the project's code;
+Reading and syntax checks never run the project's code;
 running its tests does, so that only happens when asked (run_tests=true).
 """
 from __future__ import annotations

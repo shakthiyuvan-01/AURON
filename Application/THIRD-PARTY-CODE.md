@@ -12,12 +12,6 @@ The list comes from a line-by-line comparison of every AURON file with each proj
 Creative Commons Attribution-NonCommercial 4.0 (copy in `MARK-LVII-LICENSE.txt`). No commercial use.
 
 - `actions/background_tasks.py`
-- `core/code_checks.py`
-- `core/routines/__init__.py`
-- `core/routines/engine.py`
-- `core/routines/rules.py`
-- `core/screenact.py`
-- `core/screenview.py`
 - `core/tasks/__init__.py`
 - `core/tasks/agents.py`
 - `core/tasks/brain.py`
