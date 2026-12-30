@@ -6,6 +6,8 @@ is in ``JarvisLive._execute_tool`` or, for ``_HANDLER_TOOLS``, in its own module
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 from actions.app_control import TOOL as _APP_CONTROL_TOOL
 from actions.auron_performance import TOOL as _AURON_PERFORMANCE_TOOL
 from actions.auron_plugins import TOOL as _AURON_PLUGINS_TOOL
@@ -24,6 +26,7 @@ from actions.quick_notes import TOOL as _QUICK_NOTES_TOOL
 from actions.routines import TOOL as _ROUTINES_TOOL
 from actions.screen_agent import TOOL as _SCREEN_AGENT_TOOL
 from actions.video_player import TOOL as _VIDEO_PLAYER_TOOL
+from core.action_loader import discover_actions
 from core.feature_ingest import TOOL as _FEATURE_INGEST_TOOL
 from core.iris_protocol import TOOL as _IRIS_PROTOCOL_TOOL
 from core.learned_rules import TOOL as _LEARNED_RULES_TOOL
@@ -1292,3 +1295,8 @@ def _load_ingested_tools() -> list[str]:
 
 
 _load_ingested_tools()
+
+# Files the user put in plugins/ (see plugins/README.md).
+PLUGINS = discover_actions(Path(__file__).resolve().parents[2] / "plugins",
+                           reserved={d["name"] for d in TOOL_DECLARATIONS})
+TOOL_DECLARATIONS.extend(PLUGINS.get_tool_declarations())

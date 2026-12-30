@@ -1,649 +1,260 @@
-import subprocess
-import os
-import sys
+"""Builds a new project from a description: plan, write, install, run, repair.
+
+live_tools asks the user on the screen before this starts. The project gets its own
+folder in "AURON Projects", Python packages go into the project's own environment,
+and the program runs without AURON's keys.
+"""
+from __future__ import annotations
+
 import json
+import os
 import re
 import shutil
-import time
+import subprocess
+import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 
+from core.generated_code import find_python
 from core.safe_paths import inside
 from core.secret_store import environment_without_secrets
 
-
-def get_base_dir():
-    if getattr(sys, "frozen", False):
-        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
-    return Path(__file__).resolve().parent.parent
-
-
-BASE_DIR         = get_base_dir()
-API_CONFIG_PATH  = BASE_DIR / "core" / "config" / "api_keys.json"
-PROJECTS_DIR     = Path.home() / "Desktop" / "JarvisProjects"
-MAX_FIX_ATTEMPTS = 5
-MODEL_PLANNER    = "gemini-flash-latest"
-MODEL_WRITER     = "gemini-flash-latest"
-
-def _get_api_key() -> str:
-    from core.safe_store import read_json
-    return read_json(API_CONFIG_PATH)["gemini_api_key"]
+_MAX_FILES = 12
+_MAX_REPAIRS = 3
+_INSTALL_TIMEOUT_S = 600
+# A package name with an optional version. Never an option, a path or an address.
+_PACKAGE = re.compile(r"[A-Za-z0-9][\w.-]*(\[[\w,.-]+\])?([=<>~!]=?[\w.*]+)?")
+_FENCED = re.compile(r"```[^\n]*\n(.*?)\n?```", re.S)
+_BLOCK = re.compile(r"^=== (.+?) ===[ \t]*\n(.*?)(?=^=== .+? ===[ \t]*$|\Z)", re.S | re.M)
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
-def _get_model(model_name: str):
-    from types import SimpleNamespace
+class ProjectError(Exception):
+    """The project could not be built; the message is for the user."""
+
+
+@dataclass
+class Plan:
+    name: str
+    entry: str
+    files: dict[str, str]                       # path: what the file is for
+    packages: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Run:
+    worked: bool
+    output: str
+    still_running: bool = False
+
+
+def _ask(prompt: str, system: str) -> str:
     from core.providers import AI
-
-    class _W:
-        def generate_content(self, contents):
-            text = AI.generate(
-                contents,
-                max_tokens=8000,
-                temperature=0.2,
-            )
-            if text.startswith("[AI error:"):
-                raise RuntimeError(text)
-            return SimpleNamespace(text=text)
-
-    return _W()
+    reply = str(AI.generate(prompt, system=system, max_tokens=8000, temperature=0.2) or "").strip()
+    if not reply or reply.startswith("[AI error"):
+        raise ProjectError("no AI provider answered. Check the keys in Settings > AI providers")
+    return reply
 
 
-def _strip_fences(text: str) -> str:
-    text = text.strip()
-    text = re.sub(r"^```[a-zA-Z]*\r?\n?", "", text)
-    text = re.sub(r"\r?\n?```\s*$", "", text)
-    return text.strip()
+# ── Planning and writing ─────────────────────────────────────────────────────
 
-
-def _is_rate_limit(error: Exception) -> bool:
-    msg = str(error).lower()
-    return "429" in msg or "quota" in msg or "resource_exhausted" in msg
-
-
-def _parse_traceback(output: str, project_files: list[str]) -> tuple[str | None, int | None]:
-
-    pattern = re.compile(r'File ["\']([^"\']+\.py)["\'],\s+line\s+(\d+)', re.IGNORECASE)
-    matches = pattern.findall(output)
-
-    for raw_path, line_str in reversed(matches):
-        raw_name = Path(raw_path).name
-        for pf in project_files:
-            if Path(pf).name == raw_name or pf == raw_path or raw_path.endswith(pf):
-                return pf, int(line_str)
-
-    return None, None
-
-
-def _classify_error(output: str) -> str:
-
-    low = output.lower()
-
-    if any(x in low for x in ("no module named", "modulenotfounderror", "importerror")):
-        return "dependency_error"
-
-    if "syntaxerror" in low or "invalid syntax" in low:
-        return "syntax_error"
-    
-    if "cannot import" in low or "importerror" in low:
-        return "import_error"
-
-    if any(x in low for x in (
-        "traceback", "exception", "error:", "nameerror", "typeerror",
-        "attributeerror", "valueerror", "keyerror", "indexerror",
-        "zerodivisionerror", "filenotfounderror", "permissionerror",
-    )):
-        return "runtime_error"
-
-    return "none"
-
-
-def _has_error(output: str, run_command: str) -> bool:
-    
-    low = output.lower()
-
-    if "timed out" in low:
-        return False
-
-    if not output.strip():
-        return False
-
-    error_type = _classify_error(output)
-    return error_type != "none"
-
-class RateLimitError(Exception):
-    pass
-
-
-def _plan_project(description: str, language: str) -> dict:
-    model = _get_model(MODEL_PLANNER)
-
-    prompt = f"""You are a senior software architect. Create a minimal, complete file plan for this project.
-
-Language: {language}
-Description: {description}
-
-Return ONLY valid JSON — no markdown, no explanation:
-{{
-  "project_name": "snake_case_name",
-  "entry_point": "main.py",
-  "files": [
-    {{
-      "path": "main.py",
-      "description": "Entry point — what it does and which modules it imports",
-      "imports": ["utils.helpers", "core.engine"]
-    }},
-    {{
-      "path": "utils/helpers.py",
-      "description": "Helper utilities — what functions it exposes",
-      "imports": []
-    }}
-  ],
-  "run_command": "python main.py",
-  "dependencies": ["requests"]
-}}
-
-Critical rules:
-1. List files in DEPENDENCY ORDER — files with no imports come first, entry point comes last.
-2. The "imports" field must list every other project module this file imports (dot-notation, e.g. "utils.helpers").
-3. Keep it minimal — only files truly needed.
-4. Entry point must be in the files list.
-5. Use relative paths only (e.g. "utils/helpers.py", not absolute paths).
-6. Standard library modules (os, sys, json, etc.) do NOT go in "dependencies".
-
-JSON:"""
-
+def _read_plan(reply: str) -> Plan:
+    start, end = reply.find("{"), reply.rfind("}")
     try:
-        response = model.generate_content(prompt)
-        raw = _strip_fences(response.text)
-        return json.loads(raw)
-    except json.JSONDecodeError as e:
-        raise ValueError(f"Planner returned invalid JSON: {e}\nRaw: {response.text[:300]}")
-    except Exception as e:
-        if _is_rate_limit(e):
-            raise RateLimitError(str(e))
-        raise
+        data = json.loads(reply[start:end + 1])
+        files = {str(f["path"]).strip(): str(f.get("purpose", "")) for f in data["files"]}
+        entry = str(data["entry"]).strip()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise ProjectError("the AI's plan could not be read") from None
+    if not files or len(files) > _MAX_FILES:
+        raise ProjectError(f"the plan needs between 1 and {_MAX_FILES} files")
+    if entry not in files:
+        raise ProjectError("the plan does not say which file starts the program")
+    packages = [str(p).strip() for p in data.get("packages") or []]
+    return Plan(str(data.get("name") or "Project"), entry, files,
+                [p for p in packages if _PACKAGE.fullmatch(p)])
 
-def _write_file(
-    file_info: dict,
-    project_description: str,
-    all_files: list[dict],
-    language: str,
-    project_dir: Path,
-    already_written: dict[str, str],
-) -> str:
-    model = _get_model(MODEL_WRITER)
 
-    file_path = file_info["path"]
-    file_desc = file_info.get("description", "")
-    file_imports = file_info.get("imports", [])
+def make_plan(description: str, language: str) -> Plan:
+    return _read_plan(_ask(
+        f"Language: {language}\nThe computer runs {sys.platform}.\n\nProject:\n{description}",
+        "You plan small, complete software projects. Reply with one JSON object and nothing else: "
+        '{"name": "short name", "entry": "path of the file that starts it", '
+        '"packages": ["installable packages"], "files": [{"path": "...", "purpose": "what it contains"}]}. '
+        f"At most {_MAX_FILES} files, relative paths, text files only, as few packages as possible. "
+        "The program must work without keyboard input at the start."))
 
-    file_list = "\n".join(
-        f"  [{i+1}] {f['path']}: {f.get('description', '')}"
-        for i, f in enumerate(all_files)
-    )
 
-    dependency_context = ""
-    for dep_dotted in file_imports:
-        dep_path = dep_dotted.replace(".", "/") + ".py"
-        if dep_path in already_written:
-            code_snippet = already_written[dep_path][:2000]
-            dependency_context += f"\n\n--- {dep_path} (you must import from this) ---\n{code_snippet}"
+def write_files(folder: Path, plan: Plan, description: str, progress) -> None:
+    """Writes the entry file last, when it can see everything it uses."""
+    outline = "\n".join(f"- {path}: {purpose}" for path, purpose in plan.files.items())
+    written = ""
+    for path in sorted(plan.files, key=lambda p: p == plan.entry):
+        target = inside(folder, path)
+        progress(f"Writing {path}")
+        reply = _ask(
+            f"Project: {description}\n\nFiles:\n{outline}\n\nAlready written:\n{written[-40_000:] or '(none)'}\n\n"
+            f"Write the complete file {path}.",
+            "You write one file of a project. Reply with its full content only, in a single code block, "
+            "with nothing left to fill in. It must fit the files already written.")
+        match = _FENCED.search(reply)
+        content = (match[1] if match else reply).rstrip() + "\n"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        written += f"=== {path} ===\n{content}\n"
 
-    lang_rules = ""
-    if language.lower() == "python":
-        lang_rules = """
-Python-specific rules:
-- Use type hints for all function signatures.
-- Add docstrings for all public functions and classes.
-- Use if __name__ == "__main__": guard in the entry point.
-- For relative imports within the project, use: from utils.helpers import foo  (match the project structure exactly).
-- Do NOT use implicit relative imports (from . import ...) unless it's a proper package with __init__.py.
-- If this is a package subdirectory, create __init__.py files where needed."""
-    elif language.lower() in ("javascript", "typescript", "js", "ts"):
-        lang_rules = """
-JS/TS-specific rules:
-- Use ES modules (import/export), not CommonJS (require).
-- Add JSDoc comments for all exported functions.
-- Handle promise rejections with try/catch in async functions."""
 
-    prompt = f"""You are a senior {language} developer writing production-quality code for a real project.
+def repair(folder: Path, plan: Plan, problem: str) -> bool:
+    """Asks for corrected files. Returns whether anything changed."""
+    sources = "".join(f"=== {path} ===\n{inside(folder, path).read_text(encoding='utf-8')}\n" for path in plan.files)
+    reply = _ask(
+        f"{sources[-60_000:]}\n\nStarting {plan.entry} failed with:\n{problem[-4000:]}",
+        "You repair a project. Reply only with the files that must change, each complete, in this form:\n"
+        "=== path ===\n<file content>\nUse no code fences and no explanation.")
+    changed = False
+    for path, content in _BLOCK.findall(reply):
+        if path not in plan.files:
+            continue
+        fenced = _FENCED.search(content)
+        content = (fenced[1] if fenced else content).rstrip() + "\n"
+        target = inside(folder, path)
+        if content.strip() and content != target.read_text(encoding="utf-8"):
+            target.write_text(content, encoding="utf-8")
+            changed = True
+    return changed
 
-Project goal: {project_description}
 
-Complete project file structure (in dependency order):
-{file_list}
+# ── Installing and running ───────────────────────────────────────────────────
 
-{f"Dependencies this file must import from other project files:{dependency_context}" if dependency_context else ""}
-
-Your task: Write the complete, working code for: {file_path}
-Purpose of this file: {file_desc}
-{f"This file imports from: {', '.join(file_imports)}" if file_imports else "This file has no project-internal imports."}
-
-{lang_rules}
-
-General rules:
-- Output ONLY raw code. Absolutely no explanation, no markdown, no triple backticks.
-- Write COMPLETE, RUNNABLE code — no placeholders, no "# TODO", no "pass" stubs.
-- Every import must either be from the standard library, listed dependencies, or the project files shown above.
-- Match import paths EXACTLY to the file paths in the project structure (e.g. if file is "utils/helpers.py", import as "from utils.helpers import ...").
-- Use proper error handling (try/except) where I/O or network calls are made.
-- The code must work correctly when the project entry point is run from the project root directory.
-
-Code for {file_path}:"""
-
+def _run(command: list[str], folder: Path, timeout: int) -> Run:
+    from core.lifecycle import stop_process_tree, track
+    process = track(subprocess.Popen(
+        command, cwd=str(folder), env=environment_without_secrets(PYTHONIOENCODING="utf-8"),
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding="utf-8", errors="replace", creationflags=_NO_WINDOW))
     try:
-        response = model.generate_content(prompt)
-        code = _strip_fences(response.text)
-
-        full_path = inside(project_dir, file_path)
-        full_path.parent.mkdir(parents=True, exist_ok=True)
-        full_path.write_text(code, encoding="utf-8")
-
-        print(f"[DevAgent] ✅ Written: {file_path} ({len(code)} chars)")
-        return code
-
-    except Exception as e:
-        if _is_rate_limit(e):
-            raise RateLimitError(str(e))
-        raise
-
-def _install_dependencies(dependencies: list[str], project_dir: Path) -> str:
-    if not dependencies:
-        return "No external dependencies."
-
-    to_install = []
-    for dep in dependencies:
-        pkg_name = re.split(r"[>=<!]", dep)[0].strip()
-        result = subprocess.run(
-            [sys.executable, "-m", "pip", "show", pkg_name],
-            capture_output=True, text=True
-        )
-        if result.returncode != 0:
-            to_install.append(dep)
-        else:
-            print(f"[DevAgent] ✓ Already installed: {pkg_name}")
-
-    if not to_install:
-        return f"All dependencies already installed: {', '.join(dependencies)}"
-
-    print(f"[DevAgent] 📦 Installing: {to_install}")
-    try:
-        result = subprocess.run(
-            [sys.executable, "-m", "pip", "install"] + to_install,
-            capture_output=True, text=True,
-            encoding="utf-8", errors="replace",
-            timeout=120, cwd=str(project_dir)
-        )
-        if result.returncode == 0:
-            return f"Installed: {', '.join(to_install)}"
-        return f"Install warning (non-fatal): {result.stderr[:200]}"
+        output, _ = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        return "Dependency install timed out (non-fatal)."
-    except Exception as e:
-        return f"Install error (non-fatal): {e}"
-
-def _open_vscode(project_dir: Path) -> bool:
-    vscode_candidates = [
-        "code",
-        rf"C:\Users\{Path.home().name}\AppData\Local\Programs\Microsoft VS Code\bin\code.cmd",
-        r"C:\Program Files\Microsoft VS Code\bin\code.cmd",
-    ]
-    for cmd in vscode_candidates:
-        resolved = cmd if Path(cmd).is_file() else shutil.which(cmd)
-        if not resolved:
-            continue
+        stop_process_tree(process)
         try:
-            subprocess.Popen(
-                [resolved, str(project_dir)],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            time.sleep(1.5)
-            print(f"[DevAgent] 💻 VSCode opened: {project_dir}")
-            return True
-        except Exception:
-            continue
-    return False
+            output, _ = process.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            output = ""
+        return Run(True, output or "", still_running=True)
+    return Run(process.returncode == 0, output or "")
 
-def _run_project(run_command: str, project_dir: Path, timeout: int = 30) -> str:
-    print(f"[DevAgent] 🚀 Running: {run_command}")
+
+def _python_for(folder: Path, packages: list[str]) -> str:
+    """The Python to run the project with, with its packages installed."""
+    python = find_python()
+    if python is None:
+        raise ProjectError("Python is not installed on this computer. Get it from python.org to run the project")
+    if not packages:
+        return python
+    environment = folder / ".venv"
+    made = _run([python, "-m", "venv", str(environment)], folder, _INSTALL_TIMEOUT_S)
+    if not made.worked or made.still_running:
+        raise ProjectError("the project's Python environment could not be made")
+    own = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    done = _run([str(own), "-m", "pip", "install", "--disable-pip-version-check", *packages], folder, _INSTALL_TIMEOUT_S)
+    if not done.worked or done.still_running:
+        raise ProjectError(f"these packages could not be installed: {', '.join(packages)}")
+    (folder / "requirements.txt").write_text("\n".join(packages) + "\n", encoding="utf-8")
+    return str(own)
+
+
+def _start_command(folder: Path, plan: Plan) -> list[str] | None:
+    """How to start the project, or None for a kind AURON does not run."""
+    entry, kind = str(inside(folder, plan.entry)), Path(plan.entry).suffix.lower()
+    if kind == ".py":
+        return [_python_for(folder, plan.packages), entry]
+    if kind in (".js", ".mjs") and not plan.packages and shutil.which("node"):
+        return [shutil.which("node"), entry]
+    return None
+
+
+# ── The tool ─────────────────────────────────────────────────────────────────
+
+def _new_folder(name: str) -> Path:
+    from core.documents.files import file_name, free_path
+    from core.user_paths import desktop_dir
+    folder = free_path(desktop_dir() / "AURON Projects" / file_name(name, "Project"))
+    folder.mkdir(parents=True)
+    return folder
+
+
+def _build(description: str, language: str, name: str, timeout: int, progress) -> str:
+    progress("Planning the project")
+    plan = make_plan(description, language)
+    folder = _new_folder(name or plan.name)
     try:
-        parts = run_command.split()
-        if parts[0].lower() == "python":
-            parts[0] = sys.executable
-
-        result = subprocess.run(
-            parts,
-            capture_output=True, text=True,
-            encoding="utf-8", errors="replace",
-            timeout=timeout,
-            cwd=str(project_dir),
-            env=environment_without_secrets(),
-        )
-
-        stdout = result.stdout.strip()
-        stderr = result.stderr.strip()
-
-        combined_parts = []
-        if stdout:
-            combined_parts.append(f"STDOUT:\n{stdout}")
-        if stderr:
-            combined_parts.append(f"STDERR:\n{stderr}")
-
-        return "\n\n".join(combined_parts) if combined_parts else "Ran with no output."
-
-    except subprocess.TimeoutExpired:
-        return f"Timed out after {timeout}s — long-running app (server/GUI) is likely working."
-    except FileNotFoundError as e:
-        return f"Command not found: {e}"
-    except Exception as e:
-        return f"Run error: {e}"
-
-def _try_auto_install(error_output: str, project_dir: Path) -> bool:
-    """If there is a ModuleNotFoundError, tries to auto-install the missing package."""
-    pattern = re.compile(
-        r"No module named ['\"]([a-zA-Z0-9_\-\.]+)['\"]", re.IGNORECASE
-    )
-    match = pattern.search(error_output)
-    if not match:
-        return False
-
-    pkg = match.group(1).replace("_", "-").split(".")[0]
-    print(f"[DevAgent] 🔧 Auto-installing missing package: {pkg}")
-    try:
-        result = subprocess.run(
-            [sys.executable, "-m", "pip", "install", pkg],
-            capture_output=True, text=True,
-            encoding="utf-8", errors="replace",
-            timeout=60, cwd=str(project_dir)
-        )
-        return result.returncode == 0
-    except Exception:
-        return False
-
-def _fix_files(
-    error_output: str,
-    project_description: str,
-    all_files: list[dict],
-    file_codes: dict[str, str],
-    language: str,
-    project_dir: Path,
-    entry_point: str,
-) -> dict[str, str]:
-
-    model = _get_model(MODEL_PLANNER)
-
-    error_file, error_line = _parse_traceback(error_output, list(file_codes.keys()))
-    error_type = _classify_error(error_output)
-
-    files_to_fix: list[str] = []
-
-    if error_file:
-        files_to_fix.append(error_file)
-        if error_type == "import_error":
-            for fi in all_files:
-                if error_file.replace("/", ".").replace(".py", "") in fi.get("imports", []):
-                    p = fi["path"]
-                    if p not in files_to_fix:
-                        files_to_fix.append(p)
-    else:
-        files_to_fix.append(entry_point)
-
-    updated_codes: dict[str, str] = {}
-
-    for fix_path in files_to_fix:
-        current_code = file_codes.get(fix_path, "")
-
-        other_ctx = ""
-        for fp, code in file_codes.items():
-            if fp != fix_path and code:
-                snippet = code[:1500] + ("..." if len(code) > 1500 else "")
-                other_ctx += f"\n--- {fp} ---\n{snippet}\n"
-
-        line_hint = f"\nError appears to be near line {error_line} in this file." if (
-            error_line and fix_path == error_file
-        ) else ""
-
-        prompt = f"""You are an expert {language} debugger. Fix the broken file below.
-
-Project goal: {project_description}
-
-All project files:
-{chr(10).join(f"  - {f['path']}: {f.get('description', '')}" for f in all_files)}
-
-Other files for context (read-only — fix only the target file):
-{other_ctx[:3500]}
-
-File to fix: {fix_path}{line_hint}
-Error type: {error_type}
-
-Error output:
-{error_output[:2500]}
-
-Current (broken) code:
-{current_code}
-
-Rules:
-- Output ONLY the complete fixed code. No explanation, no markdown, no backticks.
-- Fix ALL errors visible in the error output.
-- Keep all existing correct logic — do not remove working features.
-- Ensure import paths match the actual project file structure exactly.
-- Do NOT introduce new bugs or remove error handling.
-
-Fixed code for {fix_path}:"""
-
+        write_files(folder, plan, description, progress)
+        from actions.code_project import _open_project
         try:
-            response = model.generate_content(prompt)
-            fixed = _strip_fences(response.text)
-
-            full_path = inside(project_dir, fix_path)
-            full_path.parent.mkdir(parents=True, exist_ok=True)
-            full_path.write_text(fixed, encoding="utf-8")
-
-            updated_codes[fix_path] = fixed
-            print(f"[DevAgent] 🔧 Fixed: {fix_path}")
-
-        except Exception as e:
-            if _is_rate_limit(e):
-                raise RateLimitError(str(e))
-            print(f"[DevAgent] ⚠️ Could not fix {fix_path}: {e}")
-
-    return updated_codes
-
-def _build_project(
-    description: str,
-    language: str,
-    project_name: str,
-    timeout: int,
-    speak=None,
-    player=None,
-) -> str:
-
-    def log(msg: str):
-        print(f"[DevAgent] {msg}")
-        if player:
-            player.write_log(f"[DevAgent] {msg}")
-
-    log("Planning project structure...")
-    try:
-        plan = _plan_project(description, language)
-    except RateLimitError:
-        msg = "Rate limit reached. Please try again in a moment."
-        if speak: speak(msg)
-        return msg
-    except ValueError as e:
-        msg = f"Planning failed: {e}"
-        if speak: speak(msg)
-        return msg
-
-    proj_name    = project_name or plan.get("project_name", "jarvis_project")
-    proj_name    = re.sub(r"[^\w\-]", "_", proj_name)
-    project_dir  = PROJECTS_DIR / proj_name
-    project_dir.mkdir(parents=True, exist_ok=True)
-
-    files        = plan.get("files", [])
-    entry_point  = plan.get("entry_point", "main.py")
-    run_command  = plan.get("run_command", f"python {entry_point}")
-    dependencies = plan.get("dependencies", [])
-
-    log(f"Project: {proj_name} | Files: {len(files)} | Entry: {entry_point}")
-
-    def _dep_sort_key(fi: dict) -> int:
-        return len(fi.get("imports", []))
-
-    sorted_files = sorted(files, key=_dep_sort_key)
-
-    file_codes: dict[str, str] = {}
-
-    for file_info in sorted_files:
-        file_path = file_info.get("path", "")
-        if not file_path:
-            continue
-
-        log(f"Writing {file_path}...")
-        for attempt in range(2):
-            try:
-                code = _write_file(
-                    file_info=file_info,
-                    project_description=description,
-                    all_files=files,
-                    language=language,
-                    project_dir=project_dir,
-                    already_written=file_codes,
-                )
-                file_codes[file_path] = code
-                time.sleep(0.4)
+            _open_project(folder)
+        except OSError:
+            pass                                # the folder is named in the answer
+        if Path(plan.entry).suffix.lower() in (".html", ".htm"):
+            from core.documents.files import show
+            show(inside(folder, plan.entry))
+            return f"The project is ready in {folder}. {plan.entry} opens in your browser."
+        command = _start_command(folder, plan)
+        if command is None:
+            return f"The project is written in {folder}. I haven't run it. It starts with {plan.entry}."
+        for attempt in range(_MAX_REPAIRS + 1):
+            progress(f"Running {plan.entry}")
+            run = _run(command, folder, timeout)
+            if run.still_running:
+                return (f"The project is ready in {folder}. {plan.entry} ran for {timeout} seconds "
+                        "without an error, then I stopped it.")
+            if run.worked:
+                shown = run.output.strip()[-600:]
+                return f"The project is ready in {folder} and runs." + (f" It printed:\n{shown}" if shown else "")
+            if attempt == _MAX_REPAIRS:
                 break
-            except RateLimitError:
-                if attempt == 0:
-                    log("Rate limit — waiting 20s...")
-                    time.sleep(20)
-                else:
-                    log(f"Rate limit retry failed for {file_path}, skipping.")
-            except Exception as e:
-                log(f"Failed to write {file_path}: {e}")
+            progress("It failed, so I'm repairing it")
+            if not repair(folder, plan, run.output):
                 break
-
-    if not file_codes:
-        msg = "I could not write any project files."
-        if speak: speak(msg)
-        return msg
-
-    if dependencies:
-        install_result = _install_dependencies(dependencies, project_dir)
-        log(install_result)
-
-    _open_vscode(project_dir)
-
-    last_output   = ""
-    auto_installs = 0  
-
-    for attempt in range(1, MAX_FIX_ATTEMPTS + 1):
-        log(f"Running project (attempt {attempt}/{MAX_FIX_ATTEMPTS})...")
-        last_output = _run_project(run_command, project_dir, timeout)
-        log(f"Output preview: {last_output[:150]}")
-
-        if not _has_error(last_output, run_command):
-            msg = (
-                f"Project '{proj_name}' is working. "
-                f"Built in {attempt} attempt{'s' if attempt > 1 else ''}. "
-                f"Saved to: {project_dir}"
-            )
-            if speak: speak(msg)
-            return f"{msg}\n\nOutput:\n{last_output}"
-
-        if attempt == MAX_FIX_ATTEMPTS:
-            break
-
-        error_type = _classify_error(last_output)
-        if error_type == "dependency_error" and auto_installs < 3:
-            installed = _try_auto_install(last_output, project_dir)
-            if installed:
-                auto_installs += 1
-                log("Missing dependency installed, retrying...")
-                time.sleep(1)
-                continue
-
-        log(f"Fixing errors (type: {error_type})...")
-        try:
-            updated = _fix_files(
-                error_output=last_output,
-                project_description=description,
-                all_files=files,
-                file_codes=file_codes,
-                language=language,
-                project_dir=project_dir,
-                entry_point=entry_point,
-            )
-            file_codes.update(updated)
-            time.sleep(1)
-        except RateLimitError:
-            msg = "Rate limit reached during fix. Project saved, check it manually in VSCode."
-            if speak: speak(msg)
-            return msg
-        except Exception as e:
-            log(f"Fix step failed: {e}")
-
-    msg = (
-        f"I couldn't fully fix '{proj_name}' after {MAX_FIX_ATTEMPTS} attempts. "
-        f"Project is saved at {project_dir} — open it in VSCode and check manually."
-    )
-    if speak: speak(msg)
-    return f"{msg}\n\nLast error:\n{last_output[:600]}"
+        return f"I wrote the project in {folder}, but it still fails:\n{run.output.strip()[-600:]}"
+    except (ProjectError, ValueError, OSError) as error:
+        return f"I couldn't finish the project: {error}. What I have is in {folder}."
 
 
-def dev_agent(
-    parameters: dict,
-    response=None,
-    player=None,
-    session_memory=None,
-    speak=None,
-) -> str:
-    p            = parameters or {}
-    description  = p.get("description", "").strip()
-    language     = p.get("language", "python").strip()
-    project_name = p.get("project_name", "").strip()
-    timeout      = int(p.get("timeout", 30))
-
+def dev_agent(parameters: dict, response=None, player=None, session_memory=None, speak=None) -> str:
+    args = parameters or {}
+    description = str(args.get("description") or args.get("task") or "").strip()
     if not description:
-        return "Please describe the project you want me to build."
+        return "Tell me what the project should do."
+    try:
+        timeout = min(max(int(args.get("timeout") or 30), 5), 300)
+    except (TypeError, ValueError):
+        timeout = 30
 
-    return _build_project(
-        description  = description,
-        language     = language,
-        project_name = project_name,
-        timeout      = timeout,
-        speak        = speak,
-        player       = player,
-    )
+    def progress(message: str) -> None:
+        if player and hasattr(player, "write_log"):
+            player.write_log(f"[Project] {message}")
+
+    if speak:
+        speak("I'm building the project now. This can take a few minutes.")
+    try:
+        return _build(description, str(args.get("language") or "python"),
+                      str(args.get("project_name") or "").strip(), timeout, progress)
+    except Exception as error:
+        return f"I couldn't build the project: {error}"
 
 
-# ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
 TOOL = {
     "name": "dev_agent",
     "description": "Builds complete multi-file projects from scratch: plans, writes files, installs deps, opens VSCode, runs and fixes errors.",
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "description": {
-                "type": "STRING",
-                "description": "What the project should do"
-            },
-            "language": {
-                "type": "STRING",
-                "description": "Programming language (default: python)"
-            },
-            "project_name": {
-                "type": "STRING",
-                "description": "Optional project folder name"
-            },
-            "timeout": {
-                "type": "INTEGER",
-                "description": "Run timeout in seconds (default: 30)"
-            }
+            "description": {"type": "STRING", "description": "What the project should do"},
+            "language": {"type": "STRING", "description": "Programming language (default: python)"},
+            "project_name": {"type": "STRING", "description": "Optional project folder name"},
+            "timeout": {"type": "INTEGER", "description": "Run timeout in seconds (default: 30)"},
         },
-        "required": [
-            "description"
-        ]
+        "required": ["description"],
     },
     "handler": dev_agent,
 }

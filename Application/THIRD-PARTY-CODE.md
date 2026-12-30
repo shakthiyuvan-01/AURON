@@ -11,20 +11,8 @@ The list comes from a line-by-line comparison of every AURON file with each proj
 
 Creative Commons Attribution-NonCommercial 4.0 (copy in `MARK-LVII-LICENSE.txt`). No commercial use.
 
-- `actions/background_monitor.py`
 - `actions/background_tasks.py`
-- `actions/game_updater.py`
-- `actions/proactive.py`
-- `actions/screen_processor.py`
-- `core/_smoke_harness.py`
-- `core/appidentity.py`
 - `core/code_checks.py`
-- `core/config/__init__.py`
-- `core/confirm.py`
-- `core/lazyimport.py`
-- `core/llm_client.py`
-- `core/outcome.py`
-- `core/platform_support.py`
 - `core/routines/__init__.py`
 - `core/routines/engine.py`
 - `core/routines/rules.py`
@@ -41,18 +29,11 @@ Creative Commons Attribution-NonCommercial 4.0 (copy in `MARK-LVII-LICENSE.txt`)
 - `core/tasks/web.py`
 - `core/tts.py`
 - `dashboard/static/login.html`
-- `memory/memory_manager.py`
 
 ## Mark-LIII by FatihMakes
 
 Same author and series as Mark-LVII; check its terms before redistributing.
 
-- `actions/desktop.py`
-- `actions/dev_agent.py`
-- `actions/flight_finder.py`
-- `core/action_loader.py`
-- `core/config_manager.py`
-- `core/plugin_loader.py`
 - `dashboard/server.py`
 - `dashboard/static/app.html`
 
@@ -62,14 +43,11 @@ See that project's license. Its trademark notice forbids presenting a fork as an
 
 - `actions/website_builder.py`
 - `core/gesture_utils.py`
-- `core/memory/memory_manager.py`
-- `core/services/workspace_store.py`
 
 ## Brahma Sol by titechprabhasolutions
 
 `LICENSE` says GPL-3.0, its README says personal use only; `TRADEMARK.md` restricts rebranded forks.
 
-- `actions/meeting_assistant.py`
 
 ## Brahma AI Lite by titechprabhasolutions
 

@@ -48,6 +48,9 @@ class _Host:
 
 
 def _seed(eng):
+    watch = eng.find_builtin("news_watch")      # from before: no topic could ever be added to it
+    if watch:
+        eng.delete(watch["id"])
     if eng.seeded:
         return
     from core.config_manager import get_brief_enabled
@@ -56,8 +59,6 @@ def _seed(eng):
         ("Opening briefing", "briefing", {"type": "startup"}, False,
          {"news": True, "news_topic": "top world news today", "extra": ""}),
         ("Check-in", "checkin", {"type": "idle", "minutes": 15, "cooldown": 20}, True, {}),
-        ("News watch", "news_watch", {"type": "time", "rule": {
-            "type": "interval", "minutes": 30, "start": "00:00", "end": "23:59"}}, True, {}),
     )
     for title, builtin, trigger, quiet, options in defaults:
         if eng.find_builtin(builtin) is None:

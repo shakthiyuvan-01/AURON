@@ -26,7 +26,7 @@ _SYSTEM = (
 )
 
 
-def _python() -> str | None:
+def find_python() -> str | None:
     """A Python to run scripts with. The packaged app is not one itself."""
     if not getattr(sys, "frozen", False):
         return sys.executable
@@ -49,7 +49,7 @@ def run_script(code: str) -> tuple[bool, str]:
     """Runs ``code``; returns whether it worked and what it printed."""
     from core.secret_store import environment_without_secrets
 
-    python = _python()
+    python = find_python()
     if python is None:
         return False, "Python is not installed on this computer. Get it from python.org and try again."
     with tempfile.TemporaryDirectory(prefix="auron-script-", ignore_cleanup_errors=True) as folder:
