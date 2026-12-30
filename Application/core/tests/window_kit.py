@@ -61,12 +61,12 @@ class SameThread:
 
 def isolate(private_files, monkeypatch):
     """Private settings, keys, profile, notes and memory for a window test."""
-    from core import (config, onboarding, push_to_talk, quick_notes, settings_store, update_history,
+    from core import (onboarding, push_to_talk, quick_notes, settings_store, update_history,
                       updater, user_profile)
     from core.memory import memory_tool
     from core.memory.memory_engine import MemoryStore
     from actions import social_instagram, social_youtube
-    app = private_files(social_instagram, social_youtube, *ui.modules, config, onboarding, push_to_talk, settings_store, update_history, updater, user_profile)
+    app = private_files(social_instagram, social_youtube, *ui.modules, onboarding, push_to_talk, settings_store, update_history, updater, user_profile)
     for key in ("GEMINI_API_KEY", "GEMINI_MODEL", "XKIRO_API_KEY", "XKIRO_MODEL", "GROQ_API_KEY",
                 "AI_PROVIDER_ORDER", "HOME_CITY", "AURON_SKIP_ONBOARDING"):
         monkeypatch.delenv(key, raising=False)
