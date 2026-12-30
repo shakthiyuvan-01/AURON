@@ -42,4 +42,17 @@ jobs:
       - name: Run the tests
         working-directory: Application
         # -v and --durations name the test that is stuck or slow.
-        run: python -u -m pytest -v -p no:cacheprovider --timeout 60 --timeout-method thread --durations 10 core/tests
+        run: >-
+          python -u -m pytest -v -p no:cacheprovider --timeout 60 --timeout-method thread --durations 10
+          --cov --cov-config=../packaging/coverage.ini --cov-report=json:../coverage.json --cov-report=xml:../coverage.xml
+          core/tests
+
+      - name: Check that the critical parts stay tested
+        run: python packaging/check_coverage.py coverage.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: |
+            coverage.json
+            coverage.xml

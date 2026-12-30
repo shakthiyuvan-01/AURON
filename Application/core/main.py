@@ -4191,9 +4191,15 @@ class JarvisLive:
 
     async def _execute_tool(self, fc) -> types.FunctionResponse:
         name = fc.name
-        args = dict(fc.args or {})
+        from core.tool_arguments import fit_call
+        try:
+            args = fit_call(TOOL_DECLARATIONS, name, dict(fc.args or {}))
+        except ValueError as e:
+            print(f"[JARVIS] 🔧 {name} refused: {e}")
+            return types.FunctionResponse(id=fc.id, name=name, response={"result": str(e)})
 
-        print(f"[JARVIS] 🔧 {name}  {args}")
+        # Names only: the values can be messages, file contents or an API key.
+        print(f"[JARVIS] 🔧 {name}  ({', '.join(args)})")
         self.ui.set_state("THINKING")
 
         if name == "save_memory":

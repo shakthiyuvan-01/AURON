@@ -138,6 +138,7 @@ def live_info(parameters: dict | None = None, player=None) -> str:
 
 TOOL = {
     "name": "live_info",
+    "risk": "read",
     "description": (
         "Live information: internet speed test (download, upload, latency), "
         "cryptocurrency price, stock price, and live cricket scores."
