@@ -165,22 +165,19 @@ def check_imports() -> list[Check]:
 
 
 def check_tool_wiring(tool_names: Iterable[str]) -> list[Check]:
-    source = (APP_DIR / "core" / "main.py").read_text(encoding="utf-8")
-    extra = set()
+    from core.assistant.live_tools import HANDLERS
+    wired = set(HANDLERS)
     try:
         from actions import ingested
-        extra = set(ingested.registry().keys())
+        wired |= set(ingested.registry())
     except Exception:
         pass
-    for module_name in ("__main__", "core.main"):
-        extra |= set(getattr(sys.modules.get(module_name), "_HANDLER_TOOLS", {}) or {})
-    unwired = [n for n in tool_names
-               if f'name == "{n}"' not in source and f"name == '{n}'" not in source and n not in extra]
     names = list(tool_names)
+    unwired = [n for n in names if n not in wired]
     dupes = sorted({n for n in names if names.count(n) > 1})
     checks = [Check("tool wiring", not unwired,
                     f"{len(names)} tools declared" + (f"; no handler for: {', '.join(unwired)}" if unwired else ""),
-                    advice="Add an _execute_tool branch for each unwired tool." if unwired else "")]
+                    advice="Add each one to core/assistant/live_tools.py." if unwired else "")]
     if dupes:
         checks.append(Check("tool names", False, "declared twice: " + ", ".join(dupes)))
     return checks

@@ -1,6 +1,6 @@
 # Adding a tool
 
-A tool is something AURON's AI can use, such as reading the weather. Each one is a Python file in `Application/actions/` that ends with a `TOOL` description.
+A tool is something the AI in AURON (Autonomous Unified Reasoning Operating Network) can use, such as reading the weather. Each one is a Python file in `Application/actions/` that ends with a `TOOL` description.
 
 ```python
 """Tells you how long a word is."""
@@ -37,8 +37,12 @@ TOOL = {
 7. **Set `"risk": "read"` only if the tool changes nothing** and doesn't look at the screen, the camera or personal files. Leave it out when unsure.
 8. **Don't pass keys to other programs.** Start them with `environment_without_secrets()`.
 
+## How a call runs
+
+The AI asks for a tool by name. `core/tool_registry.py` fits the arguments, runs the handler and keeps a history; failures also go to the event log. The live assistant and the background agents use the same registry. A live tool runs on a worker thread, and after 10 minutes the AI is told that the result is unknown.
+
 ## Make it available and test it
 
-1. Add the same name, description and parameters to `Application/core/assistant/tool_declarations.py`, and the call to `_execute_tool` in `Application/core/main.py`.
+1. Add the same name, description and parameters to `Application/core/assistant/tool_declarations.py`, and what the call does to `Application/core/assistant/live_tools.py`.
 2. Add a test in `Application/core/tests/`.
-3. Run the shared checks from the `Application` folder: `python -m pytest core/tests/test_tool_contract.py`. They fail if the file is invalid, if the declaration and the file disagree, or if a wrong value could reach your code.
+3. Run the shared checks from the `Application` folder: `python -m pytest core/tests/test_tool_contract.py core/tests/test_live_tools.py`. They fail if a declared tool has no handler, if the file is invalid, if the declaration and the file disagree, or if a wrong value could reach your code.

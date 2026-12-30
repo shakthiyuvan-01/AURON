@@ -87,7 +87,8 @@ Translate the whole document. Keep names, numbers and headings as they are.
 
 Every tool call made by a background agent goes through `Application/core/tool_registry.py`. It checks
 the arguments, applies a timeout, retries only tools that change nothing, and writes a line to the
-task's `tool_log.jsonl`, with secrets hidden.
+task's `tool_log.jsonl`, with secrets hidden. The live voice tools use the same registry, but ask for
+approval themselves, on screen (`core/assistant/live_tools.py`).
 
 | Risk | Means | Runs |
 |---|---|---|
@@ -117,6 +118,5 @@ and then continues.
 
 ## Limits today
 
-- The live voice tools do not go through the registry yet.
 - The checker is an AI model too. It can miss mistakes that neither the code checks nor a sum reveals.
 - A team makes more AI calls than a single agent, so it uses more of your quota.
