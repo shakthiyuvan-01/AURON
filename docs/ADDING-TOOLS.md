@@ -43,6 +43,6 @@ The AI asks for a tool by name. `core/tool_registry.py` fits the arguments, runs
 
 ## Make it available and test it
 
-1. Add the same name, description and parameters to `Application/core/assistant/tool_declarations.py`, and what the call does to `Application/core/assistant/live_tools.py`.
+1. In `Application/core/assistant/tool_declarations.py`, import your `TOOL` and add it to `_HANDLER_TOOLS`. That is all: AURON then describes it to the AI and runs its handler.
 2. Add a test in `Application/core/tests/`.
 3. Run the shared checks from the `Application` folder: `python -m pytest core/tests/test_tool_contract.py core/tests/test_live_tools.py`. They fail if a declared tool has no handler, if the file is invalid, if the declaration and the file disagree, or if a wrong value could reach your code.
