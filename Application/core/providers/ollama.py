@@ -264,11 +264,9 @@ class OllamaProvider(Provider):
             if self._fetch_tags() is None and not self._try_autostart():
                 raise
             r = self._post_chat(body)
-        for _ in range(2):
+        if r.status_code == 500 and tools and "tool call" in r.text.lower():
             # The model wrote a tool call that is not valid JSON, and Ollama answers that
-            # with an error. Asked again, it mostly gets it right.
-            if r.status_code != 500 or not tools or "tool call" not in r.text.lower():
-                break
+            # with an error. Asked once more, it mostly gets it right.
             log.info("Asking again after a malformed tool call: %s", r.text[:200])
             r = self._post_chat(body)
         if r.status_code >= 400:

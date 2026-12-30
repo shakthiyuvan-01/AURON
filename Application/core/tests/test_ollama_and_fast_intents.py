@@ -100,7 +100,7 @@ class OllamaHelperTests(unittest.TestCase):
         good = mock.Mock(status_code=200)
         good.json.return_value = {"message": {"role": "assistant", "content": "ok"}}
         for replies, tools, works in (([bad, good], [_tool("open_app")], True),
-                                      ([bad, bad, bad], [_tool("open_app")], False),
+                                      ([bad, bad], [_tool("open_app")], False),
                                       ([bad], None, False)):
             provider = OllamaProvider()
             with mock.patch.object(provider, "_post_chat", side_effect=replies) as post, \

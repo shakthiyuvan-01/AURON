@@ -31,6 +31,11 @@ flowchart TD
     W -- pass --> D([Report, with how<br/>each part was checked])
 ```
 
+With a model on your own computer (Ollama) two things differ. Steps run one at a time, because the model
+answers one question at a time. And a job on your files that asks for one file at most is first given to
+one specialist whole, because small models split such work into steps that cannot pass on their own. It is
+checked in the same way, and the lead plans it after all when it keeps failing.
+
 ## Try it
 
 ```

@@ -7,6 +7,8 @@ between roles that see different things, and code decides what counts as done.
     PLAN      the lead splits the task into steps, each with an agent, what a
               correct result looks like, and checks code can run. Code validates
               the plan and sends back what is wrong with it (core/tasks/plan.py).
+              A model on this computer first gets a job on the user's files whole,
+              and a plan only when that fails.
     EXECUTE   each agent works on its own step with its own tools. Steps that do
               not need each other run side by side.
     CHECK     first the step's checks, in code. Then the checker agent, in a
@@ -58,6 +60,7 @@ _CONTEXT = 6_000              # characters of another agent's work shown to an a
 _MIN_QUOTE = 4
 _NOT_SAVED = "[NOTHING WAS SAVED IN THIS ATTEMPT]"
 _FAIL_RE = re.compile(r"\W*verdict\W+fail(ed)?\b", re.I)
+_FILE_RE = re.compile(r"[\w-]+(?:\.[\w-]+)*\.(?:csv|tsv|json|md|txt|py|js|ts|html|css|xml|ya?ml|sql|ics)\b", re.I)
 WHOLE = "(whole)"             # not a valid step id, so no step can be called this
 
 VERDICT_DECL = {
@@ -296,8 +299,28 @@ Return ONLY a JSON object:
                                                + "\nReturn the whole corrected JSON object."}]
         return None
 
+    def _whole_step(self) -> list[dict] | None:
+        """The task as one step, for a model on this computer that works from the user's files
+        and has at most one file to make, or None.
+
+        Small models split such a job into "read it", "fix it" and "check it". Each of those then
+        fails for being incomplete, while the same model often gets the whole right in one go.
+        It is still checked, and when it keeps failing the lead makes a plan after all."""
+        given = {name.rsplit("/", 1)[-1].casefold() for name, _ in data.list_files(self.workdir)}
+        if not given or "analyst" not in self.members or not local_model_selected():
+            return None
+        wanted = {n for n in _FILE_RE.findall(self._brief()) if n.casefold() not in given}
+        if len(wanted) > 1:
+            return None
+        steps, problems = parse_plan({"steps": [{
+            "id": "task", "agent": "analyst", "title": self._task()["title"], "instructions": self._task()["task"],
+            "checks": [{"kind": "file_exists", "path": name} for name in wanted]}]}, list(self.members),
+            known=self._brief())
+        return None if problems else steps
+
     def _plan(self) -> None:
-        steps = self._ask_for_plan(f"{self._brief()}\n\n[FILES]\n{self._files()}", self._brief())
+        steps = self._whole_step() or \
+            self._ask_for_plan(f"{self._brief()}\n\n[FILES]\n{self._files()}", self._brief())
         if steps is None:
             # A weak model that cannot plan can often still do the work. The step
             # is checked like any other, so nothing is taken on trust.

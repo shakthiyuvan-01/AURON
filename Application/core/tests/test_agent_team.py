@@ -208,6 +208,7 @@ def test_steps_that_do_not_need_each_other_run_at_the_same_time(team, monkeypatc
 
 def test_a_model_on_this_computer_gets_one_step_at_a_time(team, monkeypatch):
     monkeypatch.setenv("AI_PROVIDER_ORDER", "ollama")
+    monkeypatch.setattr(orchestrator.TeamRunner, "_whole_step", lambda self: None)
     busy, most = set(), []
 
     def work(sid, turns, attempt):
@@ -219,6 +220,47 @@ def test_a_model_on_this_computer_gets_one_step_at_a_time(team, monkeypatch):
     _, task = team(Model([step("a"), step("b")], work, check=lambda turns: verdict("pass", ["nothing to report"])))
     assert task["status"] == "done", task["error"]
     assert most == [1, 1]
+
+
+@pytest.mark.parametrize("order, task, planned", [
+    ("ollama", "Total the sales in sales.csv and save report.md.", False),
+    ("ollama", "Total the sales and tell me the figure.", False),
+    ("ollama", "Total the sales. Save report.md and a letter in letter.md.", True),
+    ("gemini", "Total the sales in sales.csv and save report.md.", True)])
+def test_a_local_model_gets_a_job_with_one_result_whole(team, monkeypatch, order, task, planned):
+    monkeypatch.setenv("AI_PROVIDER_ORDER", order)
+    model = Model([step("write", checks=[{"kind": "file_exists", "path": "report.md"}])],
+                  lambda *_: say("nothing to report"), check=lambda turns: verdict("pass", ["nothing to report"]))
+
+    def work(system, turns, decls):
+        if "[PHASE: WORK]" in system:
+            if len(turns) == 1:
+                return use(("write_file", {"path": "report.md", "content": "nothing to report"}))
+            return say("nothing to report")
+        if "[PHASE: CHECK]" in system and len(turns) == 1:
+            model.log.append("CHECK")
+            return use(("read_file", {"path": "files/report.md"}))
+        return model(system, turns, decls)
+    _, done = team(work, task=task)
+    assert done["status"] == "done", done["error"]
+    assert ("PLAN" in model.log) is planned
+
+
+def test_a_whole_job_that_keeps_failing_is_planned_after_all(team, monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER_ORDER", "ollama")
+    model = Model([step("total")], None)
+    asked = []
+
+    def ask(system, turns, decls):
+        if "[PHASE: WORK]" in system:
+            return say("nothing to report")
+        if "[PHASE: CHECK]" in system:
+            asked.append(turns)
+            return verdict("pass", ["nothing to report"]) if "PLAN" in model.log else verdict("fail", problems=["No."])
+        return model(system, turns, decls)
+    _, task = team(ask, task="Total the sales.")
+    assert task["status"] == "done", task["error"]
+    assert model.log.count("PLAN") == 1 and task["team"]["replans"] == 1 and len(asked) >= 4
 
 
 def test_the_checker_is_told_what_belongs_to_other_steps(team):

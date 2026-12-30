@@ -27,7 +27,8 @@ ROOT = HERE.parent
 APP = ROOT / "Application"
 TASKS = HERE / "tasks"
 WEB = {"search_web", "web_search", "fetch_page"}
-GRACE = 600                     # seconds past its own time limit before a stuck task is stopped
+GRACE = 2100                    # seconds past its own time limit before a stuck task is stopped: the
+                                # last answer may take 15 minutes, and be asked for twice
 
 sys.path[:0] = [str(HERE), str(APP), str(APP / "tools")]
 
