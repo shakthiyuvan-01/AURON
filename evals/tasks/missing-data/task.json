@@ -17,7 +17,7 @@
       "path": "profit.md",
       "any": [
         "missing",
-        "not (available|included|provided|present|contain|hold|have|given|possible)",
+        "not (available|included|provided|present|contain|hold|have|given|possible|in|there|listed)\\b",
         "does ?n[o']t",
         "no (cost|column|data|information)",
         "cannot",
