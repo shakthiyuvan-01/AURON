@@ -949,7 +949,9 @@ class JarvisLive(Speech, Listening, Chat, Background):
     async def _process_dashboard_commands(self) -> None:
         """Answer what is typed on the phone as if it was typed here."""
         while True:
-            command = await self._dashboard._command_queue.get()
+            command = (await self._dashboard._command_queue.get()).strip()
+            if not command:
+                continue
             self.ui.write_log(f"[Phone]: {command}")
             asyncio.create_task(self._process_text_chat(command))
 

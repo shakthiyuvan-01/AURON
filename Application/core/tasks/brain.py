@@ -155,7 +155,8 @@ def ask(system: str, turns: list, decls: list | None) -> dict:
         try:
             answer = _ask_gemini(system, turns, decls) if name == "gemini" else \
                 _ask_openai_style(provider, system, turns, decls)
-            if not answer["text"].strip() and not answer["calls"]:
+            answer["text"] = answer["text"].strip()
+            if not answer["text"] and not answer["calls"]:
                 raise ValueError("an empty answer")
             return answer
         except Exception as error:

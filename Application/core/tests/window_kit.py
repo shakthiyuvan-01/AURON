@@ -88,5 +88,6 @@ def set_up(app):
 
 def threads(monkeypatch, *modules):
     """Runs background work at once, in the given modules or else in the whole window."""
-    for module in modules or [m for m in ui.modules if "threading" in vars(m)]:
+    # The sampler of the figures runs until AURON closes, so it keeps its own thread.
+    for module in modules or [m for m in ui.modules if "threading" in vars(m) and m.__name__ != "core.ui.metrics"]:
         monkeypatch.setattr(module, "threading", SimpleNamespace(**{**vars(module.threading), "Thread": SameThread}))
