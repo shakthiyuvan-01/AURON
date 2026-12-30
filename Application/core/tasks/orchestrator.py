@@ -46,6 +46,7 @@ from core.tasks.brain import NoModel
 from core.tasks.engine import QUOTA_WAIT, trim_turns
 from core.tasks.plan import CHECKS, MAX_STEPS, describe_check, failed_checks, figures, flatten, parse_plan
 from core.tasks.research import parse_json, quote_support
+from core.providers.ollama import local_model_selected
 from core.tool_registry import InvalidArguments, validate
 
 MAX_ATTEMPTS = 3              # tries per step before the lead replans
@@ -348,6 +349,9 @@ Return ONLY a JSON object:
         running: set[str] = set()
         ended: queue.Queue = queue.Queue()
         error: Exception | None = None
+        # A model on this computer answers one question at a time. A second one would only
+        # wait in line, and the wait counts towards its time limit.
+        at_once = 1 if local_model_selected() else MAX_PARALLEL
 
         def work(sid: str) -> None:
             try:
@@ -361,7 +365,7 @@ Return ONLY a JSON object:
             done = {s["id"] for s in steps if s["status"] == "done"}
             if error is None and not any(s["status"] == "failed" for s in steps):
                 for s in steps:
-                    if len(running) < MAX_PARALLEL and s["status"] not in ("done", "failed") \
+                    if len(running) < at_once and s["status"] not in ("done", "failed") \
                             and s["id"] not in running and set(s["depends_on"]) <= done:
                         running.add(s["id"])
                         # Daemon threads, like the engine's own: a model call in
@@ -548,6 +552,10 @@ file names in it. Someone else will check it against the files and sources.""",
             text = [self._brief(), f"[WHAT WAS ASKED OF THE AGENT]\n{step['instructions']}"]
             if step["expected"]:
                 text.append(f"[A CORRECT RESULT]\n{step['expected']}")
+            others = [f"- {s['title']}" for s in self._steps() if s["id"] != step["id"]]
+            if others and step["id"] != WHOLE:
+                text.append("[OTHER STEPS: not part of this result, so never fail it for leaving them out]\n"
+                            + "\n".join(others))
             text += [f"[THE RESULT TO CHECK]\n{outcome.untrusted('step', step['result'][:_CONTEXT])}",
                      f"[FILES IT SAVED]\n{', '.join(step['files']) or '(none)'}",
                      *(["Open each of those files with read_file; a pass is not accepted before that."]

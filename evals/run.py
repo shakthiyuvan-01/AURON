@@ -112,7 +112,9 @@ def run_task(task: dict, trial: int, folder: Path, minutes: int, tokens: Tokens,
     finally:
         engine.shutdown(wait=5)
     doc = engine.get(tid)
-    problems = grade(task["checks"], engine.store.workdir(tid) / "files", doc["result"] or "", task["folder"] / "hidden")
+    # Without the record of how it was checked, which may quote a mistake that was caught.
+    answer = (doc["result"] or "").split("## How this was checked")[0]
+    problems = grade(task["checks"], engine.store.workdir(tid) / "files", answer, task["folder"] / "hidden")
     if task.get("fault") and not planted.get("spoiled"):
         problems.append("the fault was never planted, so nothing was tested")
     claimed = doc["status"] == "done"

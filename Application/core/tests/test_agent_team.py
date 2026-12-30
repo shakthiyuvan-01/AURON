@@ -9,12 +9,13 @@ import json
 import re
 import threading
 import time
+import zlib
 from pathlib import Path
 
 import pytest
 
 from core import outcome
-from core.tasks import orchestrator
+from core.tasks import data, orchestrator
 from core.tasks.brain import NoModel
 from core.tasks.engine import TaskEngine
 from core.tasks.plan import failed_checks, parse_plan
@@ -192,7 +193,8 @@ def test_a_task_is_planned_done_checked_and_reported_without_help(team):
     assert {json.loads(line)["owner"] for line in log.splitlines()} == {"analyst", "general", "verifier"}
 
 
-def test_steps_that_do_not_need_each_other_run_at_the_same_time(team):
+def test_steps_that_do_not_need_each_other_run_at_the_same_time(team, monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER_ORDER", "gemini")
     together = threading.Barrier(2)
 
     def work(sid, turns, attempt):
@@ -202,6 +204,57 @@ def test_steps_that_do_not_need_each_other_run_at_the_same_time(team):
     _, task = team(Model([step("a"), step("b"), step("last", needs=["a", "b"])], work,
                          check=lambda turns: verdict("pass", ["nothing to report"])))
     assert task["status"] == "done", task["error"]
+
+
+def test_a_model_on_this_computer_gets_one_step_at_a_time(team, monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER_ORDER", "ollama")
+    busy, most = set(), []
+
+    def work(sid, turns, attempt):
+        busy.add(sid)
+        most.append(len(busy))
+        time.sleep(0.1)
+        busy.discard(sid)
+        return say(f"{sid}: nothing to report")
+    _, task = team(Model([step("a"), step("b")], work, check=lambda turns: verdict("pass", ["nothing to report"])))
+    assert task["status"] == "done", task["error"]
+    assert most == [1, 1]
+
+
+def test_the_checker_is_told_what_belongs_to_other_steps(team):
+    model = Model([step("load"), step("write", needs=["load"])], lambda *_: say("nothing to report"),
+                  check=lambda turns: verdict("pass", ["nothing to report"]))
+    team(model)
+    first, second, whole = [opening for phase, opening in model.prompts if phase == "CHECK"]
+    assert "[OTHER STEPS" in first and "- Step write" in first and "- Step load" not in first
+    assert "- Step load" in second
+    assert "[OTHER STEPS" not in whole
+
+
+def _pdf(text):
+    """A real one-page PDF with a compressed page, as programs write them."""
+    page = zlib.compress(f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode())
+    parts = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+             b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+             b"<</Length %d/Filter/FlateDecode>>stream\n%s\nendstream" % (len(page), page),
+             b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    out, starts = b"%PDF-1.4\n", []
+    for n, part in enumerate(parts, 1):
+        starts.append(len(out))
+        out += b"%d 0 obj%s\nendobj\n" % (n, part)
+    table = b"".join(b"%010d 00000 n \n" % at for at in starts)
+    return out + b"xref\n0 6\n0000000000 65535 f \n" + table + \
+        b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % len(out)
+
+
+def test_agents_read_the_words_of_a_pdf_not_its_code(tmp_path):
+    pytest.importorskip("pypdf")
+    path = tmp_path / "notice.pdf"
+    path.write_bytes(_pdf("The movers charge 4850 dollars"))
+    assert data.read_part(path) == "The movers charge 4850 dollars"
+    path.write_bytes(_pdf(""))
+    with pytest.raises(ValueError, match="may be a scan"):
+        data.read_part(path)
 
 
 # ── Noticing its own mistakes ──

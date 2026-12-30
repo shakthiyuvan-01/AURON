@@ -23,6 +23,7 @@ OPERATIONS = ("count", "sum", "mean", "min", "max")
 MAX_READ = 20_000             # characters returned by one read
 MAX_BYTES = 20_000_000
 MAX_GROUPS = 200
+DOCUMENTS = {".pdf": b"%PDF", ".docx": b"PK", ".pptx": b"PK"}     # how such a file really starts
 
 
 def find_file(workdir: Path, name: str) -> Path:
@@ -49,12 +50,26 @@ def list_files(workdir: Path) -> list[tuple[str, int]]:
 
 
 def read_text(path: Path) -> str:
+    """The words in a file. For a PDF, Word or PowerPoint file that is the text a reader sees."""
     if path.stat().st_size > MAX_BYTES:
         raise ValueError("that file is larger than 20 MB")
     raw = path.read_bytes()
+    if raw.startswith(DOCUMENTS.get(path.suffix.lower(), b"\0")):
+        return _document_text(path)
     if b"\0" in raw[:4096]:
         raise ValueError("that is not a text file")
     return raw.decode("utf-8-sig", errors="replace")
+
+
+def _document_text(path: Path) -> str:
+    from actions.file_processor import document_text
+    try:
+        text = document_text(path)
+    except Exception as e:               # a damaged file, or the library for it is missing
+        raise ValueError(f"{path.name} cannot be read: {e}") from e
+    if not text.strip():
+        raise ValueError(f"{path.name} has no text in it; it may be a scan")
+    return text
 
 
 def syntax_fault(path: Path) -> str:

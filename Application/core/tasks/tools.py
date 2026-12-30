@@ -95,7 +95,8 @@ _DECLS = {
     },
     "read_file": {
         "name": "read_file",
-        "description": ("Read a text file in this task's folder, exactly as it is. Files the user "
+        "description": ("Read a file in this task's folder: text exactly as it is, or the text of a "
+                        "PDF, Word or PowerPoint file. Files the user "
                         "attached are inputs/<name>; files written during the task are files/<name>. "
                         "Long files come in parts: pass the offset it gives you to read on."),
         "parameters": {"type": "OBJECT", "properties": {

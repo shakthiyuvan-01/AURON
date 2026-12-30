@@ -95,6 +95,23 @@ class OllamaHelperTests(unittest.TestCase):
         self.assertEqual(json.loads(call["function"]["arguments"]), {"app_name": "notepad"})
         self.assertEqual(message["content"], "")
 
+    def test_a_malformed_tool_call_is_asked_for_again(self):
+        bad = mock.Mock(status_code=500, text='{"error":"llama-server returned invalid tool call arguments"}')
+        good = mock.Mock(status_code=200)
+        good.json.return_value = {"message": {"role": "assistant", "content": "ok"}}
+        for replies, tools, works in (([bad, good], [_tool("open_app")], True),
+                                      ([bad, bad, bad], [_tool("open_app")], False),
+                                      ([bad], None, False)):
+            provider = OllamaProvider()
+            with mock.patch.object(provider, "_post_chat", side_effect=replies) as post, \
+                    mock.patch.object(provider, "capabilities", return_value=set()):
+                if works:
+                    self.assertEqual(provider._chat_request([], None, 10, 0, tools)["content"], "ok")
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "Ollama 500"):
+                        provider._chat_request([], None, 10, 0, tools)
+            self.assertEqual(post.call_count, len(replies))
+
 
 class ProviderOrderTests(unittest.TestCase):
     def test_order_follows_env_and_skips_unknown(self):
