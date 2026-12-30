@@ -44,7 +44,7 @@ from core import outcome
 from core.tasks import data
 from core.tasks.brain import NoModel
 from core.tasks.engine import QUOTA_WAIT, trim_turns
-from core.tasks.plan import CHECKS, MAX_STEPS, describe_check, failed_checks, flatten, parse_plan
+from core.tasks.plan import CHECKS, MAX_STEPS, describe_check, failed_checks, figures, flatten, parse_plan
 from core.tasks.research import parse_json, quote_support
 from core.tool_registry import InvalidArguments, validate
 
@@ -55,6 +55,7 @@ STEP_ROUNDS = 14              # model turns one agent gets for one attempt
 CHECK_ROUNDS = 12
 _CONTEXT = 6_000              # characters of another agent's work shown to an agent
 _MIN_QUOTE = 4
+_FAIL_RE = re.compile(r"\W*verdict\W+fail(ed)?\b", re.I)
 WHOLE = "(whole)"             # not a valid step id, so no step can be called this
 
 VERDICT_DECL = {
@@ -82,13 +83,6 @@ class _Spent(Exception):
 def _line(text: str, limit: int = 200) -> str:
     text = " ".join(str(text or "").split())
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
-
-
-def _numbers(text: str) -> set[str]:
-    """The figures in `text` that a reader would rely on: decimals, or two digits
-    and more. Single digits are mostly list numbers and counts of words."""
-    found = re.findall(r"\d+(?:\.\d+)?", flatten(text))
-    return {n.rstrip("0").rstrip(".") if "." in n else n for n in found if len(n) > 1}
 
 
 class TeamRunner:
@@ -280,14 +274,14 @@ Return ONLY a JSON object:
 "instructions": "everything the agent needs to know", "expected": "what a correct result looks like",
 "depends_on": [], "checks": [{{"kind": "file_exists", "path": "report.md"}}]}}]}}"""
 
-    def _ask_for_plan(self, request: str, finished=(), used_ids=()) -> list[dict] | None:
+    def _ask_for_plan(self, request: str, known: str, finished=(), used_ids=()) -> list[dict] | None:
         """A valid plan, or None after the lead has had its mistakes explained twice."""
         system = self._system(self.lead, "PLAN", self._plan_rules())
         turns = [{"role": "user", "text": request}]
         for _ in range(3):
             self._check_budget()
             text = self._call(system, turns, None).get("text") or ""
-            steps, problems = parse_plan(parse_json(text), list(self.members), finished, used_ids)
+            steps, problems = parse_plan(parse_json(text), list(self.members), finished, used_ids, known)
             if not problems:
                 return steps
             self._say("Lead", "plan sent back: " + "; ".join(problems))
@@ -298,7 +292,7 @@ Return ONLY a JSON object:
         return None
 
     def _plan(self) -> None:
-        steps = self._ask_for_plan(f"{self._brief()}\n\n[FILES]\n{self._files()}")
+        steps = self._ask_for_plan(f"{self._brief()}\n\n[FILES]\n{self._files()}", self._brief())
         if steps is None:
             # A weak model that cannot plan can often still do the work. The step
             # is checked like any other, so nothing is taken on trust.
@@ -328,7 +322,7 @@ Return ONLY a JSON object:
             f"[WHAT WENT WRONG]\n{outcome.untrusted('steps', reason[:_CONTEXT])}\n\n"
             f"Plan only the work that is left, a different way where the last one failed. New steps need "
             f"new ids and may depend on finished ones. A finished step's files cannot be changed: to "
-            f"replace one, save under a new name.",
+            f"replace one, save under a new name.", f"{self._brief()}\n{finished}",
             finished=[s["id"] for s in done], used_ids=[s["id"] for s in state["steps"]])
         if steps is None:
             return False
@@ -547,6 +541,12 @@ from what you opened.""")
             calls = reply.get("calls") or []
             turns.append({"role": "model", "text": reply.get("text") or "", "calls": calls})
             if not calls:
+                if _FAIL_RE.match(reply.get("text") or ""):
+                    # Small models often write the verdict out. A fail claims nothing
+                    # that needs evidence, so it counts; a pass has to be submitted.
+                    self.store.save_turns(self.tid, turns, key)
+                    said = _line(re.sub(r"[*_#`]+", "", reply["text"]), 600)
+                    return {"verdict": "fail", "by": "agent", "reason": said, "problems": [], "evidence": []}
                 turns.append({"role": "user", "text": "Give your verdict by calling submit_verdict."})
                 self.store.save_turns(self.tid, turns, key)
                 continue
@@ -653,10 +653,10 @@ from what you opened.""")
 
     def _write_up(self, steps: list[dict]) -> str:
         checked = self._combined(steps)
-        known = _numbers(checked + "\n" + self._brief())
+        known = figures(checked + "\n" + self._brief())
         for path in {f for s in steps for f in s["files"]}:
             try:
-                known |= _numbers(path + "\n" + data.read_text(self.workdir / path))
+                known |= figures(path + "\n" + data.read_text(self.workdir / path))
             except (OSError, ValueError):
                 continue
         system = self._system(self.lead, "REPORT", """
@@ -671,7 +671,7 @@ they are; do not work out new ones. Do not describe the steps or the team.""")
             except NoModel as err:
                 self.e._event(self.tid, "state", "summary skipped: " + str(err)[:120])
                 break
-            stray = sorted(_numbers(text) - known)
+            stray = sorted(figures(text) - known)
             if text and not stray:
                 return text
             self._say("Code check", "summary sent back: figures not in the checked results: "

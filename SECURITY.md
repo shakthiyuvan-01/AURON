@@ -1,6 +1,6 @@
 # Security
 
-AURON can type, open programs, run commands and read your files, so what it may do without asking matters.
+AURON (Autonomous Unified Reasoning Operating Network) can type, open programs, run commands and read your files, so what it may do without asking matters.
 
 ## Report a problem
 
