@@ -107,8 +107,11 @@ class Saving:
             chosen = dict(SPEECH_SPEEDS).get(self._speech_speed.currentText())
             if chosen is not None:
                 r1["errors"] += save_speech_speed(chosen)["errors"]
-        from core.settings_store import save_social
+        from core.settings_store import save_chat_takeover, save_social
         r4 = save_social(self._gather_social())
+        r4["errors"] += save_chat_takeover({"engine": self._takeover_engine.currentData(),
+                                            "poll_seconds": self._takeover_poll.currentData(),
+                                            "minutes": self._takeover_minutes.currentData()})["errors"]
         r3 = save_ui_prefs(ui_prefs)
         if self.performance_changed and not r3["errors"]:
             try:

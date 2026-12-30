@@ -521,6 +521,17 @@ class JarvisLive(Speech, Listening, Chat, Background):
                 return spoken
             return report
 
+        # Chat takeover: "take over this chat", "answer him for me", "I'll take it from here".
+        # These are the user's own words, so no confirmation is needed. Computer control must be on.
+        try:
+            from core import chat_takeover
+            chat_command = chat_takeover.match(command)
+            if chat_command:
+                self.ui.write_log(f"SYS: Chat takeover: {chat_command['action']}")
+                return await asyncio.to_thread(self._chat_takeover, **chat_command)
+        except Exception as chat_error:
+            print(f"[Chat takeover] fast command skipped: {chat_error}")
+
         # Instagram / YouTube: "read my YouTube comments", "read my Instagram DMs",
         # "upload this video to YouTube", "reply to comment 2 with thanks". Writes
         # still wait for the on-screen confirmation inside the tool.
@@ -844,6 +855,14 @@ class JarvisLive(Speech, Listening, Chat, Background):
             return (f"A confirmation for '{waiting}' is already waiting on screen. "
                     "Nothing else was done; ask the user to answer that dialog first.")
         return _confirm.request(key=key, title=title, detail=detail, run=run)
+
+    def _chat_takeover(self, action: str, wish: str = "", minutes: float | None = None) -> str:
+        """Start, stop or describe the chat takeover (core/chat_takeover.py)."""
+        from core import chat_takeover
+        if action == "start":
+            return chat_takeover.start(wish, minutes, log=self.ui.write_log, tell=self._announce,
+                                       show=self.ui.show_content)
+        return chat_takeover.stop() if action == "stop" else chat_takeover.status()
 
     async def _run_social_tool(self, name: str, args: dict) -> str:
         """Instagram / YouTube. Reads run at once; posting, uploading and replying

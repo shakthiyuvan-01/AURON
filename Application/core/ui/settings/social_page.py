@@ -1,28 +1,29 @@
-"""Part of SettingsOverlay: the Social page: Instagram and YouTube accounts."""
+"""Part of SettingsOverlay: the Social page: chat takeover, Instagram and YouTube accounts."""
 from __future__ import annotations
 
 import threading
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 from core.ui.drawing import _font
 from core.ui.theme import C
 
 
 class SocialPage:
-    """The Social page: Instagram and YouTube accounts.
+    """The Social page: chat takeover, Instagram and YouTube accounts.
 
-    Needs: _line, _make_field, _page, _page_title, _secret.
+    Needs: _choice, _line, _make_field, _note, _page, _page_title, _secret.
     """
 
     def _build_social_page(self):
         scroll, lay = self._page()
         self._stack.addWidget(scroll)
         lay.addLayout(self._page_title(
-            "SOCIAL", "Let AURON read and post on your own YouTube and Instagram. "
-                      "Keys stay on this PC. Posting, uploading and replying always ask you on screen first."))
+            "SOCIAL", "Let AURON answer a chat for you, and read and post on your own YouTube and Instagram. "
+                      "Keys stay on this PC. Posting and uploading always ask you on screen first."))
+        lay.addWidget(self._build_takeover_card())
 
         # YouTube
         box, bl = self._make_field(
@@ -83,6 +84,36 @@ class SocialPage:
         lay.addWidget(box)
 
         lay.addStretch(1)
+
+    _TAKEOVER_ENGINES = [("live", "Gemini Live"), ("rest", "Gemini requests")]
+    _TAKEOVER_POLLS = [(5, "Every 5 seconds"), (10, "Every 10 seconds"), (20, "Every 20 seconds"), (30, "Every 30 seconds")]
+    _TAKEOVER_MINUTES = [(5, "5 minutes"), (10, "10 minutes"), (20, "20 minutes"), (30, "30 minutes"), (60, "1 hour")]
+
+    def _build_takeover_card(self):
+        """Loaded here and saved in saving.py with everything else."""
+        from core.settings_store import load_chat_takeover
+        now = load_chat_takeover()
+        box, bl = self._make_field(
+            "message", "CHAT TAKEOVER",
+            "Turn on Computer control, click into a chat's message box and say \"take over this chat\". AURON answers in "
+            "your style without asking before each message, until you say \"I'll take it from here\".")
+        self._takeover_engine = self._choice(self._TAKEOVER_ENGINES, now["engine"])
+        self._takeover_poll = self._choice(self._TAKEOVER_POLLS, now["poll_seconds"])
+        self._takeover_minutes = self._choice(self._TAKEOVER_MINUTES, now["minutes"])
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        for name, choice in (("Reads with", self._takeover_engine), ("Looks at the chat", self._takeover_poll),
+                             ("Stops after", self._takeover_minutes)):
+            column = QVBoxLayout()
+            column.setSpacing(4)
+            label = self._note(name)
+            label.setBuddy(choice)
+            choice.setAccessibleName(f"Chat takeover: {name.lower()}")
+            column.addWidget(label)
+            column.addWidget(choice)
+            row.addLayout(column, 1)
+        bl.addLayout(row)
+        return box
 
     def _set_social_status(self, text: str, ok: bool | None):
         color = C.GREEN if ok else (C.ERROR if ok is False else C.MUTED)

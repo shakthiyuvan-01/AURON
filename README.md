@@ -81,7 +81,7 @@ A lead plans, specialists work, and a checker that did none of the work opens th
 
 ## Safety and privacy
 
-- **You approve risky actions.** Commands, messages and posts wait for a CONFIRM button that the AI cannot press.
+- **You approve risky actions.** Commands, messages and posts wait for a CONFIRM button that the AI cannot press. The exception is a chat you hand over with "take over this chat": AURON answers it without asking each time, until you take it back.
 - **Your data stays with you.** Memory, history and logs are files on your PC. What you ask goes to the AI provider you chose. With Ollama, nothing has to leave the computer. A phone notification you ask for passes through ntfy.sh.
 - **Keys are encrypted** with AES-256-GCM, and the key that opens them is kept in Windows Credential Manager.
 - **Nothing listens on the network** until you pair a phone.

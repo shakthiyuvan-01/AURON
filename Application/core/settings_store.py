@@ -398,6 +398,44 @@ def save_phone_topic(topic: str) -> None:
     update_json(API_FILE, {_PHONE_TOPIC: topic})
 
 
+# ── Chat takeover (core/chat_takeover.py) ──────────────────────────────────
+
+CHAT_TAKEOVER_DEFAULTS = {"engine": "live", "poll_seconds": 10, "minutes": 10}
+_CHAT_TAKEOVER_LIMITS = {"poll_seconds": (3, 60), "minutes": (1, 120)}
+
+
+def _chat_takeover(values) -> dict:
+    """``values`` with anything missing or unusable replaced by its default."""
+    values = values if isinstance(values, dict) else {}
+    out = dict(CHAT_TAKEOVER_DEFAULTS)
+    if values.get("engine") in ("live", "rest"):
+        out["engine"] = values["engine"]
+    for name, (least, most) in _CHAT_TAKEOVER_LIMITS.items():
+        try:
+            out[name] = max(least, min(int(values[name]), most))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            pass
+    return out
+
+
+def load_chat_takeover() -> dict:
+    """{"engine": "live" or "rest", "poll_seconds", "minutes"}."""
+    return _chat_takeover(_read_json(API_FILE).get("chat_takeover"))
+
+
+def save_chat_takeover(updates: dict) -> dict:
+    """Returns {"saved": [...], "errors": [...]}."""
+    old = load_chat_takeover()
+    new = _chat_takeover({**old, **updates})
+    if new == old:
+        return {"saved": [], "errors": []}
+    try:
+        update_json(API_FILE, {"chat_takeover": new})
+    except OSError as e:
+        return {"saved": [], "errors": [f"Could not save the chat takeover settings: {e}"]}
+    return {"saved": ["Chat takeover"], "errors": []}
+
+
 # ── User profile (memory/USER.md) ───────────────────────────────────────────
 
 def _memory_store():
