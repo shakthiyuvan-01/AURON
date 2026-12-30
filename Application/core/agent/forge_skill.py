@@ -104,7 +104,7 @@ def forge_skill(request: str, registry: dict[str, Any] | None = None,
 
     registry:      main.py's self._dynamic_tools (name -> run function) — if
                    provided, the forged module is registered for dispatch.
-    declarations:  main.py's TOOL_DECLARATIONS list — the tool entry is
+    declarations:  TOOL_DECLARATIONS in core/assistant/tool_declarations.py — the tool entry is
                    appended so the model can see and call it.
     """
     request = (request or "").strip()

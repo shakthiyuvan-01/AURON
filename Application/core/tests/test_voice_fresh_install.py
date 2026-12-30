@@ -1,10 +1,11 @@
 """Fresh-install voice: Gemini Live on v1beta, mic model fallback, Kokoro never blocks speech.
 
-main.py imports the whole app (Qt, audio devices), so the voice methods are
-lifted out of its source and run on a small stand-in object.
+The voice and microphone parts import audio and Gemini packages, so the methods
+are lifted out of their source and run on a small stand-in object.
 """
 import ast
 import json
+import logging
 import os
 import threading
 import time
@@ -13,26 +14,27 @@ from pathlib import Path
 CORE = Path(__file__).resolve().parents[1]
 METHODS = {
     "_GEMINI_MIC_MODELS", "_gemini_mic_models", "_gemini_mic_model_missing",
-    "_speak_configured_tts", "_speak_edge_fallback", "_tts_signature",
+    "_speak_configured_tts", "_note_kokoro_failure", "_speak_edge_fallback", "_tts_signature",
     "_get_configured_tts_player", "_kokoro_player_if_ready",
     "_load_kokoro_background", "_kokoro_status_note", "_ensure_offline_voice_files",
 }
 
 
 def _voice_class(namespace):
-    tree = ast.parse((CORE / "main.py").read_text(encoding="utf-8"))
+    trees = [ast.parse((CORE / "assistant" / f).read_text(encoding="utf-8"))
+             for f in ("speech.py", "listening.py")]
     body = []
-    for cls in (n for n in tree.body if isinstance(n, ast.ClassDef)):
+    for cls in (n for tree in trees for n in tree.body if isinstance(n, ast.ClassDef)):
         for node in cls.body:
             name = getattr(node, "name", None) or (
                 node.targets[0].id if isinstance(node, ast.Assign) else None)
             if name in METHODS:
                 body.append(node)
-    assert len(body) == len(METHODS), "voice methods missing from main.py"
+    assert len(body) == len(METHODS), "voice methods missing from core/assistant"
     module = ast.Module(body=[ast.ClassDef(
         name="Voice", bases=[], keywords=[], body=body, decorator_list=[])], type_ignores=[])
     ast.fix_missing_locations(module)
-    exec(compile(module, "main.py", "exec"), namespace)
+    exec(compile(module, "voice", "exec"), namespace)
     return namespace["Voice"]
 
 
@@ -108,7 +110,7 @@ def _voice(monkeypatch, create_player):
     monkeypatch.setitem(sys.modules, "core", core_pkg)
     monkeypatch.setitem(sys.modules, "core.tts", tts_mod)
     monkeypatch.setitem(sys.modules, "core.kokoro_setup", setup_mod)
-    Voice = _voice_class({"time": time, "threading": threading})
+    Voice = _voice_class({"time": time, "threading": threading, "log": logging.getLogger("voice")})
     v = Voice()
     v._tts_engine_lock = threading.Lock()
     v._tts_lock = threading.Lock()
@@ -167,6 +169,29 @@ def test_kokoro_used_once_loaded(monkeypatch):
         time.sleep(0.02)
     v._speak_configured_tts("from kokoro", cfg, 0)
     assert spoken == ["from kokoro"] and v.sapi == []
+
+
+def test_kokoro_that_keeps_failing_is_loaded_afresh(monkeypatch):
+    def broken(self, text):
+        raise RuntimeError("model session is gone")
+
+    spoken = []
+    bad = type("P", (), {"_engine": type("E", (), {"speak": broken})()})()
+    good = type("P", (), {"_engine": type("E", (), {"speak": lambda self, t: spoken.append(t)})()})()
+    v = _voice(monkeypatch, lambda config: good)
+    said_by_edge = []
+    monkeypatch.setattr(_FakeTTS.EdgeTTSEngine, "speak", lambda self, t: said_by_edge.append(t))
+    cfg = {"tts_engine": "kokoro"}
+    v._configured_tts_player, v._configured_tts_signature = bad, v._tts_signature(cfg)
+    for text in ("one", "two", "three"):
+        v._speak_configured_tts(text, cfg, 0)
+    assert said_by_edge == ["one", "two", "three"]                      # never silent
+    for _ in range(50):
+        if v._kokoro_player_if_ready(cfg) is good:
+            break
+        time.sleep(0.02)
+    v._speak_configured_tts("four", cfg, 0)
+    assert spoken == ["four"]
 
 
 def test_missing_offline_voice_is_fetched_before_loading(monkeypatch):

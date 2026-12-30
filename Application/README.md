@@ -298,7 +298,8 @@ Dashboard (FastAPI, :8000) ── 22 forge routes · skill UI · remote control
 ```
 AURON/
 ├── core/                    # The brain — entry point, agents, memory, providers, services
-│   ├── main.py              # Entry point — JARVIS voice loop, tool routing, briefing
+│   ├── main.py              # Entry point — start-up, commands, tool routing
+│   ├── assistant/           # The assistant's parts — speech, listening, chat, background, tool list
 │   ├── ui.py                # JarvisUI — PyQt6 desktop interface
 │   ├── discord_bot.py       # Discord channel
 │   ├── or_client.py         # OpenRouter client

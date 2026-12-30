@@ -97,6 +97,7 @@ class MicStreamTests(unittest.TestCase):
 
 try:
     from core import main as auron_main
+    from core.assistant import listening
 except BaseException as _error:               # GUI packages or a display missing
     auron_main, WHY = None, repr(_error)[:120]
 else:
@@ -168,8 +169,8 @@ class MicrophoneLoopTests(unittest.TestCase):
                 loop.cancel()
                 await asyncio.gather(loop, return_exceptions=True)
 
-        with mock.patch.object(auron_main.genai, "Client", return_value=client), \
-                mock.patch.object(auron_main, "_get_api_key", lambda: self.key), \
+        with mock.patch.object(listening.genai, "Client", return_value=client), \
+                mock.patch.object(listening, "_get_api_key", lambda: self.key), \
                 mock.patch("core.tts.is_own_echo", return_value=False), \
                 mock.patch.object(audio_devices, "MicStream", FakeMic), \
                 mock.patch.object(audio_devices, "rescan", self.rescan), \
