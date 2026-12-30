@@ -1,8 +1,14 @@
 # The agent team
 
-AURON can hand a task to a small team instead of a single agent. A **lead** plans it, **specialists**
-do the steps, and a **checker** that did none of the work confirms each result. Code, not a prompt,
-decides what counts as done.
+AURON (Autonomous Unified Reasoning Operating Network) can hand a task to a small team instead of a
+single agent. A **lead** plans it, **specialists** do the steps, and a **checker** that did none of
+the work confirms each result. Code, not a prompt, decides what counts as done.
+
+![Replay of a real run: the analyst says it is done without saving the report, code sends it back, the second attempt saves it, and the checker confirms the figures](images/agent-team/real-run.gif)
+
+*A replay of a real run, 15 times faster. The model is Qwen3 4B on a 4-core computer with no cloud AI.
+At 02:31 the analyst reported back without saving the file. Code noticed and sent it back, and the
+second attempt was checked and passed.*
 
 ```mermaid
 flowchart TD
