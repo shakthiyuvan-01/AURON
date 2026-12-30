@@ -243,6 +243,25 @@ def test_a_pass_without_real_evidence_does_not_count(team, evidence, opens):
     assert "Not finished" in task["error"]
 
 
+def test_a_retry_that_forgets_to_save_the_file_is_reminded(team):
+    """Seen live: the figure was put right in the answer, and the file left wrong."""
+    reminders = []
+
+    def work(sid, turns, attempt):
+        if attempt == 1:
+            return writer(total="9999")(sid, turns, attempt)
+        if len(turns) == 1:
+            return say("Total: 2450")
+        if len(turns) == 3:
+            reminders.append(turns[-1]["text"])
+            return use(("write_file", {"path": "totals.md", "content": "Total: 2450\n"}))
+        return say("Saved the corrected total.")
+    _, task = team(Model([step("totals")], work))
+    assert task["status"] == "done", task["error"]
+    assert steps_of(task)["totals"]["attempt"] == 2
+    assert "files/totals.md still holds what was sent back" in reminders[0]
+
+
 def test_a_verdict_in_plain_words_can_fail_work_but_never_pass_it(team):
     def check(turns):
         text = results(turns, "read_file")

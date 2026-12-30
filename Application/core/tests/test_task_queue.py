@@ -89,16 +89,36 @@ class TaskQueueTests(unittest.TestCase):
             q.stop(wait=True)
 
     def test_history_pruning_respects_max_history(self):
-        exec_ = _FakeExecutor()
-        q = TaskQueue(max_concurrent=2, executor=exec_, max_history=10)
+        # One worker, so the tasks finish in the order they were submitted.
+        q = TaskQueue(max_concurrent=1, executor=_FakeExecutor(), max_history=10)
         ids = [q.submit(f"job-{i}") for i in range(18)]
         q.start()
         try:
-            self.assertTrue(self._wait_until(lambda: len(exec_.calls) == 18))
-            time.sleep(0.05)
-            self.assertLessEqual(len(q.get_all_statuses()), 10)
-            self.assertIsNone(q.get_status(ids[0]))
+            self.assertTrue(self._wait_until(lambda: len(q.get_all_statuses()) == 10))
+            self.assertEqual([t["task_id"] for t in q.get_all_statuses()], ids[8:])
         finally:
+            q.stop(wait=True)
+
+    def test_history_drops_what_finished_first_not_what_was_asked_first(self):
+        others_done = threading.Event()
+
+        def run(goal, cancel_flag):
+            if goal == "job-0":
+                others_done.wait(5)
+            return "done"
+
+        q = TaskQueue(max_concurrent=2, executor=_FakeExecutor(run), max_history=10)
+        ids = [q.submit(f"job-{i}") for i in range(18)]
+        q.start()
+        try:
+            # Ten finished ones, and job-0 still running.
+            self.assertTrue(self._wait_until(lambda: len(q.get_all_statuses()) == 11))
+            others_done.set()
+            self.assertTrue(self._wait_until(lambda: len(q.get_all_statuses()) == 10))
+            self.assertEqual(q.get_status(ids[0])["status"], "completed")
+            self.assertIsNone(q.get_status(ids[1]))
+        finally:
+            others_done.set()
             q.stop(wait=True)
 
 
