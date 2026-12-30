@@ -26,7 +26,6 @@ author is the only sure way to clear that code, for the download as well as the 
 | Kokoro voice | Apache-2.0 | **Use this voice in the video** |
 | Microsoft Edge voice (online fallback) | Reached through an unofficial package; no clear right to use it commercially | Avoid. Choose Kokoro |
 | Gemini voice | Google's terms apply | Kokoro is simpler |
-| "Hey Jarvis" wake word model | Non-commercial (CC BY-NC-SA 4.0) | Leave it off |
 | Map view | OpenStreetMap | Keep the credit visible |
 | Earth pictures on the globe | Source not recorded in the repo | Low risk without monetization. Before monetizing, replace with images downloaded from NASA Visible Earth |
 | NASA picture-of-the-day wallpaper | Some pictures belong to photographers | Don't show it |

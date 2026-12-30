@@ -210,7 +210,6 @@ def _selftest(report_path: str) -> int:
         "edge_tts",
         "playwright.sync_api",
         "mediapipe",
-        "openwakeword",
         "kokoro_onnx",   # offline voice (Kokoro on ONNX Runtime)
         "onnxruntime",
     ]

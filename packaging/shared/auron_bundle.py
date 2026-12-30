@@ -42,7 +42,7 @@ IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 # Names that are not installed on the build machine are skipped.
 COLLECT_ALL = [
     "kokoro_onnx", "onnxruntime", "kokoro", "misaki", "espeakng_loader", "phonemizer", "en_core_web_sm",
-    "spacy", "thinc", "language_tags", "mediapipe", "openwakeword",
+    "spacy", "thinc", "language_tags", "mediapipe",
     "edge_tts", "miniaudio", "soundfile", "sounddevice", "pycaw", "comtypes",
     "pywinauto", "win10toast", "duckduckgo_search", "kasa", "tinytuya",
     "composio", "google.genai", "googleapiclient", "youtube_transcript_api",
@@ -55,7 +55,7 @@ METADATA = [
     "requests", "packaging", "filelock", "numpy", "tokenizers",
     "huggingface-hub", "safetensors", "pyyaml", "google-genai",
     "google-api-python-client", "playwright",
-    "composio", "openwakeword", "mediapipe", "edge-tts", "fastapi",
+    "composio", "mediapipe", "edge-tts", "fastapi",
     "uvicorn", "httpx", "pydantic",
 ]
 
