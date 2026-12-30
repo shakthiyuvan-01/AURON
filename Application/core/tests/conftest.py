@@ -86,3 +86,14 @@ def wait_for(qapp):
             time.sleep(0.005)
         pytest.fail("the window never got there")
     return wait
+
+
+@pytest.fixture()
+def content_db(tmp_path, monkeypatch):
+    """The shared content database (tasks, articles, expenses, mail), empty and in a temp folder."""
+    from core.data import database
+    db = database.Database(tmp_path / "content.db")
+    db.init_schema()
+    monkeypatch.setattr(database, "_db_instance", db)
+    yield db
+    db.close()

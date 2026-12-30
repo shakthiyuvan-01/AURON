@@ -59,7 +59,8 @@ def make(monkeypatch, private_files):
     from actions import knowledge_galaxy
     from core import companion, main, studio_window
     from core.assistant import chat, context, listening, speech
-    app = private_files(main, chat, context, listening, speech)
+    from core.memory import memory_manager, session_search
+    app = private_files(main, chat, context, listening, speech, memory_manager, session_search)
     IdleThread.started = []
     for name in ("start_clipboard_watch", "start_discord_bot", "start_telegram_bot", "start_scheduler", "start_slack_bot"):
         monkeypatch.setattr(main, name, lambda *a: None)
