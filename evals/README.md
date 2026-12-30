@@ -46,7 +46,8 @@ That is the number to look at if you want to know how far its "done" can be trus
   only works on the web, is therefore not measured.
 - `planted-error` changes a figure in the first file an agent saves. It passes only if the team notices
   and corrects it.
-- The tasks were written before the first full run. None was dropped or made easier because it failed.
+- The tasks were written before the first full run. None was dropped or made easier because it failed. The three smoke tasks have been used to find and fix faults in the team, so they
+  are not new to it in the way the other fifteen are.
 - Models are not deterministic, so expect a few points of difference between runs. Eighteen tasks are
   enough to notice a real change, not to rank models that are close.
 - Tokens are counted for Ollama only.

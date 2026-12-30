@@ -14,6 +14,7 @@ import csv
 import io
 import json
 import operator
+import re
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -69,6 +70,15 @@ def syntax_fault(path: Path) -> str:
     except (ValueError, RecursionError, MemoryError) as e:
         return f"{path.name} cannot be read: {e}"
     return ""
+
+
+def real_newlines(text: str) -> str:
+    """Text whose line breaks a model wrote as the two characters \\ and n, put right.
+    Small models do that in tool calls. Text that has real line breaks is left alone,
+    and so is a line with a Windows path in it, like C:\\new."""
+    if "\n" in text or "\\n" not in text or re.search(r"\b[A-Za-z]:\\", text):
+        return text
+    return text.replace("\\r", "").replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"')
 
 
 def read_part(path: Path, offset: int = 0) -> str:

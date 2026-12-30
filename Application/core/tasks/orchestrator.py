@@ -634,7 +634,7 @@ from what you opened.""")
             seen += "\n" + gathered + "\n" + step["result"]
         page = flatten(seen)
         for quote in args.get("evidence") or []:
-            quote = _line(quote, 300)
+            quote = _line(data.real_newlines(str(quote)), 300)
             if len(flatten(quote)) >= _MIN_QUOTE and quote_support(flatten(quote), page) != "missing":
                 verdict["evidence"].append(quote)
         if not verdict["evidence"]:

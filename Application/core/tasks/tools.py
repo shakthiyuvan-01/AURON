@@ -284,6 +284,10 @@ class TaskTools:
         target = _inside(self.workdir / "files", rel.removeprefix("files/") or "output.txt")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
+        fixed = data.real_newlines(content)
+        # In a program or JSON, backslash-n may be meant: change it only when that is what makes the file readable.
+        if fixed != content and (target.suffix.lower() not in (".py", ".json") or data.syntax_fault(target)):
+            target.write_text(fixed, encoding="utf-8")
         return outcome.done("write_file", saved=str(target), bytes=target.stat().st_size,
                             problem=data.syntax_fault(target) or None)
 

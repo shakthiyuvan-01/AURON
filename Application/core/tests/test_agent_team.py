@@ -397,10 +397,44 @@ def test_a_lead_that_cannot_plan_still_gets_checked_work(team):
     ({"depends_on": ["ghost"]}, "does not exist"), ({"checks": [{"kind": "vibes"}]}, "kind must be one of"),
     ({"checks": [{"kind": "file_exists", "path": "../x"}]}, "plain file name"),
     ({"checks": [{"kind": "min_words", "path": "a", "text": "many"}]}, "whole number"),
-    ({"id": "old"}, "already used")])
+    ({"id": "kept"}, "already used")])
 def test_what_a_plan_may_not_contain(change, said):
-    _, problems = parse_plan({"steps": [{**step("a"), **change}]}, ["analyst"], used_ids=["old"])
+    _, problems = parse_plan({"steps": [{**step("a"), **change}]}, ["analyst"], finished=["kept"], used_ids=["kept"])
     assert said in " ".join(problems)
+
+
+def test_a_new_plan_may_reuse_the_name_of_an_abandoned_step():
+    steps, problems = parse_plan({"steps": [step("read"), step("write", needs=["read", "kept"])]}, ["analyst"],
+                                 finished=["kept"], used_ids=["kept", "read"])
+    assert not problems
+    assert [(s["id"], s["depends_on"]) for s in steps] == [("read-2", []), ("write", ["read-2", "kept"])]
+
+
+def test_a_plan_does_not_check_that_the_users_own_file_was_saved():
+    """Seen live: a step that only read inputs/a.py was sent back three times for not writing it."""
+    steps, problems = parse_plan({"steps": [step("read", checks=[{"kind": "file_exists", "path": "inputs/a.py"}])]},
+                                 ["analyst"])
+    assert not problems and steps[0]["checks"] == []
+
+
+@pytest.mark.parametrize("path, given, saved", [
+    ("a.csv", r"region,total\nNorth,5\n", "region,total\nNorth,5\n"),
+    ("a.md", "one\nC\\new", "one\nC\\new"), ("a.txt", r"See C:\new\notes", r"See C:\new\notes"),
+    ("a.py", r'print(\"hi\")\nx = 1', 'print("hi")\nx = 1'), ("b.py", r'print("a\nb")', r'print("a\nb")'),
+    ("a.json", r'{"a": "x\ny"}', r'{"a": "x\ny"}')])
+def test_line_breaks_a_model_wrote_as_text_are_put_right(tmp_path, path, given, saved):
+    """Seen live: every CSV one agent saved was a single line, and each was sent back."""
+    from core.tasks.tools import TaskTools
+    TaskTools(tmp_path, ["write_file"], log=lambda m: None).execute("write_file", {"path": path, "content": given})
+    assert (tmp_path / "files" / path).read_text(encoding="utf-8") == saved
+
+
+def test_a_quote_over_several_lines_counts_however_its_line_breaks_are_written(team):
+    def check(turns):
+        return use(("read_file", {"path": "files/totals.md"})) if len(turns) == 1 else \
+            verdict("pass", [r"# Sales\nTotal: 2450"])
+    _, task = team(Model([step("totals")], writer(), check=check))
+    assert task["status"] == "done" and steps_of(task)["totals"]["attempt"] == 1
 
 
 @pytest.mark.parametrize("text, kept", [
