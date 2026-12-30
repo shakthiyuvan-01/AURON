@@ -105,11 +105,16 @@ jobs:
         shell: pwsh
         run: |
           # winget trusts installers from its own catalogue, so real users see no
-          # SmartScreen prompt. From a local manifest it does prompt, and nobody
-          # is here to answer, so turn SmartScreen off on this throwaway runner.
-          $policy = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System"
-          if (-not (Test-Path $policy)) { New-Item $policy | Out-Null }
-          Set-ItemProperty $policy EnableSmartScreen 0 -Type DWord
+          # security prompt. From a local manifest Windows does prompt, and nobody
+          # is here to answer, so turn those prompts off on this throwaway runner:
+          # first SmartScreen, then "Open File - Security Warning".
+          foreach ($p in @(
+            @("HKLM:\SOFTWARE\Policies\Microsoft\Windows\System", "EnableSmartScreen", 0),
+            @("HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Associations", "LowRiskFileTypes", ".exe")
+          )) {
+            if (-not (Test-Path $p[0])) { New-Item $p[0] -Force | Out-Null }
+            Set-ItemProperty $p[0] $p[1] $p[2]
+          }
 
           $install = Start-Process winget -PassThru -NoNewWindow -ArgumentList "install --manifest manifest --silent --accept-package-agreements --accept-source-agreements --disable-interactivity"
           $null = $install.Handle   # keeps ExitCode readable
