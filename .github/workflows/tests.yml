@@ -1,7 +1,7 @@
-# Runs AURON's full test suite on Windows and macOS.
+# Runs AURON's full test suite on Windows.
 #
 # - Every pull request, and every push to main.
-# - Nothing is built or published here; see build-windows.yml and build-macos.yml.
+# - Nothing is built or published here; see build-windows.yml.
 name: Tests
 
 on:
@@ -19,32 +19,25 @@ concurrency:
 
 jobs:
   tests:
-    name: Tests (${{ matrix.name }})
-    strategy:
-      fail-fast: false          # a failure on one system must not hide the other's result
-      matrix:
-        include:
-          - { name: Windows, os: windows-latest }
-          - { name: macOS, os: macos-15 }
-    runs-on: ${{ matrix.os }}
+    name: Tests (Windows)
+    runs-on: windows-2025
     timeout-minutes: 20
     env:
       PYTHONUTF8: "1"
       PYTHONPATH: "."
       QT_QPA_PLATFORM: offscreen
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: "3.11.9"
           cache: pip
-          cache-dependency-path: Application/requirements.txt
+          cache-dependency-path: packaging/requirements.lock
 
       - name: Install AURON's packages
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r Application/requirements.txt pytest pytest-timeout
+        # The same pinned versions the releases are built with.
+        run: python -m pip install --require-hashes -r packaging/requirements.lock
 
       - name: Run the tests
         working-directory: Application

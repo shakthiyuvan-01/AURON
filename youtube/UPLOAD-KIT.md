@@ -14,7 +14,7 @@ other companies' names.
 Replace the timestamps after editing.
 
 ```text
-AURON is my personal AI assistant for Windows and Mac. It talks with me, sees through my camera, remembers what I tell it, and works from my phone. Free to download.
+AURON is my personal AI assistant for Windows. It talks with me, sees through my camera, remembers what I tell it, and works from my phone. Free to download.
 
 Install guide: https://ira-561z.onrender.com
 Code: https://github.com/shakthiyuvan01-create/auron
@@ -52,7 +52,7 @@ For the short version, use: 0:00 Meet AURON, 0:15 HUD, 0:25 Voice, 0:45 Camera v
 ## Tags
 
 ```text
-AURON, AURON AI, AI assistant, personal AI assistant, voice assistant, desktop AI assistant, Python AI assistant, Gemini AI, Ollama, local AI, AI for Windows, AI for Mac, computer vision, hand gesture control, AI memory, 3D studio, phone remote, PyQt6, Yuvan, made in India
+AURON, AURON AI, AI assistant, personal AI assistant, voice assistant, desktop AI assistant, Python AI assistant, Gemini AI, Ollama, local AI, AI for Windows, computer vision, hand gesture control, AI memory, 3D studio, phone remote, PyQt6, Yuvan, made in India
 ```
 
 ## Pinned comment
