@@ -1,8 +1,6 @@
 """Part of MainWindow: the start-up lock, onboarding and the missing-key screen."""
 from __future__ import annotations
 
-import os
-
 from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtGui import QShortcut
 from PyQt6.QtWidgets import QWidget
@@ -147,26 +145,18 @@ class FirstRun:
         self._show_key_setup()
 
     def _show_key_setup(self):
-        ov = SetupOverlay(self.centralWidget())
-        cw = self.centralWidget()
-        ow, oh = 460, 420
-        ov.setGeometry(
-            (cw.width()  - ow) // 2,
-            (cw.height() - oh) // 2,
-            ow, oh,
-        )
-        ov.done.connect(self._on_setup_done)
-        ov.show()
-        self._overlay = ov
+        self._overlay = SetupOverlay(self.centralWidget())
+        self._overlay.done.connect(self._on_setup_done)
+        self._overlay.open()
 
-    def _on_setup_done(self, key: str, os_name: str):
-        os.makedirs(CONFIG_DIR, exist_ok=True)
+    def _on_setup_done(self, key: str, system: str):
+        """Keep the key next to the other accounts' keys, and start."""
         from core.safe_store import update_json
-        # Merge: other accounts (Discord, ElevenLabs, ...) keep their keys here too.
-        update_json(API_FILE, {"gemini_api_key": key, "os_system": os_name})
-        self._ready = True
-        if self._overlay:
-            self._overlay.hide()
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        update_json(API_FILE, {"gemini_api_key": key, "os_system": system})
+        if self._overlay is not None:
+            self._overlay.dismiss()
             self._overlay = None
+        self._ready = True
         self._apply_state("LISTENING")
-        self._log.append_log(f"SYS: Initialised. OS={os_name.upper()}. AURON online.")
+        self._log.append_log("SYS: Key saved. AURON is online.")

@@ -1,24 +1,22 @@
-# Code from other projects that is still in AURON
+# Code from other projects
 
-AURON began with code from other people's assistants. That code has been replaced step by step.
-A file leaves this list when it has been rewritten or removed.
-
-## What is left
-
-- `core/ui.py`
-
-About 430 of its 7,100 lines are copied or closely adapted: the file drop area, the first set-up and phone pairing
-panels, the clipboard panel, the meters and parts of the main window. They come from Mark-LVII by FatihMakes
-([CC BY-NC 4.0](MARK-LVII-LICENSE.txt), no commercial use) and, for a few lines, from Brahma AI Lite by
-titechprabhasolutions (Brahma Source-Available License). Those terms apply to these parts.
+AURON began with code from other people's assistants: the Mark series by FatihMakes, and Brahma Echo, Brahma Sol and
+Brahma AI Lite by titechprabhasolutions. In December 2026 that code was rewritten or removed, file by file. The list on
+this page held 63 files once, and is now empty.
 
 ## How this was checked
 
-In December 2026 every AURON file was compared, line by line, with all published versions of Mark-LVIII (the
-repository that also held Mark-LIII, LVI and LVII), Mark-XXXIX-OR, Brahma Echo, Brahma Sol and Brahma AI Lite. Files with five
-or more matching lines in a row were looked at. Short matches outside `core/ui.py` are common phrases of Python, Qt
-and Windows, such as `except Exception as e:`, and names that other parts of AURON rely on.
+Every AURON file was compared, line by line, with all published versions of Mark-LVIII (the repository that also held
+Mark-LIII, LVI and LVII), Mark-XXXIX-OR, Brahma Echo, Brahma Sol and Brahma AI Lite. Files with five or more matching
+lines in a row were looked at. The matches that remain are common phrases of Python, Qt and Windows, such as
+`except Exception as e:`, and names that other parts of AURON rely on.
 
-The replacements were written from what each file has to do: its callers, tests and data formats. This was not a legal
-"clean room", where the writer has never seen the original. Earlier versions, in this repository's history and in older
-releases, still contain the original code under its authors' terms.
+## What this does not say
+
+- The new code was written from what each file has to do: its callers, tests and data formats. This was not a legal
+  "clean room", where the writer has never seen the original.
+- Earlier versions, in this repository's history and in older releases, still contain the original code. It stays under
+  its authors' terms there, and the licence of AURON does not cover it.
+- Some ideas and features were first seen in those projects. [NOTICE.md](../NOTICE.md) credits them.
+
+If you find code here that is yours and not credited, please open an issue and it will be credited or removed.

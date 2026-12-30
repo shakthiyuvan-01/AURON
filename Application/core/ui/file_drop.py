@@ -4,236 +4,195 @@ from __future__ import annotations
 from pathlib import Path
 
 from PyQt6.QtCore import QRectF, QTimer, Qt, pyqtSignal
-from PyQt6.QtGui import QDragEnterEvent, QDropEvent, QFont, QPainter, QPen
-from PyQt6.QtWidgets import QFileDialog, QVBoxLayout, QWidget
+from PyQt6.QtGui import QFont, QFontMetrics, QPainter, QPen
+from PyQt6.QtWidgets import QFileDialog, QWidget
 
 from core.ui.drawing import _brush, _font, _pen
 from core.ui.icons import icon_pm
 from core.ui.theme import C
 
-
-_FILE_ICONS = {
-    "image":   ("image",      "#00d4ff"),
-    "video":   ("video",      "#ff6b5e"),
-    "audio":   ("audio",      "#cc6bff"),
-    "pdf":     ("file-text",  "#ff5a5a"),
-    "word":    ("file-text",  "#5a8bff"),
-    "excel":   ("table",      "#44bb66"),
-    "code":    ("code",       "#e5c44a"),
-    "archive": ("archive",    "#ff9a44"),
-    "pptx":    ("presentation", "#ff7a3d"),
-    "text":    ("file-text",  "#b0b4ba"),
-    "data":    ("database",   "#66ccf0"),
-    "unknown": ("file",       "#9aa0a6"),
+# kind: (icon, icon colour, name in the file dialog, extensions)
+_KINDS = {
+    "image": ("image", "#00d4ff", "Images", "bmp gif ico jpeg jpg png svg tiff webp"),
+    "video": ("video", "#ff6b5e", "Video", "avi flv m4v mkv mov mp4 webm wmv"),
+    "audio": ("audio", "#cc6bff", "Audio", "aac flac m4a mp3 ogg opus wav wma"),
+    "pdf": ("file-text", "#ff5a5a", "PDF", "pdf"),
+    "word": ("file-text", "#5a8bff", "Word", "doc docx"),
+    "excel": ("table", "#44bb66", "Spreadsheets", "ods xls xlsx"),
+    "pptx": ("presentation", "#ff7a3d", "Presentations", "ppt pptx"),
+    "text": ("file-text", "#b0b4ba", "Text", "log md rst txt"),
+    "data": ("database", "#66ccf0", "Data", "csv json tsv xml"),
+    "code": ("code", "#e5c44a", "Code",
+             "c cpp cs css go html java js jsx kt lua php py rb rs sh sql swift ts tsx"),
+    "archive": ("archive", "#ff9a44", "Archives", "7z bz2 gz rar tar xz zip"),
 }
-_EXT_TO_CAT = {
-    **dict.fromkeys(["jpg","jpeg","png","gif","webp","bmp","tiff","svg","ico"], "image"),
-    **dict.fromkeys(["mp4","avi","mov","mkv","wmv","flv","webm","m4v"],         "video"),
-    **dict.fromkeys(["mp3","wav","ogg","m4a","aac","flac","wma","opus"],        "audio"),
-    **dict.fromkeys(["pdf"],                                                     "pdf"),
-    **dict.fromkeys(["doc","docx"],                                              "word"),
-    **dict.fromkeys(["xls","xlsx","ods"],                                        "excel"),
-    **dict.fromkeys(["ppt","pptx"],                                              "pptx"),
-    **dict.fromkeys(["py","js","ts","jsx","tsx","html","css","java","c","cpp",
-                     "cs","go","rs","rb","php","swift","kt","sh","sql","lua"],   "code"),
-    **dict.fromkeys(["zip","rar","tar","gz","7z","bz2","xz"],                   "archive"),
-    **dict.fromkeys(["txt","md","rst","log"],                                    "text"),
-    **dict.fromkeys(["csv","tsv","json","xml"],                                  "data"),
-}
+_UNKNOWN_ICON = ("file", "#9aa0a6")
+_KIND_OF = {ext: kind for kind, (*_look, exts) in _KINDS.items() for ext in exts.split()}
 
 
 def _file_category(path: Path) -> str:
-    return _EXT_TO_CAT.get(path.suffix.lower().lstrip("."), "unknown")
+    return _KIND_OF.get(path.suffix[1:].lower(), "unknown")
+
+
+def _file_icon(path: Path) -> tuple[str, str]:
+    """The icon for a file, and its colour."""
+    kind = _KINDS.get(_file_category(path))
+    return kind[:2] if kind else _UNKNOWN_ICON
 
 
 def _fmt_size(size: int) -> str:
-    if   size < 1024:    return f"{size} B"
-    elif size < 1024**2: return f"{size/1024:.1f} KB"
-    elif size < 1024**3: return f"{size/1024**2:.1f} MB"
-    else:                return f"{size/1024**3:.1f} GB"
+    if size < 1024:
+        return f"{size} B"
+    amount, unit = float(size), "B"
+    for unit in ("KB", "MB", "GB"):
+        amount /= 1024
+        if amount < 1024:
+            break
+    return f"{amount:.1f} {unit}"
+
+
+def _size_of(path: Path) -> str:
+    """A file's size in words, or dashes when it has gone since it was picked."""
+    try:
+        return _fmt_size(path.stat().st_size)
+    except OSError:
+        return "--"
+
+
+def _dialog_filter() -> str:
+    kinds = (f"{name} ({' '.join('*.' + ext for ext in exts.split())})"
+             for _icon, _color, name, exts in _KINDS.values())
+    return ";;".join(["All files (*)", *kinds])
+
+
+def _dropped_file(mime) -> str | None:
+    """The first real file in what is being dragged. Folders and web links do not count."""
+    paths = (url.toLocalFile() for url in mime.urls() if url.isLocalFile())
+    return next((path for path in paths if Path(path).is_file()), None)
 
 
 class FileDropZone(QWidget):
+    """Drop a file, or click to pick one. The cross on the right lets go of it."""
+
     file_selected = pyqtSignal(str)
+    _CROSS_W = 34
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._file: Path | None = None
+        self._size = ""
+        self._dragging = False
+        self._dash = 0.0
+        self.setFixedHeight(92)
         self.setAcceptDrops(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFixedHeight(92)
-        self._current_file: str | None = None
-        self._hovering  = False
-        self._drag_over = False
-        self._dash_offset = 0.0
-        self._anim_tmr = QTimer(self)
-        self._anim_tmr.timeout.connect(self._animate)
-        self._anim_tmr.start(80)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        self._canvas = _DropCanvas(self)
-        layout.addWidget(self._canvas)
-
-    def _animate(self):
-        # same visual dash speed at half the frame rate
-        self._dash_offset = (self._dash_offset + 1.6) % 20
-        self._canvas.update()
-
-    def dragEnterEvent(self, e: QDragEnterEvent):
-        if e.mimeData().hasUrls():
-            e.acceptProposedAction()
-            self._drag_over = True; self._canvas.update()
-
-    def dragLeaveEvent(self, e):
-        self._drag_over = False; self._canvas.update()
-
-    def dropEvent(self, e: QDropEvent):
-        self._drag_over = False
-        urls = e.mimeData().urls()
-        if urls:
-            path = urls[0].toLocalFile()
-            if Path(path).is_file():
-                self._set_file(path)
-        self._canvas.update()
-
-    def mousePressEvent(self, e):
-        if e.button() == Qt.MouseButton.LeftButton:
-            self._browse()
-
-    def enterEvent(self, e):
-        self._hovering = True; self._canvas.update()
-
-    def leaveEvent(self, e):
-        self._hovering = False; self._canvas.update()
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)       # repaint when the pointer comes or goes
+        self.setAccessibleName("File upload")
+        # The outline only moves while a file is held over it.
+        self._march = QTimer(self, interval=40)
+        self._march.timeout.connect(self._advance)
 
     def current_file(self) -> str | None:
-        return self._current_file
+        return str(self._file) if self._file else None
 
-    def clear_file(self):
-        self._current_file = None; self._canvas.update()
+    def clear_file(self) -> None:
+        self._file = None
+        self.update()
 
-    def _browse(self):
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Select a file for AURON", str(Path.home()),
-            "All Files (*.*);;"
-            "Images (*.jpg *.jpeg *.png *.gif *.webp *.bmp *.svg);;"
-            "Documents (*.pdf *.docx *.txt *.md *.pptx);;"
-            "Data (*.csv *.xlsx *.json *.xml);;"
-            "Code (*.py *.js *.ts *.html *.css *.java *.cpp *.go);;"
-            "Audio (*.mp3 *.wav *.ogg *.m4a *.aac *.flac);;"
-            "Video (*.mp4 *.avi *.mov *.mkv *.wmv *.webm);;"
-            "Archives (*.zip *.rar *.tar *.gz *.7z)",
-        )
-        if path:
-            self._set_file(path)
-
-    def _set_file(self, path: str):
-        self._current_file = path
-        self._canvas.update()
+    def choose(self, path: str) -> None:
+        self._file = Path(path)
+        self._size = _size_of(self._file)
+        self.update()
         self.file_selected.emit(path)
 
+    # ── Dragging and clicking ───────────────────────────────────────────────
 
-class _DropCanvas(QWidget):
-    def __init__(self, zone: FileDropZone):
-        super().__init__(zone)
-        self._z = zone
+    def _set_dragging(self, on: bool) -> None:
+        self._dragging = on
+        if on:
+            self._march.start()
+        else:
+            self._march.stop()
+        self.update()
 
-    def paintEvent(self, _):
+    def _advance(self) -> None:
+        self._dash = (self._dash + 0.8) % 20
+        self.update()
+
+    def dragEnterEvent(self, event) -> None:
+        if _dropped_file(event.mimeData()):
+            event.acceptProposedAction()
+            self._set_dragging(True)
+
+    def dragLeaveEvent(self, _event) -> None:
+        self._set_dragging(False)
+
+    def dropEvent(self, event) -> None:
+        self._set_dragging(False)
+        path = _dropped_file(event.mimeData())
+        if path:
+            event.acceptProposedAction()
+            self.choose(path)
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if self._file and event.position().x() > self.width() - self._CROSS_W:
+            self.clear_file()
+            return
+        path, _kind = QFileDialog.getOpenFileName(
+            self, "Choose a file for AURON", str(Path.home()), _dialog_filter())
+        if path:
+            self.choose(path)
+
+    # ── Painting ────────────────────────────────────────────────────────────
+
+    def paintEvent(self, _event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        z    = self._z
-        W, H = self.width(), self.height()
-        R    = 16
-        pad  = 3
-        rect = QRectF(pad, pad, W - pad * 2, H - pad * 2)
-
-        # glass fill
-        if z._drag_over:
-            fill_a, border_a = 30, 95
-        elif z._hovering:
-            fill_a, border_a = 150, 60
+        lit = self._dragging or self.underMouse()
+        edge = C.GREEN if self._file else C.BLUE if lit else C.WHITE
+        outline = QPen(_pen(edge, 1.0, 95 if self._dragging else 60 if lit else 20))
+        outline.setStyle(Qt.PenStyle.DashLine)
+        outline.setDashOffset(self._dash)
+        p.setPen(outline)
+        p.setBrush(_brush(C.GLASS, 150 if lit else 120))
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(3, 3, -3, -3), 16, 16)
+        if self._dragging:
+            self._paint_invitation(p, C.BLUE, "Let go to add this file", "")
+        elif self._file:
+            self._paint_file(p)
         else:
-            fill_a, border_a = 120, 20
-        p.setBrush(_brush(C.GLASS, fill_a))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.drawRoundedRect(rect, R, R)
+            self._paint_invitation(p, C.BLUE if lit else C.MUTED,
+                                   "Drop a file here, or click to choose one",
+                                   "Pictures, video, sound, documents and code")
 
-        # dashed hairline border
-        if z._current_file:   bc = C.GREEN
-        elif z._drag_over:    bc = C.BLUE
-        elif z._hovering:     bc = C.BLUE
-        else:                 bc = C.WHITE
-        pen = QPen(_pen(bc, 1.0, border_a))
-        pen.setStyle(Qt.PenStyle.DashLine)
-        pen.setDashOffset(z._dash_offset)
-        p.setPen(pen); p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawRoundedRect(rect, R, R)
-
-        if z._current_file:   self._paint_file(p, W, H)
-        elif z._drag_over:    self._paint_drag_over(p, W, H)
-        else:                 self._paint_idle(p, W, H, z._hovering)
-
-    def _paint_idle(self, p, W, H, hover):
-        cx, cy = W / 2, H / 2 - 4
-        col = C.PRI if hover else C.MUTED
-        pm = icon_pm("upload", col, 20)
-        p.drawPixmap(int(cx - 10), int(cy - 24), pm)
-
-        p.setFont(_font(9, QFont.Weight.DemiBold))
-        p.setPen(_pen(C.TEXT if hover else C.SECONDARY, 1))
-        p.drawText(QRectF(0, cy + 4, W, 14), Qt.AlignmentFlag.AlignCenter,
-                   "Drop file or click to browse")
-        p.setFont(_font(8))
-        p.setPen(_pen(C.MUTED, 1))
-        p.drawText(QRectF(0, cy + 22, W, 12), Qt.AlignmentFlag.AlignCenter,
-                   "Images · Video · Audio · PDF · Docs · Code")
-
-    def _paint_drag_over(self, p, W, H):
-        cx, cy = W / 2, H / 2
-        pm = icon_pm("upload", C.BLUE, 26)
-        p.drawPixmap(int(cx - 13), int(cy - 40), pm)
-        p.setFont(_font(12, QFont.Weight.Bold))
-        p.setPen(_pen(C.BLUE, 1))
-        p.drawText(QRectF(0, cy - 6, W, 18), Qt.AlignmentFlag.AlignCenter, "DROP")
+    def _paint_invitation(self, p: QPainter, color: str, first: str, second: str) -> None:
+        icon = 22
+        top = (self.height() - (56 if second else 42)) / 2
+        p.drawPixmap(int((self.width() - icon) / 2), int(top), icon_pm("upload", color, icon))
+        line = QRectF(0, top + icon + 4, self.width(), 16)
+        p.setPen(_pen(C.SECONDARY))
+        p.setFont(_font(11, QFont.Weight.DemiBold))
+        p.drawText(line, Qt.AlignmentFlag.AlignCenter, first)
+        p.setPen(_pen(C.MUTED))
         p.setFont(_font(9))
-        p.drawText(QRectF(0, cy + 16, W, 14), Qt.AlignmentFlag.AlignCenter,
-                   "Release to load")
+        p.drawText(line.translated(0, 16), Qt.AlignmentFlag.AlignCenter, second)
 
-    def _paint_file(self, p, W, H):
-        path = Path(self._z._current_file)
-        cat  = _file_category(path)
-        icon_name, icon_col = _FILE_ICONS.get(cat, _FILE_ICONS["unknown"])
-        try:
-            size_str = _fmt_size(path.stat().st_size)
-        except OSError:
-            size_str = "--"          # file vanished after selection — never crash in paint
-        ext_str  = path.suffix.upper().lstrip(".") or "FILE"
+    def _paint_file(self, p: QPainter) -> None:
+        middle = self.height() / 2
+        name, color = _file_icon(self._file)
+        p.drawPixmap(16, int(middle - 11), icon_pm(name, color, 22))
+        p.drawPixmap(self.width() - 26, int(middle - 6), icon_pm("x", C.MUTED, 12))
 
-        pm = icon_pm(icon_name, icon_col, 22)
-        p.drawPixmap(int(16), int((H - 22) / 2), pm)
-
-        tx = 50
-        tw = W - tx - 40
-
-        p.setFont(_font(10, QFont.Weight.DemiBold))
-        p.setPen(_pen(C.TEXT, 1))
-        name = path.name if len(path.name) <= 26 else path.name[:23] + "..."
-        p.drawText(QRectF(tx, H * 0.16, tw, 14),
-                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, name)
-
-        p.setFont(_font(8))
-        p.setPen(_pen(C.MUTED, 1))
-        p.drawText(QRectF(tx, H * 0.16 + 17, tw, 12),
-                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   f"{ext_str}  ·  {size_str}")
-
-        # remove button
-        xpm = icon_pm("x", C.MUTED, 12)
-        p.drawPixmap(int(W - 26), int((H - 12) / 2), xpm)
-
-    def mousePressEvent(self, e):
-        z = self._z
-        if z._current_file and e.pos().x() > self.width() - 34:
-            z.clear_file()
-        else:
-            z.mousePressEvent(e)
+        font = _font(12, QFont.Weight.DemiBold)
+        room = QRectF(50, middle - 18, self.width() - 50 - self._CROSS_W, 18)
+        left = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        p.setFont(font)
+        p.setPen(_pen(C.TEXT))
+        p.drawText(room, left, QFontMetrics(font).elidedText(
+            self._file.name, Qt.TextElideMode.ElideMiddle, int(room.width())))
+        p.setFont(_font(10))
+        p.setPen(_pen(C.MUTED))
+        kind = self._file.suffix[1:].upper() or "FILE"
+        p.drawText(room.translated(0, 18), left, f"{kind}  ·  {self._size}")

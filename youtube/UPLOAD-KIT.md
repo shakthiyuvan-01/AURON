@@ -34,10 +34,10 @@ Code: https://github.com/shakthiyuvan01-create/auron
 Created by Yuvan: https://github.com/shakthiyuvan01-create
 
 CREDITS
-AURON is my project, and parts of it are adapted from other people's work:
+AURON is my project. It began with code from these projects, which has since been replaced:
 - Mark-LVII / Mark-LIII by FatihMakes (Mark-LVII is CC BY-NC 4.0): https://www.youtube.com/@FatihMakes
 - Brahma Echo, Brahma Sol and Brahma AI Lite by titechprabhasolutions
-I changed and extended this code. These authors do not endorse AURON.
+These authors do not endorse AURON.
 Full list: https://github.com/shakthiyuvan01-create/auron/blob/main/NOTICE.md
 Built with the help of AI coding tools.
 Voice: Kokoro (Apache-2.0). Maps: (c) OpenStreetMap contributors.

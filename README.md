@@ -93,8 +93,7 @@ A lead plans, specialists work, and a checker that did none of the work opens th
 
 - Windows is the only supported system. The code also runs on macOS from source, with [a few features missing](Application/core/platform_support.py).
 - Tests use stand-ins for microphones, cameras and online services, so those are checked by hand.
-- A few files are still very large, such as the website builder. [What is still too big](docs/ARCHITECTURE.md#what-is-still-too-big) says what comes next.
-- Parts of the window's code are adapted from another project and are being rewritten. [What is left and how it was checked](Application/THIRD-PARTY-CODE.md).
+- A few files are still long. [What is still too big](docs/ARCHITECTURE.md#what-is-still-too-big) says what comes next.
 
 ## For developers
 
@@ -112,4 +111,4 @@ A lead plans, specialists work, and a checker that did none of the work opens th
 
 AURON was created by **Yuvan** ([shakthiyuvan01-create](https://github.com/shakthiyuvan01-create)), a software and AI developer from Kothagudem, Telangana.
 
-Yuvan's own work is licensed under [CC BY-NC 4.0](LICENSE): free to share and adapt for non-commercial use, with credit. Parts of the window are adapted from projects by FatihMakes and titechprabhasolutions, and keep their own terms. [NOTICE.md](NOTICE.md) credits everyone.
+Yuvan's own work is licensed under [CC BY-NC 4.0](LICENSE): free to share and adapt for non-commercial use, with credit. AURON grew from projects by FatihMakes and titechprabhasolutions, whose code has since been replaced. [NOTICE.md](NOTICE.md) credits everyone.

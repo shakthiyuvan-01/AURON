@@ -4,14 +4,14 @@ The strongest answer is the true one, because anyone can open the repo and check
 
 ## What you can say
 
-> I created AURON. The idea, the name, the design and the way the features work together are mine. Parts of the code are
-> adapted from open projects by FatihMakes and from the Brahma projects, and they are credited. I used AI coding tools
-> to build it.
+> I created AURON. The idea, the name, the design and the way the features work together are mine. It began
+> with code from FatihMakes and the Brahma projects, which are credited, and that code has since been replaced. I used
+> AI coding tools to build it.
 
 ## What not to say
 
-- "I wrote every line" or "100% original". Parts of the window are adapted from other projects, the first versions held far more, and many commits are signed by Claude.
-- "I own all the code". You own your own work. The borrowed files belong to their authors.
+- "I wrote every line" or "100% original". The first versions held code from other projects, and many commits are signed by Claude.
+- "I own all the code". You own your own work. The bundled libraries, and the borrowed code in older versions, belong to their authors.
 
 Don't delete credits or rewrite the Git history to hide this. It would break the licences and make an honest project
 look dishonest.
@@ -31,8 +31,8 @@ AURON's answer are nice to show, but anyone could edit those.
 
 ## If someone challenges you
 
-**A viewer says it's a copy of Mark or JARVIS:** "Parts are adapted from FatihMakes' Mark project and credited in the
-description. The 3D Studio objects, phone remote redesign and Neural Memory were added for AURON. The history is public."
+**A viewer says it's a copy of Mark or JARVIS:** "It began with code from FatihMakes' Mark project, credited in the
+description, and that code has been replaced. The 3D Studio objects, phone remote redesign and Neural Memory were added for AURON. The history is public."
 
 **An author asks for a change:** answer politely, fix the credit or remove the file, and tell them when it is done.
 

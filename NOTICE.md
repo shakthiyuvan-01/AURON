@@ -10,12 +10,12 @@ page credits them. Please keep this file with any copy of AURON.
 
 | Project | Author | Terms | What AURON has from it |
 |---|---|---|---|
-| Mark series (Mark-LIII, LVI "ULTRON" and LVII) | FatihMakes ([GitHub](https://github.com/FatihMakes), [YouTube](https://www.youtube.com/@FatihMakes)) | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), copy in `Application/MARK-LVII-LICENSE.txt` | Many first ideas. Its code was replaced, except parts of the window |
-| Brahma Echo, Brahma Sol, Brahma AI Lite | titechprabhasolutions | Brahma Source-Available License; Brahma Sol: GPL-3.0 | First ideas for the document tools and the smart home. Its code was replaced, except a few lines of the window |
+| Mark series (Mark-LIII, LVI "ULTRON" and LVII) | FatihMakes ([GitHub](https://github.com/FatihMakes), [YouTube](https://www.youtube.com/@FatihMakes)) | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) | Many first ideas. Its code was replaced |
+| Brahma Echo, Brahma Sol, Brahma AI Lite | titechprabhasolutions | Brahma Source-Available License; Brahma Sol: GPL-3.0 | First ideas for the document tools and the smart home. Its code was replaced |
 | [Hermes Agent](https://github.com/NousResearch/hermes-agent) | Nous Research | MIT, copy below | The design of the notes AURON keeps: `core/memory/memory_engine.py`, `memory_tool.py`, `session_search.py`, `threat_patterns.py` and `core/services/curator.py` |
 
-One file still holds borrowed code. [Application/THIRD-PARTY-CODE.md](Application/THIRD-PARTY-CODE.md) names it and says
-how AURON was checked. AURON is not endorsed by any of these authors.
+[Application/THIRD-PARTY-CODE.md](Application/THIRD-PARTY-CODE.md) says how this was checked. Older releases and this
+repository's history still contain the original code, under its authors' terms. AURON is not endorsed by any of these authors.
 
 <details>
 <summary>Licence of Hermes Agent</summary>
@@ -53,7 +53,7 @@ SOFTWARE.
 | fflate 0.6.9 | `assets/studio/fflate.min.js` | MIT |
 | CryptoJS | `dashboard/static/crypto-js.min.js` | MIT |
 | Knowledge Galaxy vendor bundle (includes three.js) | `assets/galaxy/galaxy-vendor.js` | MIT |
-| Earth textures `earth-night.jpg`, `earth-topology.png` | `assets/globe` | Source not recorded in this repo |
+| Earth textures `earth-night.jpg`, `earth-topology.png` | `assets/globe` | MIT, from the examples of [three-globe](https://github.com/vasturiano/three-globe) by Vasco Asturiano (identical files) |
 
 ## Voices, models and services
 

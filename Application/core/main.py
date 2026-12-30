@@ -1111,7 +1111,7 @@ def main():
     except Exception as e:
         print(f"[DB] Init skipped: {e}")
 
-    ui = JarvisUI("face.png")
+    ui = JarvisUI()
     telemetry.mark_startup("window")
 
     def show_window():

@@ -1,16 +1,18 @@
 """AURON's main window. It lays out the parts and routes signals to them."""
 from __future__ import annotations
 
-from PyQt6.QtCore import QTimer, Qt, pyqtSignal
+from PyQt6.QtCore import QPoint, QRect, QSize, QTimer, Qt, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QApplication, QHBoxLayout, QMainWindow, QMessageBox, QSizePolicy, QVBoxLayout, QWidget,
+    QApplication, QHBoxLayout, QMainWindow, QMessageBox, QVBoxLayout, QWidget,
 )
 
 from core.ui.ambient import _AmbientGlow
 from core.ui.answer_card import _AnswerCard
 from core.ui.buttons import _PanelToggle
 from core.ui.clipboard_panel import ClipboardPanel
+from core.ui.device_overlays import HandControlOverlay, SmartHomeOverlay
+from core.ui.dialog import GlassDialog, center_over
 from core.ui.hud.canvas import HudCanvas
 from core.ui.remote_overlay import RemoteKeyOverlay
 from core.ui.settings.overlay import SettingsOverlay
@@ -25,8 +27,8 @@ from core.ui.window.settings_control import SettingsControl
 from core.ui.window.side_panels import SidePanels
 
 
-_DEFAULT_W, _DEFAULT_H = 1180, 760
-_MIN_W,     _MIN_H     = 900, 620
+_FIRST_SIZE = 1180, 760
+_SMALLEST = 900, 620
 
 
 class MainWindow(
@@ -37,137 +39,130 @@ class MainWindow(
     _invoke_sig  = pyqtSignal(object)   # run a callable on the Qt thread
     _provider_sig = pyqtSignal(str)
     _content_sig = pyqtSignal(str, str)   # (title, text) — thread-safe content display
-    _clipboard_sig = pyqtSignal(str)      # clipboard text changed (thread-safe)
     _confirm_sig = pyqtSignal(str, str)   # (title, detail) — user approval gate
 
-    def __init__(self, face_path: str):
+    def __init__(self):
         super().__init__()
         self.setWindowTitle("AURON")
-        self.setMinimumSize(_MIN_W, _MIN_H)
-        self.resize(_DEFAULT_W, _DEFAULT_H)
+        self.setMinimumSize(*_SMALLEST)
+        frame = QRect(QPoint(), QSize(*_FIRST_SIZE))
+        frame.moveCenter(QApplication.primaryScreen().availableGeometry().center())
+        self.setGeometry(frame)
 
-        screen = QApplication.primaryScreen().availableGeometry()
-        self.move(
-            (screen.width()  - _DEFAULT_W) // 2,
-            (screen.height() - _DEFAULT_H) // 2,
-        )
+        # What main.py and app.py plug in. Each stays None until then.
+        self.on_text_command = None      # (text)
+        self.on_remote_clicked = None    # () -> the fields of remote_overlay.Pairing, or None
+        self.on_forget_phones = None     # () -> how many phones were unpaired
+        self.on_screen_captured = None   # (image bytes, mime type)
+        self.on_live_screen = None       # (image bytes, mime type)
+        self.on_interrupt = None         # ()
+        self.on_hand_gesture = None      # (), switches gesture control on or off
+        self.on_onboarded = None         # (greeting)
 
-        self.on_text_command  = None
-        self.on_remote_clicked = None   # callable: () -> (url, key) | None
-        self.on_forget_phones  = None   # callable: () -> int
-        self.on_screen_captured = None  # callable: (image_bytes, mime) -> None
-        self.on_interrupt       = None  # callable: () -> None
-        self.on_live_screen     = None  # callable: (image_bytes, mime) -> None
-        self.on_hand_gesture    = None  # callable: () -> None (toggle gesture control)
-        self._muted           = False
+        self._muted = False
+        self._gesture_active = False
         self._current_file: str | None = None
-        self._remote_overlay: RemoteKeyOverlay | None = None
+        self._pending_greeting = ""
+        # Dialogs and the shades behind them, while they are open.
+        self._overlay: QWidget | None = None           # onboarding, or the missing key
+        self._onboard_dim: QWidget | None = None
         self._settings_overlay: SettingsOverlay | None = None
-
-        # ── Clipboard intelligence panel (Mark-L) ─────────────────────────
-        self._clipboard_panel = ClipboardPanel(self.centralWidget())
-        self._clipboard_panel.action_requested.connect(self._on_clipboard_action)
-        self._clipboard_sig.connect(self._show_clipboard_panel)
-        try:
-            QApplication.clipboard().dataChanged.connect(self._on_clipboard_changed)
-        except Exception:
-            pass
         self._settings_dim: QWidget | None = None
-        self._gesture_active  = False
+        self._remote_overlay: RemoteKeyOverlay | None = None
+        self._smart_home_overlay: SmartHomeOverlay | None = None
+        self._hand_control_overlay: HandControlOverlay | None = None
+        self._face_lock: QWidget | None = None
 
-        central = QWidget()
-        central.setStyleSheet(f"background: {C.BG};")
-        self.setCentralWidget(central)
+        self._lay_out()
+        self._connect_signals()
+        self._metric_tmr = self._repeat(2000, self._update_metrics)
+        self._clock_tmr = self._repeat(1000, self._tick_clock)
+        self._open_first_screen()
+        for keys, action in (("F4", self._toggle_mute),
+                             ("F11", self._toggle_fullscreen),
+                             ("Ctrl+Shift+M", self._toggle_mouse_control)):
+            QShortcut(QKeySequence(keys), self, activated=action)
 
-        self._ambient = _AmbientGlow(central)
+    def _lay_out(self):
+        """Header, then the HUD between its two side panels, then the footer."""
+        page = QWidget()
+        page.setStyleSheet(f"background: {C.BG};")
+        self.setCentralWidget(page)
+        self._ambient = _AmbientGlow(page)
         self._ambient.lower()
 
-        root = QVBoxLayout(central)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(0)
-        root.addWidget(self._build_header())
-
-        body = QHBoxLayout()
-        body.setContentsMargins(0, 0, 0, 0)
-        body.setSpacing(0)
+        self.hud = HudCanvas()
+        self._sys_card = SysStatusCard()
+        self._content_panel = self._build_content_panel()
+        middle = QVBoxLayout()
+        middle.setSpacing(8)
+        middle.addWidget(self.hud, 1)
+        middle.addWidget(self._sys_card)
+        middle.addWidget(self._content_panel)
 
         self._left_panel = self._build_left_panel()
-        body.addWidget(self._left_panel, stretch=0)
-
-        # Center column: HUD on top + system status + content panel below
-        _center = QWidget()
-        _center.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        _center_lay = QVBoxLayout(_center)
-        _center_lay.setContentsMargins(0, 0, 0, 0)
-        _center_lay.setSpacing(8)
-        self.hud = HudCanvas(face_path)
-        if self.hud.reactor:
-            self._ambient.state_fn = self.hud._reactor_state
-        self.hud.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        _center_lay.addWidget(self.hud, stretch=1)
-
-        self._sys_card = SysStatusCard()
-        _center_lay.addWidget(self._sys_card)
-
-        self._content_panel = self._build_content_panel()
-        _center_lay.addWidget(self._content_panel)
-        body.addWidget(_center, stretch=5)
-
         self._right_panel = self._build_right_panel()
-        body.addWidget(self._right_panel, stretch=0)
+        across = QHBoxLayout()
+        across.setSpacing(0)
+        across.addWidget(self._left_panel)
+        across.addLayout(middle, 1)
+        across.addWidget(self._right_panel)
 
-        root.addLayout(body, stretch=1)
-        root.addWidget(self._build_footer())
+        rows = QVBoxLayout(page)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(0)
+        rows.addWidget(self._build_header())
+        rows.addLayout(across, 1)
+        rows.addWidget(self._build_footer())
 
-        # Side panels start closed so the HUD fills the window. A glass tab on
-        # each edge of the HUD (half way down) opens its panel; press again to close.
-        self._left_toggle = _PanelToggle("left", "Controls", "layout", self.hud)
-        self._left_toggle.clicked.connect(lambda: self._toggle_side_panel("left"))
-        self._right_toggle = _PanelToggle("right", "Activity", "list", self.hud)
-        self._right_toggle.clicked.connect(lambda: self._toggle_side_panel("right"))
+        # The side panels start closed, so the HUD has the room. A glass tab half way
+        # down each edge of the HUD opens its panel and closes it again.
+        self._left_toggle = self._panel_tab("left", "Controls", "layout")
+        self._right_toggle = self._panel_tab("right", "Activity", "list")
         self._answer_card = _AnswerCard(self.hud)
         self.hud.installEventFilter(self)
         self._set_side_panel("left", False)
         self._set_side_panel("right", False)
+        if self.hud.reactor:
+            self._ambient.state_fn = self.hud._reactor_state
 
-        self._clock_tmr = QTimer(self)
-        self._clock_tmr.timeout.connect(self._tick_clock)
-        self._clock_tmr.start(1000)
-        self._tick_clock()
+    def _panel_tab(self, side: str, label: str, icon: str) -> _PanelToggle:
+        tab = _PanelToggle(side, label, icon, self.hud)
+        tab.clicked.connect(lambda: self._toggle_side_panel(side))
+        return tab
 
-        self._metric_tmr = QTimer(self)
-        self._metric_tmr.timeout.connect(self._update_metrics)
-        self._metric_tmr.start(2000)
-        self._update_metrics()
+    def _connect_signals(self):
+        """Everything that other threads may ask for arrives here as a signal."""
+        for signal, action in ((self._log_sig, self._log.append_log),
+                               (self._log_sig, self._show_answer_card),
+                               (self._state_sig, self._apply_state),
+                               (self._invoke_sig, lambda call: call()),
+                               (self._provider_sig, self._apply_ai_provider),
+                               (self._content_sig, self._show_content),
+                               (self._confirm_sig, self._open_confirmation)):
+            signal.connect(action)
+        self._clipboard_panel = ClipboardPanel()
+        self._clipboard_panel.action_requested.connect(self._on_clipboard_action)
+        QApplication.clipboard().dataChanged.connect(self._offer_clipboard)
 
-        self._log_sig.connect(self._log.append_log)
-        self._log_sig.connect(self._show_answer_card)
-        self._state_sig.connect(self._apply_state)
-        self._invoke_sig.connect(lambda fn: fn())
-        self._provider_sig.connect(self._apply_ai_provider)
-        self._content_sig.connect(self._show_content)
-        self._confirm_sig.connect(self._open_confirmation)
+    def _repeat(self, every_ms: int, action) -> QTimer:
+        """Call ``action`` now, and again every ``every_ms``."""
+        timer = QTimer(self, interval=every_ms)
+        timer.timeout.connect(action)
+        timer.start()
+        action()
+        return timer
 
-        self._overlay: QWidget | None = None
-        self._onboard_dim: QWidget | None = None
-        self.on_onboarded = None          # callable(greeting) set by main.py
-        self._pending_greeting = ""
-        self._ready = self._check_config() and not self._needs_onboarding()
-        # The lock is optional and off by default (Settings → Security).
+    def _open_first_screen(self):
+        """The lock screen, onboarding or the key screen, if this start needs one."""
         from core import face_lock
-        self._face_lock: QWidget | None = None
-        self._unlocked = face_lock.lock_mode() == "off"
+        self._ready = self._check_config() and not self._needs_onboarding()
+        lock = face_lock.lock_mode()       # off by default (Settings > Security)
+        self._unlocked = lock == "off"
         if not self._unlocked:
-            self._show_face_lock(face_lock.lock_mode())
+            self._show_face_lock(lock)
         elif not self._ready:
             self._show_setup()
-
-        sc_mute = QShortcut(QKeySequence("F4"), self)
-        sc_mute.activated.connect(self._toggle_mute)
-        sc_full = QShortcut(QKeySequence("F11"), self)
-        sc_full.activated.connect(self._toggle_fullscreen)
-        sc_mouse = QShortcut(QKeySequence("Ctrl+Shift+M"), self)
-        sc_mouse.activated.connect(self._toggle_mouse_control)
 
     def _toggle_fullscreen(self):
         if self.isFullScreen():
@@ -212,39 +207,21 @@ class MainWindow(
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        cw = self.centralWidget()
-        toast = getattr(self, '_update_toast', None)
+        area = self.centralWidget().rect()
+        for cover in (self._ambient, self._face_lock, self._settings_dim):
+            if cover is not None:
+                cover.setGeometry(area)
+        for dialog in (self._overlay, self._remote_overlay, self._smart_home_overlay,
+                       self._hand_control_overlay):
+            if isinstance(dialog, GlassDialog):
+                dialog.recenter()
+        if self._settings_overlay is not None:
+            center_over(self._settings_overlay,
+                        QSize(SettingsOverlay._OW, SettingsOverlay._OH))
+        self._layout_onboarding()
+        toast = getattr(self, "_update_toast", None)      # app.py adds it after the window
         if toast is not None and toast.isVisible():
             toast.reposition()
-        if hasattr(self, '_ambient'):
-            self._ambient.setGeometry(cw.rect())
-        if getattr(self, '_face_lock', None) is not None:
-            self._face_lock.setGeometry(cw.rect())
-        if self._overlay and self._overlay.isVisible():
-            ow, oh = 460, 420
-            self._overlay.setGeometry(
-                (cw.width()  - ow) // 2,
-                (cw.height() - oh) // 2,
-                ow, oh,
-            )
-        if self._remote_overlay and self._remote_overlay.isVisible():
-            ow, oh = RemoteKeyOverlay._OW, RemoteKeyOverlay._OH
-            self._remote_overlay.setGeometry(
-                (cw.width()  - ow) // 2,
-                (cw.height() - oh) // 2,
-                ow, oh,
-            )
-        if self._settings_dim and self._settings_dim.isVisible():
-            self._settings_dim.setGeometry(cw.rect())
-        if getattr(self, "_onboard_dim", None) is not None:
-            self._layout_onboarding()
-        if self._settings_overlay and self._settings_overlay.isVisible():
-            ow, oh = SettingsOverlay._OW, SettingsOverlay._OH
-            self._settings_overlay.setGeometry(
-                (cw.width()  - ow) // 2,
-                (cw.height() - oh) // 2,
-                ow, oh,
-            )
 
     def eventFilter(self, obj, event):
         if event.type() == event.Type.Resize and obj is getattr(self, "hud", None):

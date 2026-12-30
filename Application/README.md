@@ -178,7 +178,7 @@ When that file is missing (a fresh clone), `core/ui/` shows `core/onboarding_ui.
 - **Galaxy rendering**: rendering pauses when the window is hidden, the layout settles sooner, node meshes use half the triangles and pixel ratio is capped at 1.5.
 - **3D Studio**: renders only when the camera or scene changes (idle CPU dropped from ~100% of a core to ~1%), primitive geometry is built once and shared, and pixel ratio is capped at 1.5.
 
-## Borrowed code
+## Code from other projects
 
-Parts of the window come from another project. Read
-[THIRD-PARTY-CODE.md](THIRD-PARTY-CODE.md) for the details and the terms before you redistribute AURON.
+AURON's borrowed code has been replaced. [THIRD-PARTY-CODE.md](THIRD-PARTY-CODE.md) says how that was checked and what it
+does not cover.
