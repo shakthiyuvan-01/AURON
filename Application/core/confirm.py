@@ -14,6 +14,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
+from core import phone_notify
+
 TIMEOUT_SECONDS = 90.0
 
 
@@ -24,6 +26,7 @@ class _Request:
     detail: str
     run: Callable[[], str]
     at: float = field(default_factory=time.monotonic)
+    notice: Optional[phone_notify.Notice] = None      # the user wants the result on their phone
 
     def expired(self) -> bool:
         return time.monotonic() - self.at > TIMEOUT_SECONDS
@@ -70,13 +73,17 @@ def request(key: str, title: str, detail: str, run: Callable[[], str]) -> str:
         if _pending is not None and not _pending.expired():
             return (f"'{_pending.title}' is already waiting for the user's answer on screen. "
                     "Nothing else was done.")
-        _pending = _Request(key, title, detail, run)
+        item = _pending = _Request(key, title, detail, run)
     try:
         _show_cb(title, detail)
     except Exception as exc:
         with _lock:
             _pending = None
         return f"Could not show the confirmation dialog: {exc}"
+    item.notice = phone_notify.hand_over()
+    if item.notice:
+        item.notice.tell("waiting", f"'{title}' waits {TIMEOUT_SECONDS:.0f} seconds for your OK on the computer. "
+                                    "After that nothing is done, and you can ask again.")
     return (f"[CONFIRMATION_PENDING] Waiting for the user to confirm '{title}' on screen. Nothing has happened yet; "
             "tell the user to click CONFIRM or CANCEL.")
 
@@ -104,7 +111,11 @@ def resolve(accepted: bool) -> None:
         try:
             result = item.run()
             _log(f"SYS: {item.title}: {result or 'done.'}")
+            if item.notice:
+                item.notice.tell("replied", result or f"{item.title} Done.")
         except Exception as exc:
             _log(f"SYS: {item.title} failed: {exc}")
+            if item.notice:
+                item.notice.tell("failed", f"{item.title} {exc}")
 
     threading.Thread(target=work, daemon=True, name=f"AURON-Confirm-{item.key}").start()

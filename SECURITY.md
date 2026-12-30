@@ -36,4 +36,5 @@ Release packages are installed by exact version and SHA-256 from [requirements.l
 - These are automatic scans and the project's own review. No outside company has audited AURON.
 - Pillow has an open report, CVE-2026-137940, with no fixed version yet. It is in ImageMath, which AURON doesn't use.
 - What you ask an online AI is sent to that provider. Use the offline brain to keep it on your PC.
+- A phone notification you ask for passes through ntfy.sh, which can read its title and the beginning of the result. Anyone who knows your private ntfy name can read it too, so the name is random and stored encrypted.
 - The phone remote uses a certificate made on your PC, so the phone's browser warns about it the first time.

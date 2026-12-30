@@ -295,7 +295,7 @@ def test_update_history_page(dialog, monkeypatch):
             "commits": [row("new", url="https://example.com/c", author="Yuvan"), row("current", installed_at="2026-12-02T10:00:00Z"), row("odd")],
             "local": [{"ok": True, "event": "install", "time": 1}, {"ok": False, "event": "check", "time": 2}]}
     monkeypatch.setattr(update_history, "load", lambda: data)
-    dialog._switch(dialog._nav_buttons[11])
+    dialog._switch(dialog._nav_buttons[12])
     assert dialog._upd_installed.text() == "Installed: v1.0.9"
     assert "up to date" in dialog._upd_last_check.text() and "failed (unknown error)" in dialog._upd_last_install.text()
     assert dialog._upd_status.text() == "3 recent updates, 1 not installed yet." and dialog._upd_list.count() == 3
@@ -356,7 +356,7 @@ def test_a_mac_gets_a_page_about_what_differs(app, monkeypatch, qapp):
     monkeypatch.setattr(platform_support, "mac_notes", lambda: notes)
     d = ui.SettingsOverlay()
     shown = [w.text() for w in d._stack.widget(d._stack.count() - 1).findChildren(QLabel)]
-    assert "Not here" in shown and "Use Cmd" in shown and len(d._nav_buttons) == 13
+    assert "Not here" in shown and "Use Cmd" in shown and len(d._nav_buttons) == 14
     d.deleteLater()
 
 

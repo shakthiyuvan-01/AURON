@@ -21,7 +21,7 @@ from google import genai
 from google.genai import types
 
 from core import mac_support as _mac_support
-from core import telemetry
+from core import phone_notify, telemetry
 from core.assistant.context import (BASE_DIR, _gemini_retry_delay_seconds, _get_api_key,
                                     _load_system_prompt, _personalize)
 from core.assistant.tool_declarations import TOOL_DECLARATIONS
@@ -447,9 +447,36 @@ class Chat:
             print(f"[Ollama] warmup skipped: {exc}")
 
     async def _process_text_chat(self, text: str) -> None:
+        """Answer one message, and send the result to the user's phone if they asked for that."""
+        wanted, request = phone_notify.split(text)
+        if not wanted:
+            await self._answer(text)
+            return
+        if not phone_notify.topic():
+            self.ui.write_log(f"SYS: {phone_notify.NOT_SET_UP}")
+            self.speak(phone_notify.NOT_SET_UP)
+        if not request:                  # "notify me when it's done", said while something is running
+            from core.tasks import desktop
+            engine = desktop.engine()
+            task = engine.notify_phone() if engine else None
+            reply = (f"I'll notify your phone when \"{task['title']}\" is finished." if task else
+                     "Nothing is running in the background. Say it together with the task, for example: "
+                     "write a report about solar power and notify me when it's done.")
+            self.ui.write_log(f"AURON: {reply}")
+            append_chat("AURON", reply)
+            if phone_notify.topic() or not task:
+                self.speak(reply)
+            return
+        with phone_notify.following(phone_notify.Notice(request, self.ui.write_log)) as notice:
+            state, reply = await self._answer(request)
+        # Checked again: it may have been set up while AURON was working.
+        if not notice.handed_over and phone_notify.topic():
+            notice.tell(state, reply)
+
+    async def _answer(self, text: str) -> tuple[str, str]:
         """
-        Core text chat handler: routes text input through the AI model,
-        speaks the response via neural voice, and logs to chat history.
+        Routes text input through the AI model, speaks the response via neural
+        voice, and logs to chat history. Returns ("replied" or "failed", the reply).
         """
         import time as _time  # for monotonic timing
         self._last_user_speech = _time.monotonic()
@@ -469,7 +496,7 @@ class Chat:
                 self.ui.write_log(f"AURON: {open_result}")
                 append_chat("AURON", open_result)
                 self.speak(open_result)
-                return
+                return "replied", open_result
 
             # Build messages list for chat API
             messages = [{"role": "system", "content": self._chat_system_prompt()}]
@@ -519,6 +546,8 @@ class Chat:
                     messages.append({"role": "system", "content": seen})
             except Exception as exc:
                 print(f"[Vision] recent looks skipped: {exc}")
+            if phone_notify.current():
+                messages.append({"role": "system", "content": phone_notify.FOR_THE_MODEL})
             messages.append({"role": "user", "content": text})
 
             # Check if this is an image question
@@ -635,11 +664,12 @@ class Chat:
                     if reply_feed is not None:
                         reply_feed.cancel()
                     self.speak(spoken_response)
-            else:
-                if reply_feed is not None:
-                    reply_feed.cancel()
-                self.ui.write_log("AURON: (no response)")
-                self.ui.set_state("LISTENING")
+                return ("failed" if response_text.startswith("[AI error") else "replied"), spoken_response
+            if reply_feed is not None:
+                reply_feed.cancel()
+            self.ui.write_log("AURON: (no response)")
+            self.ui.set_state("LISTENING")
+            return "failed", "No AI provider gave an answer."
 
         except Exception as e:
             print(f"[AURON] Chat error: {e}")
@@ -648,6 +678,7 @@ class Chat:
                 reply_feed.cancel()
             self.speak_error("text chat", str(e))
             self.ui.set_state("LISTENING")
+            return "failed", str(e)
 
     def _save_and_show_code(self, response_text: str) -> dict | None:
         """Save fenced source blocks, show them in the code note, and open VS Code."""

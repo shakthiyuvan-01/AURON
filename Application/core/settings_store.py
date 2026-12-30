@@ -382,6 +382,22 @@ def save_speech_speed(value: float) -> dict:
         return {"saved": [], "errors": [f"Could not save speech speed: {e}"]}
 
 
+# ── Phone notifications (core/phone_notify.py) ─────────────────────────────
+
+# Whoever knows the name can read the notifications, so it is named and sealed like a key.
+_PHONE_TOPIC = "ntfy_topic_secret"
+
+
+def load_phone_topic() -> str:
+    """The private ntfy name, or "" while phone notifications are off."""
+    return str(_read_json(API_FILE).get(_PHONE_TOPIC) or "")
+
+
+def save_phone_topic(topic: str) -> None:
+    """Turns phone notifications on, or off with "". Raises OSError."""
+    update_json(API_FILE, {_PHONE_TOPIC: topic})
+
+
 # ── User profile (memory/USER.md) ───────────────────────────────────────────
 
 def _memory_store():

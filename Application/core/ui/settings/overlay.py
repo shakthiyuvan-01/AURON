@@ -130,6 +130,7 @@ class SettingsOverlay(
                             ("file-text", "Notes"),
                             ("volume-2", "Audio"),
                             ("smartphone", "Remote"),
+                            ("bell", "Notifications"),
                             ("lock", "Security"),
                             ("users", "Social"),
                             ("refresh", "Updates"),
@@ -158,6 +159,7 @@ class SettingsOverlay(
         self._build_notes_page()
         self._build_audio_page()
         self._build_remote_page()
+        self._build_notifications_page()
         self._build_security_page()
         self._build_social_page()
         self._build_updates_page()

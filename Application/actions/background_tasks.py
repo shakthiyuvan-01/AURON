@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from core import outcome
+from core import outcome, phone_notify
 from core.tasks import desktop
 from core.tasks.engine import ACTIVE
 
@@ -50,9 +50,11 @@ def _start(engine, args: dict) -> str:
     try:
         task = engine.start(text, agent=args.get("agent") or "general", minutes=args.get("minutes"),
                             deliver=args.get("deliver") or "voice", not_before=_start_time(args.get("at")),
-                            files=[args["file_path"]] if args.get("file_path") else None)
+                            files=[args["file_path"]] if args.get("file_path") else None,
+                            phone=bool(args.get("notify_phone") or phone_notify.current()))
     except (ValueError, OSError) as error:
         return outcome.failed(_NAME, str(error))
+    phone_notify.hand_over()
     begins = f"{datetime.fromtimestamp(task['not_before']):%Y-%m-%d %H:%M}" if task["status"] == "scheduled" else None
     return outcome.started(_NAME, task_id=task["id"], agent=task["agent"], minutes=task["budget"]["minutes"],
                            begins=begins)
@@ -142,6 +144,8 @@ TOOL = {
             "at": {"type": "STRING", "description": "start: when to begin, HH:MM or YYYY-MM-DD HH:MM"},
             "deliver": {"type": "STRING", "enum": ["voice", "panel", "silent"],
                         "description": "start: how to tell the user when it is done"},
+            "notify_phone": {"type": "BOOLEAN",
+                             "description": "start: true when the user wants the result on their phone too"},
             "file_path": {"type": "STRING", "description": "start: a file to work from"},
             "task_id": {"type": "STRING"},
             "note": {"type": "STRING", "description": "steer: what to pass on"},

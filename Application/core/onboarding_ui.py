@@ -1,14 +1,15 @@
 """
 core/onboarding_ui.py — AURON's first-run onboarding, shown on a new device.
 
-Six steps, styled like the Settings panel (dark glass, blue accent):
+Seven steps, styled like the Settings panel (dark glass, blue accent):
 
   1. API keys      Gemini, Xkiro and one other provider, each with "How to get it?"
   2. Ollama        detects install / running / model, with download + pull buttons
   3. About you     name (required), location, hobbies, news interests
   4. Personality   "Smart & concise" or "Conversational"
   5. Security      optional start-up lock: password or face
-  6. Summary       review, Edit any step, then ENTER AURON
+  6. Phone         optional notifications: install ntfy and scan a code
+  7. Summary       review, Edit any step, then ENTER AURON
 
 Across every step a slim strip downloads AURON's offline Kokoro voice in the
 background if "Setup AURON.bat" did not already fetch it (see core/kokoro_setup.py).
@@ -30,7 +31,7 @@ from core import face_lock
 from core import kokoro_setup
 from core import onboarding as ob
 from core import user_profile as up
-from core.ui import C, SettingsOverlay, _add_glass_shadow, _font
+from core.ui import C, PhoneAlerts, SettingsOverlay, _add_glass_shadow, _font
 
 NEWS_TOPICS = [
     "Technology", "AI", "Science", "Business", "Sports", "Cricket",
@@ -132,7 +133,7 @@ class OnboardingOverlay(QWidget):
     _voice_done = pyqtSignal(bool)
 
     _OW, _OH = 760, 660
-    STEPS = ["API keys", "Ollama", "About you", "Personality", "Security", "Enter"]
+    STEPS = ["API keys", "Ollama", "About you", "Personality", "Security", "Phone", "Enter"]
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -162,6 +163,7 @@ class OnboardingOverlay(QWidget):
         self._build_about_page()
         self._build_personality_page()
         self._build_security_page()
+        self._build_phone_page()
         self._build_summary_page()
         root.addWidget(self._stack, stretch=1)
         root.addLayout(self._build_footer())
@@ -639,14 +641,27 @@ class OnboardingOverlay(QWidget):
             return f"Choose a password of {face_lock.MIN_PASSWORD} characters or more, or turn the lock off."
         return "" if self._lock_pw.text() == self._lock_pw2.text() else "The two passwords don't match."
 
-    # ── step 6: summary ───────────────────────────────────────────────────
+    # ── step 6: phone ─────────────────────────────────────────────────────
+
+    def _build_phone_page(self):
+        lay = self._page("6 · Get told on your phone (optional)",
+                         "Say <i>write a report about solar power and notify me when it's done</i>, and the result "
+                         "arrives on your phone. You only need the free <b>ntfy</b> app, no account. You can do this "
+                         "later in Settings → Notifications.")
+        self._phone_alerts = PhoneAlerts()
+        lay.addWidget(self._phone_alerts)
+        lay.addWidget(_label("The notifications pass through ntfy.sh. Anyone who knows your private name can read "
+                             "them, so don't share it.", 10, C.MUTED))
+        lay.addStretch(1)
+
+    # ── step 7: summary ───────────────────────────────────────────────────
 
     def _build_summary_page(self):
-        lay = self._page("6 · All set: check and enter",
+        lay = self._page("7 · All set: check and enter",
                          "Here's what you chose. Click Edit to change anything, "
                          "then press ENTER AURON.")
         self._sum_rows: list[QLabel] = []
-        for step in range(5):
+        for step in range(6):
             row = QHBoxLayout()
             lbl = _label("", 12, C.TEXT_MED, wrap=False)
             row.addWidget(lbl, 1)
@@ -714,6 +729,8 @@ class OnboardingOverlay(QWidget):
         self._sum_rows[3].setText(
             f"<b>Personality</b><br>{up.PERSONALITIES[self._personality]['title']}")
         self._sum_rows[4].setText(f"<b>Start-up lock</b><br>{self._lock_combo.currentText()}")
+        self._sum_rows[5].setText("<b>Phone notifications</b><br>"
+                                  + ("on" if self._phone_alerts.is_on else "off (optional)"))
         self._sum_voice_box.setVisible(self._voice_state != "unavailable")
         self._sum_voice.setText(f"<b>Offline voice</b><br>{self._voice_summary()}")
         self._sum_voice_retry.setVisible(self._voice_state == "failed")

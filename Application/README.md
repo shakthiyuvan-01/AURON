@@ -129,6 +129,8 @@ installed automatically.
 
 - **Background tasks**: ask AURON to do longer work while the conversation continues. Tasks are
   checkpointed to local storage, can be listed, stopped, redirected, or resumed after an app restart.
+- **Phone notifications**: add "and notify me when it's done" to a request and `core/phone_notify.py`
+  sends the result to the free ntfy app. Set it up in Settings → Notifications.
 - **Deep research**: choose the `researcher` agent for multi-source research. It reads pages in full,
   checks quoted evidence against fetched page text, reviews for gaps, and saves a cited report in
   `reports/`.
@@ -155,7 +157,7 @@ requires `--jinja` and a chat template compatible with the model's tool format.
 ## Phone remote
 
 `dashboard/server.py` is a FastAPI server that uses HTTPS on port 8000, or the next free port up to 8010.
-Pair a phone by scanning the QR code in AURON. The [user guide](../docs/USER-GUIDE.md#step-7-pair-your-phone-remote-control)
+Pair a phone by scanning the QR code in AURON. The [user guide](../docs/USER-GUIDE.md#step-8-pair-your-phone-remote-control)
 has the steps.
 
 ## Self-improvement
@@ -170,7 +172,7 @@ has the steps.
 
 Who AURON is talking to lives in `core/persona/user_profile.json` (git-ignored; `user_profile.example.json` shows the format). It is loaded by `core/user_profile.py`, which feeds the system prompt (`prompt_block()`: name, location, hobbies, news interests and the chosen personality), spoken greetings and the HUD. `personalize()` swaps the original owner's name in tool descriptions and canned replies for the current user's name.
 
-When that file is missing (a fresh clone), `core/ui/` shows `core/onboarding_ui.py` after face unlock: API keys → Ollama → about you → personality → security → summary. The saving logic is in `core/onboarding.py` (Gemini key → `core/config/api_keys.json`; other keys and `HOME_CITY` → `.env`). Settings → Profile → **Reset onboarding** moves the profile to `user_profile.backup.json` and runs it again with answers prefilled. Set `AURON_SKIP_ONBOARDING=1` to bypass it. Tests: `core/tests/test_onboarding.py`.
+When that file is missing (a fresh clone), `core/ui/` shows `core/onboarding_ui.py` after face unlock: API keys → Ollama → about you → personality → security → phone notifications → summary. The saving logic is in `core/onboarding.py` (Gemini key → `core/config/api_keys.json`; other keys and `HOME_CITY` → `.env`). Settings → Profile → **Reset onboarding** moves the profile to `user_profile.backup.json` and runs it again with answers prefilled. Set `AURON_SKIP_ONBOARDING=1` to bypass it. Tests: `core/tests/test_onboarding.py`.
 
 ## Performance notes
 
