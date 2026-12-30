@@ -280,8 +280,12 @@ def test_windows_calls_through_ui_automation(window):
     end = time.monotonic() + 20
     while not window() and time.monotonic() < end:
         time.sleep(0.2)
-    with WindowsDriver({**SETTINGS, "app_name": "WhatsApp", "launch_wait": 20.0}) as driver:
-        opened = driver.open("Şule Öztürk")
+    with WindowsDriver({**SETTINGS, "app_name": "WhatsApp", "launch_wait": 20.0}, print) as driver:
+        try:
+            opened = driver.open("Şule Öztürk")
+        except WhatsAppError:
+            print(*driver.read(), sep="\n")                 # shown when the test fails
+            raise
         assert (opened.title, opened.fit) == ("Şule Öztürk", EXACT)
         assert driver.call(opened.title, labels.VOICE)
         assert window() == ["WhatsApp voice:Şule Öztürk"]

@@ -66,6 +66,12 @@ else {
     });
   };
   search.addEventListener('input', list); list();
+  search.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const first = pane.querySelector('span[title]');
+    if (first) { events.push('entered'); open(q.get('opens') || first.title); }
+  });
   if (q.get('phone')) setTimeout(() => open(phones[q.get('phone')] || '+' + q.get('phone')), 200);
 }
 </script></body></html>

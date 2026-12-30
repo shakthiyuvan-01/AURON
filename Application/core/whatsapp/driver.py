@@ -169,6 +169,7 @@ class Driver:
         if chat is None:
             box = screen.search_box(self.read())
             if box is not None:
+                self.log("CALL: pressing the search result did not open the chat, so I press Enter")
                 self._check()
                 self.open_first_result(box)
                 chat = self._until(wait, opened)
