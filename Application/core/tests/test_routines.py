@@ -109,10 +109,10 @@ def test_quiet_hours_silence_only_the_routines_that_ask_for_it(rig):
 
 
 def test_idle_and_startup(rig):
-    rig.engine.add("in", "builtin", {"type": "startup"}, builtin="briefing")
+    rig.engine.add("in", "builtin", {"type": "startup"}, builtin="greeting")
     rig.engine.add("nudge", "builtin", {"type": "idle", "minutes": 15, "cooldown": 20}, builtin="checkin")
     rig.engine.session_started()
-    assert rig.later(1) == [("builtin", "briefing")]
+    assert rig.later(1) == [("builtin", "greeting")]
     assert rig.later(1) == []
     rig.host.idle = 16 * 60
     assert rig.later(1) == [("builtin", "checkin")]
@@ -143,8 +143,19 @@ def test_the_tool_and_a_restart(rig, monkeypatch):
     assert "removed" in routines({"action": "remove", "id": routine["id"]})
 
 
-def test_the_old_news_watch_is_cleared_away(rig):
+def test_the_old_news_watch_and_briefing_are_cleared_away(rig):
     from core.routines import auron_adapter
     rig.engine.add("news", "builtin", {"type": "idle", "minutes": 1, "cooldown": 1}, builtin="news_watch")
+    rig.engine.add("Opening briefing", "builtin", {"type": "startup"}, builtin="briefing", enabled=False)
+    rig.engine.mark_seeded()
     auron_adapter._seed(rig.engine)
-    assert sorted(r["builtin"] for r in rig.engine.list()) == ["briefing", "checkin"]
+    assert [(r["builtin"], r["enabled"]) for r in rig.engine.list()] == [("greeting", True)]
+    rig.engine.remove(rig.engine.list()[0]["id"])       # the user's choice stays
+    auron_adapter._seed(rig.engine)
+    assert rig.engine.list() == []
+
+
+def test_a_new_install_greets_and_checks_in(rig):
+    from core.routines import auron_adapter
+    auron_adapter._seed(rig.engine)
+    assert [r["builtin"] for r in rig.engine.list()] == ["greeting", "checkin"]

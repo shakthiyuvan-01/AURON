@@ -7,7 +7,7 @@
     companion.context_message()           what AURON remembers right now
     companion.observe_user(text)          every thing the user says
     companion.observe_tool(n, args, res)  every tool result; returns a note to append
-    companion.start_session()             at startup; a welcome-back prompt or None
+    companion.start_session()             at startup
     companion.next_nudge(idle_s)          once a minute; a proactive prompt or None
     companion.delivery(reply)             (tone, speed factor, Gemini style line)
 
@@ -106,14 +106,11 @@ class Companion:
 
     # ── proactive ────────────────────────────────────────────────────────────
 
-    def start_session(self, now: Optional[float] = None) -> Optional[str]:
+    def start_session(self, now: Optional[float] = None) -> None:
         try:
-            away = self.state.start_session(now)
-            return _triggers.welcome_prompt(self.state, self.name, away,
-                                            self.context_message(now), now=now)
+            self.state.start_session(now)
         except Exception as exc:
             print(f"[Companion] start_session skipped: {exc}")
-            return None
 
     def next_nudge(self, idle_s: float, now: Optional[float] = None) -> Optional[str]:
         try:

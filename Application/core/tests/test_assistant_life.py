@@ -284,7 +284,7 @@ def test_a_chosen_microphone_model_goes_first(live):
     assert live._transcription_config() is not None
 
 
-# ── unprompted: briefing, check-ins, routines ──
+# ── unprompted: greeting, check-ins, routines ──
 
 @pytest.fixture()
 def quiet(live, monkeypatch):
@@ -315,23 +315,69 @@ def test_finished_background_tasks_are_announced(quiet):
     assert "A background task finished" in quiet.spoken[1] and quiet.asked[-1] == "say hi"
 
 
-def test_the_briefing_greets_and_reports_the_computer(quiet, monkeypatch):
-    from core import startup_briefing
+@pytest.fixture()
+def startup(quiet, monkeypatch):
+    """AURON starting two days before Christmas, after a chat about a robot arm."""
+    from core.festivals import Festival
+    quiet.festival = Festival("Christmas", 2)
+    quiet.chat = [{"role": "Asha", "text": "Help me with the robot arm code"}, {"role": "AURON", "text": "The gripper is next."}]
+    quiet.saved = []
     monkeypatch.setattr(background, "_user_name", lambda: "Asha")
-    monkeypatch.setattr(startup_briefing, "facts", lambda: [startup_briefing.Fact("CPU: 7%", "CPU at 7 percent."),
-                                                            startup_briefing.Fact("Storage: 50 of 100 GB used")])
+    monkeypatch.setattr(background, "next_festival", lambda day: quiet.festival)
+    monkeypatch.setattr(background, "last_messages", lambda count: quiet.chat)
+    monkeypatch.setattr(background, "append_chat", lambda role, text: quiet.saved.append(text))
+    monkeypatch.setattr(companion, "get_companion", lambda: NS(
+        system_block=lambda: "warm", next_nudge=lambda idle: None,
+        state=NS(data={"last_seen": 5, "session_started": 1}, active_projects=lambda limit: [])))
+    return quiet
+
+
+def test_auron_greets_then_asks_about_the_festival_and_the_last_chat(startup):
+    asyncio.run(startup._run_routine_builtin("greeting"))
+    assert startup.spoken[0].startswith("Good ") and startup.spoken[0].endswith(", Asha.")
+    assert startup.spoken[1:] == ["All is well. All is well."] and startup.saved == startup.spoken
+    assert "Christmas is the day after tomorrow" in startup.asked[0] and "The gripper is next." in startup.asked[1]
+
+
+def test_only_the_greeting_when_there_is_nothing_to_ask(startup):
+    startup.festival, startup.chat = None, []
+    asyncio.run(startup._greet_on_startup())
+    assert len(startup.spoken) == 1 and startup.asked == []
+
+
+def test_the_festival_question_is_asked_without_an_ai(startup):
+    startup.reply = ""
+    asyncio.run(startup._greet_on_startup())
+    assert startup.spoken[1] == "Christmas is the day after tomorrow. How are you preparing for it?"
+
+
+def test_a_user_who_is_already_talking_is_not_interrupted(startup, monkeypatch):
+    async def meanwhile(prompt):
+        startup._last_user_speech += 1
+        return "Ready for Christmas?"
+    monkeypatch.setattr(startup, "_companion_line", meanwhile)
+    startup._introduced = True          # and the first-run welcome already said hello
+    asyncio.run(startup._greet_on_startup())
+    assert startup.spoken == []
+
+
+def test_festivals_are_checked_again_on_a_new_day(startup, monkeypatch):
+    import time
+    from datetime import date, datetime, timedelta
+    monkeypatch.setattr(background, "datetime", NS(now=lambda: datetime(2026, 12, 23, 9)))
+    startup._last_user_speech = time.monotonic() - 300
+    assert not startup._festival_check_due()
+    startup._festival_day = date.today() - timedelta(days=1)
+    assert startup._festival_check_due()
 
     async def run():
-        await quiet._send_startup_briefing()
-        await asyncio.gather(*(asyncio.all_tasks() - {asyncio.current_task()}))
+        task = asyncio.create_task(startup._run_companion_loop())
+        while len(startup.naps) < 3:
+            await asyncio.sleep(0)
+        startup._closing = True
+        await task
     asyncio.run(run())
-    assert ", Asha. AURON is online" in quiet.spoken[0]
-    assert quiet.spoken[1] == "CPU at 7 percent. Full details are on screen."
-    assert quiet.ui.shown == [("SYSTEM STATUS", "CPU: 7%\nStorage: 50 of 100 GB used")]
-
-    monkeypatch.setattr(startup_briefing, "facts", lambda: 1 / 0)
-    asyncio.run(run())
-    assert quiet.ui.said("status check failed") and len(quiet.spoken) == 3
+    assert startup.spoken == ["All is well."] and not startup._festival_check_due()
 
 
 @pytest.mark.parametrize("reply", ["(silence)", "N/A", "", None])
@@ -341,17 +387,15 @@ def test_the_companion_may_stay_quiet(quiet, reply):
 
 
 def test_check_ins(quiet, monkeypatch):
-    quiet._companion_welcome = "welcome back"
-
     async def run():
         task = asyncio.create_task(quiet._run_companion_loop())
-        while len(quiet.asked) < 2:
+        while not quiet.asked:
             quiet.nudge = "ask about the trip" if len(quiet.naps) > 2 else None
             await asyncio.sleep(0)
         quiet._closing = True
         await task
     asyncio.run(run())
-    assert quiet.asked[:2] == ["welcome back", "ask about the trip"] and quiet.naps[:2] == [12, 60]
+    assert quiet.asked[0] == "ask about the trip" and quiet.naps[0] == 60
     assert quiet.ui.said("AURON: All is well.") and quiet.spoken[0] == "All is well."
 
 

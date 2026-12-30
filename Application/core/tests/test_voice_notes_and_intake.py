@@ -202,10 +202,9 @@ def test_speech_speed_and_social_accounts(tmp_path, monkeypatch):
 def test_the_settings_file_remembers_each_choice(tmp_path, monkeypatch):
     cm = config_manager
     monkeypatch.setattr(cm, "CONFIG_FILE", tmp_path / "config" / "keys.json")
-    assert cm.load_api_keys() == {} and cm.get_user_name() == "" and cm.get_brief_enabled()
-    cm.save_brief_enabled(False)
+    assert cm.load_api_keys() == {} and cm.get_user_name() == ""
     write_json(cm.CONFIG_FILE, {**cm.load_api_keys(), "user_name": " Sam "})
-    assert not cm.get_brief_enabled() and cm.get_user_name() == "Sam"
+    assert cm.get_user_name() == "Sam"
     assert cm.DEFAULT_VOICE in cm.AVAILABLE_VOICES
 
 

@@ -4,7 +4,7 @@ import threading
 import sys
 import traceback
 import concurrent.futures
-from datetime import datetime
+from datetime import date, datetime
 import time
 from pathlib import Path
 
@@ -219,6 +219,8 @@ class JarvisLive(Speech, Listening, Chat, Background):
         self._bg_tasks      = BackgroundTaskManager(jarvis=self, ui=self.ui)
         self._proactive     = ProactiveEngine()  # proactive check-in engine
         self._last_user_speech = time.monotonic()  # for proactive silence gate
+        self._introduced = False        # the first-run welcome was said, so don't greet again
+        self._festival_day = date.today()  # the last day festivals were checked
 
         # ── New AURON services (lazy — initialised on first use) ──
         self._smart_home       = None
@@ -974,10 +976,9 @@ class JarvisLive(Speech, Listening, Chat, Background):
 
         try:
             from core.companion import get_companion
-            self._companion_welcome = get_companion().start_session()
+            get_companion().start_session()
         except Exception as exc:
             print(f"[Companion] session start skipped: {exc}")
-            self._companion_welcome = None
         keep_running("The check-in timer", self._run_companion_loop, tell)
 
         # None of these may keep the microphone and chat from starting.
@@ -1144,6 +1145,7 @@ def main():
         if ui._win._pending_greeting:
             first = ui._win._pending_greeting
             ui._win._pending_greeting = ""
+            jarvis._introduced = True
             threading.Timer(2.5, _greet, args=(first,)).start()
         try:
             asyncio.run(jarvis.run())

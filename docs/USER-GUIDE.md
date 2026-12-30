@@ -23,7 +23,7 @@ AURON (Autonomous Unified Reasoning Operating Network) is a personal AI assistan
 | Search the web and read the news | "What's the latest on the cricket score?", "search for best laptops under 60k" |
 | Tell you the weather | "Weather tomorrow", "will it rain in Hyderabad on Saturday?" |
 | Set reminders | "Remind me at 6 pm to call Amma" (a Windows notification with a sound, even if AURON is closed) |
-| Brief you on your day | "Good morning" / "daily briefing": weather, today's reminders, battery, storage and anything worth tidying |
+| Greet you when it starts | "Good evening, Asha", then a question when a festival such as Diwali, Eid, Christmas or New Year is within three days, and an offer to continue what you last talked about |
 | Manage your files | Find, copy, move, rename, zip, delete to the Recycle Bin, tidy the Desktop. Every change AURON makes to your files can be undone |
 | Read and work with files | Summarise a PDF or Word file, describe a photo, filter or sort a spreadsheet, convert files |
 | Use a browser for you | Fill in a page, click buttons and read the result, in Chrome, Edge, Brave, Opera or Vivaldi |
@@ -156,7 +156,7 @@ This step is optional. AURON works with just the online keys.
 - **Your name** (required): AURON will always call you by this name.
 - **Where you live** (city, state, country): used for weather, local news and time.
 - **Hobbies**: AURON brings these up in conversation.
-- **News you want to hear about**: tick topics like Technology, AI, Cricket or Movies, or type your own. AURON focuses news briefings on these.
+- **News you want to hear about**: tick topics like Technology, AI, Cricket or Movies, or type your own. AURON focuses the news on these.
 
 ![Step 3: About you](images/onboarding-step3.png)
 

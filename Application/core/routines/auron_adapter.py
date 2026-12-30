@@ -51,20 +51,18 @@ def _seed(eng):
     watch = eng.find_builtin("news_watch")      # from before: no topic could ever be added to it
     if watch:
         eng.remove(watch["id"])
-    if eng.seeded:
+    briefing = eng.find_builtin("briefing")     # from before: the greeting took its place
+    if briefing:
+        eng.remove(briefing["id"])
+    if eng.seeded and not briefing:
         return
-    from core.config_manager import get_brief_enabled
 
-    defaults = (
-        ("Opening briefing", "briefing", {"type": "startup"}, False,
-         {"news": True, "news_topic": "top world news today", "extra": ""}),
-        ("Check-in", "checkin", {"type": "idle", "minutes": 15, "cooldown": 20}, True, {}),
-    )
-    for title, builtin, trigger, quiet, options in defaults:
+    defaults = [("Startup greeting", "greeting", {"type": "startup"}, False)]
+    if not eng.seeded:
+        defaults.append(("Check-in", "checkin", {"type": "idle", "minutes": 15, "cooldown": 20}, True))
+    for title, builtin, trigger, quiet in defaults:
         if eng.find_builtin(builtin) is None:
-            enabled = bool(get_brief_enabled()) if builtin == "briefing" else True
-            eng.add(name=title, kind="builtin", builtin=builtin, trigger=trigger,
-                    system=True, quiet=quiet, enabled=enabled, options=options)
+            eng.add(name=title, kind="builtin", builtin=builtin, trigger=trigger, system=True, quiet=quiet)
     eng.mark_seeded()
 
 
@@ -91,10 +89,3 @@ def engine():
 def session_started(awake=True):
     if _engine:
         _engine.session_started(awake=awake)
-
-
-def set_brief_enabled(enabled):
-    eng = _engine
-    routine = eng.find_builtin("briefing") if eng else None
-    if routine:
-        eng.update(routine["id"], enabled=bool(enabled))

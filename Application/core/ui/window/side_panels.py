@@ -31,7 +31,7 @@ _BTN_ICON = {
     "Spreadsheet": "table",
     "Website": "layout",
     "Task Manager": "list", "Expenses": "wallet", "Reminder": "bell",
-    "Scheduler": "clock", "Briefing": "sunrise", "Meeting": "users",
+    "Scheduler": "clock", "Meeting": "users",
     "Code Helper": "code", "Dev Agent": "bot", "Code Engine": "terminal",
     "Flights": "plane", "Games": "gamepad", "Analyze": "pie",
     "Smart Home": "home", "Self Check": "check", "Provider Status": "server",
@@ -140,7 +140,6 @@ class SidePanels:
             ("Expenses", "Track expenses"),
             ("Reminder", "Set a reminder"),
             ("Scheduler", "Schedule an automation"),
-            ("Briefing", "Give me the daily briefing"),
             ("Meeting", "Start meeting mode"),
         ])
 
