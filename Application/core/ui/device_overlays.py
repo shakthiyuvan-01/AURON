@@ -1,52 +1,32 @@
 """The Smart Home and hand-control dialogs."""
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QSize
 from PyQt6.QtGui import QFont
 from PyQt6.QtWebEngineWidgets import QWebEngineView
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout
 
 from core.ui.buttons import _IconButton
-from core.ui.drawing import _add_glass_shadow, _font
+from core.ui.dialog import GlassDialog, center_over
+from core.ui.drawing import _font
 from core.ui.icons import icon_pm
 from core.ui.theme import C
 
 
-class SmartHomeOverlay(QWidget):
-    closed = pyqtSignal()
+class SmartHomeOverlay(GlassDialog):
+    """The Smart Home page in a dialog."""
 
-    _OW, _OH = 980, 640
+    SIZE = QSize(980, 640)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet(f"""
-            SmartHomeOverlay {{
-                background: rgba(10, 11, 13, 242);
-                border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 22px;
-            }}
-        """)
-        _add_glass_shadow(self, blur=40, alpha=160)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(12, 12, 12, 12)
-        lay.setSpacing(0)
         from smart_home_page import SmartHomePage
-        self._page = SmartHomePage()
-        lay.addWidget(self._page, 1)
-
-    def keyPressEvent(self, event):
-        if event.key() == Qt.Key.Key_Escape:
-            self._do_close()
-        else:
-            super().keyPressEvent(event)
-
-    def _do_close(self):
-        self.closed.emit()
-        self.close()
+        room = QVBoxLayout(self)
+        room.setContentsMargins(12, 12, 12, 12)
+        room.addWidget(SmartHomePage())
 
 
-class HandControlOverlay(QWidget):
+class HandControlOverlay(GlassDialog):
     """Full-window AURON Hand Control — embeds the barehands air-board stage.
 
     The stage (hand-tracked 3D notes/3D-models board) is served by the external
@@ -55,19 +35,10 @@ class HandControlOverlay(QWidget):
     is a true in-app panel (Approach A). barehands code is NOT copied into AURON.
     """
 
-    closed = pyqtSignal()
+    BACKGROUND = "rgba(8, 9, 11, 246)"
 
     def __init__(self, user: str, parent=None):
         super().__init__(parent)
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet(f"""
-            HandControlOverlay {{
-                background: rgba(8, 9, 11, 246);
-                border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 22px;
-            }}
-        """)
-        _add_glass_shadow(self, blur=44, alpha=170)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(14, 14, 14, 14)
@@ -93,7 +64,7 @@ class HandControlOverlay(QWidget):
         self._status.setStyleSheet(f"color: {C.MUTED}; background: transparent;")
         hdr.addWidget(self._status)
         x_btn = _IconButton("", "x", color=C.TEXT_MED, fixed_h=26, square=True)
-        x_btn.clicked.connect(self._do_close)
+        x_btn.clicked.connect(self.dismiss)
         hdr.addWidget(x_btn)
         lay.addLayout(hdr)
 
@@ -131,13 +102,10 @@ class HandControlOverlay(QWidget):
         """Let AURON drive the ring (its face on the board)."""
         self._bridge.set_state(state)
 
-    def keyPressEvent(self, event):
-        if event.key() == Qt.Key.Key_Escape:
-            self._do_close()
-        else:
-            super().keyPressEvent(event)
+    def recenter(self) -> None:
+        """Fill the window, but for a margin."""
+        center_over(self, self.parentWidget().size() - QSize(48, 48))
 
-    def _do_close(self):
+    def dismiss(self) -> None:
         self._bridge.set_state("idle")
-        self.closed.emit()
-        self.close()
+        super().dismiss()          # deleting the web view also lets go of the camera

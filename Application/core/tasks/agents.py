@@ -1,31 +1,19 @@
-"""core/tasks/agents.py — agent profiles, written as Markdown rather than code.
-
-An agent is a role, a set of tools and a budget. None of that is logic, so none
-of it belongs in a .py file: a profile is a Markdown file in agents/ with a
-short header and the instructions underneath, and anyone who can write a
-paragraph can add one.
+"""The agents that can be given background work, one Markdown file each in agents/.
 
     ---
-    name: researcher
-    title: Researcher
-    description: One line saying what this agent is for.
-    mode: research
-    tools: search_web, fetch_page
-    minutes: 10
-    rounds: 60
+    name: analyst
+    title: Data analyst
+    description: when to choose this agent
+    tools: read_file, table_query, write_file
+    mode: agent
+    minutes: 15
+    rounds: 30
     ---
-    The instructions, in plain words.
+    Instructions for the model.
 
-`mode` is optional. Left out, the agent works in one open loop until it is done.
-`research` runs it through the research method instead (core/tasks/research.py):
-a plan, an investigation per sub-question with quotes checked against the pages
-read, a review for gaps, and a report written only from what was recorded.
-`team` runs it through the orchestrator (core/tasks/orchestrator.py): the profile leads,
-the other profiles carry out the steps, and the `verify` profile checks each one.
-
-The header is read by hand — `key: value`, one per line — so profiles need no
-YAML package. A file that is not valid is skipped with a reason in the log and
-never stops the others loading.
+``mode`` says who runs it: ``agent`` works through the task with its tools,
+``research`` follows core/tasks/research.py, ``team`` leads the others through
+core/tasks/orchestrator.py, and ``verify`` is the team's checker.
 """
 from __future__ import annotations
 
@@ -33,90 +21,55 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-_NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
-MODES = ("", "agent", "research", "team", "verify")
+MODES = ("agent", "research", "team", "verify")
+_HEADER = re.compile(r"\A\s*---[ \t]*\n(.*?)\n---[ \t]*\n(.*)\Z", re.S)
 
 
-@dataclass
+@dataclass(frozen=True)
 class AgentProfile:
     name: str
-    title: str = ""
-    description: str = ""
+    title: str
+    description: str
+    instructions: str
     tools: list[str] = field(default_factory=list)
-    minutes: int = 10
+    mode: str = "agent"
+    minutes: int = 15
     rounds: int = 40
-    instructions: str = ""
-    file: str = ""
-    mode: str = ""
-
-
-# Used only when agents/ is missing or holds nothing valid, so a broken install
-# still has one agent that can do something.
-FALLBACK = AgentProfile(
-    name="general", title="General",
-    description="Any long piece of work.",
-    tools=["search_web", "fetch_page", "notes", "write_file"],
-    minutes=10, rounds=40,
-    instructions="Carry the task through to the end with your tools, then write a clear result.")
 
 
 def parse(text: str, file: str = "") -> AgentProfile:
-    """Raises ValueError with a readable reason."""
-    text = text.lstrip("﻿")
-    m = re.match(r"^---\s*\n(.*?)\n---\s*\n?(.*)$", text, re.S)
-    if not m:
-        raise ValueError("no header — a profile starts with a --- block")
-    head, body = m.group(1), m.group(2).strip()
-    meta: dict[str, str] = {}
-    for line in head.splitlines():
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        key, sep, value = line.partition(":")
-        if not sep:
-            raise ValueError(f"header line is not 'key: value': {line.strip()!r}")
-        meta[key.strip().lower()] = value.strip()
-
-    name = meta.get("name", "").lower()
-    if not _NAME_RE.match(name):
-        raise ValueError("name must be 2-32 lowercase letters, digits, - or _")
-    tools = [t.strip() for t in re.split(r"[,\s]+", meta.get("tools", "")) if t.strip()]
-    if not tools:
-        raise ValueError("tools is empty — an agent with no tools can only guess")
-    if not body:
-        raise ValueError("no instructions under the header")
-    mode = meta.get("mode", "").lower()
+    """Raises ValueError, saying what is wrong with the file."""
+    match = _HEADER.match(text.lstrip("\ufeff").replace("\r\n", "\n"))
+    if not match:
+        raise ValueError(f"{file or 'the file'} does not start with a --- header ---")
+    facts = {}
+    for line in match[1].splitlines():
+        key, colon, value = line.partition(":")
+        if colon:
+            facts[key.strip().lower()] = value.strip()
+    name, mode = facts.get("name", ""), facts.get("mode") or "agent"
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,39}", name):
+        raise ValueError(f"{file or 'the file'}: name must be lower-case letters, digits, - and _")
     if mode not in MODES:
-        raise ValueError(f"mode must be one of: {', '.join(m for m in MODES if m)}")
-
-    def _int(key, default, lo, hi):
-        try:
-            return max(lo, min(hi, int(meta.get(key, default))))
-        except (TypeError, ValueError):
-            raise ValueError(f"{key} must be a whole number") from None
-
-    return AgentProfile(name=name, title=meta.get("title") or name.title(),
-                        description=meta.get("description", ""), tools=tools,
-                        minutes=_int("minutes", 10, 1, 720), rounds=_int("rounds", 40, 1, 1000),
-                        instructions=body, file=file, mode="" if mode == "agent" else mode)
+        raise ValueError(f"{file or name}: mode must be one of {', '.join(MODES)}")
+    try:
+        minutes, rounds = int(facts.get("minutes") or 15), int(facts.get("rounds") or 40)
+    except ValueError:
+        raise ValueError(f"{file or name}: minutes and rounds must be whole numbers") from None
+    return AgentProfile(name, facts.get("title") or name.title(), facts.get("description", ""), match[2].strip(),
+                        [tool.strip() for tool in facts.get("tools", "").split(",") if tool.strip()],
+                        mode, max(1, minutes), max(1, rounds))
 
 
 def load(dirs, log=print) -> dict[str, AgentProfile]:
-    """Every valid profile in `dirs`; a later directory's profile replaces an
-    earlier one of the same name, so a user folder can override a shipped one."""
-    out: dict[str, AgentProfile] = {}
-    for d in dirs:
-        d = Path(d)
-        if not d.is_dir():
-            continue
-        for path in sorted(d.glob("*.md")):
-            if path.name.startswith(("_", ".")) or path.name.lower() == "readme.md":
-                continue
+    """All profiles by name. A later folder replaces an agent of an earlier one."""
+    found = {}
+    for folder in dirs:
+        for path in sorted(Path(folder).glob("*.md")):
             try:
-                prof = parse(path.read_text(encoding="utf-8"), path.name)
-            except Exception as e:
-                log(f"[Tasks] agent profile {path.name} skipped — {e}")
+                profile = parse(path.read_text(encoding="utf-8"), path.name)
+            except (OSError, ValueError) as error:
+                log(f"[Tasks] agent skipped: {error}")
                 continue
-            out[prof.name] = prof
-    if not out:
-        out[FALLBACK.name] = FALLBACK
-    return out
+            found[profile.name] = profile
+    return found

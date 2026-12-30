@@ -11,13 +11,14 @@ import sys
 from pathlib import Path
 
 
-def get_base_dir():
+def _app_dir() -> Path:
+    """The Application folder. The Windows program says where that is."""
     if getattr(sys, "frozen", False):
         return Path(_os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parents[2]
 
 
-BASE_DIR = get_base_dir()
+BASE_DIR = _app_dir()
 API_CONFIG_PATH = BASE_DIR / "core" / "config" / "api_keys.json"
 PROMPT_PATH = BASE_DIR / "core" / "prompt.txt"
 
@@ -33,12 +34,9 @@ def _get_api_key() -> str:
 def _load_system_prompt() -> str:
     try:
         return PROMPT_PATH.read_text(encoding="utf-8")
-    except Exception:
-        return (
-            "You are AURON, an advanced AI assistant. "
-            "Be concise, direct, and always use the provided tools to complete tasks. "
-            "Never simulate or guess results — always call the appropriate tool."
-        )
+    except OSError:
+        return ("You are AURON, a personal assistant on the user's computer. Answer briefly. When a tool can "
+                "do or look up what is asked, use it, and never make up its result.")
 
 
 def _gemini_retry_delay_seconds(error: str) -> float:

@@ -254,7 +254,7 @@ def test_no_answer_and_errors_return_to_listening(live, feed):
     assert live.ui.said("(no response)") and live.ui.states[-1] == "LISTENING"
     answer_with(live, RuntimeError("no internet"))
     asyncio.run(live._process_text_chat("hello"))
-    assert "text chat encountered an error. no internet" in live.spoken[0] and feed.calls == ["cancel"] * 3
+    assert "text chat didn't work. no internet" in live.spoken[0] and feed.calls == ["cancel"] * 3
 
 
 def test_the_phone_sees_the_reply(live, feed):

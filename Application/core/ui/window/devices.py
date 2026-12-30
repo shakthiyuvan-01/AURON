@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from core.ui.device_overlays import HandControlOverlay, SmartHomeOverlay
-from core.ui.remote_overlay import RemoteKeyOverlay
+from core.ui.dialog import GlassDialog
+from core.ui.remote_overlay import Pairing, RemoteKeyOverlay
 
 
 class Devices:
@@ -11,80 +12,46 @@ class Devices:
     Needs: nothing.
     """
 
+    def _open_dialog(self, name: str, dialog: GlassDialog) -> None:
+        """Show a dialog and keep it as ``self.<name>`` until it closes. It replaces an open one."""
+        earlier = getattr(self, name)
+        if earlier is not None:
+            earlier.dismiss()
+        setattr(self, name, dialog)
+        dialog.closed.connect(lambda: setattr(self, name, None))
+        dialog.open()
+
     def notify_phone_connected(self) -> None:
-        if self._remote_overlay and self._remote_overlay.isVisible():
+        if self._remote_overlay is not None:
             self._remote_overlay.mark_connected()
 
     def _open_smart_home(self):
-        """Left-panel Smart Home button -> dedicated Smart Home overlay."""
-        if getattr(self, "_smart_home_overlay", None):
-            self._smart_home_overlay._do_close()
-        cw = self.centralWidget()
-        ow, oh = SmartHomeOverlay._OW, SmartHomeOverlay._OH
-        ov = SmartHomeOverlay(parent=cw)
-        ov.setGeometry(
-            (cw.width()  - ow) // 2,
-            (cw.height() - oh) // 2,
-            ow, oh,
-        )
-        ov.closed.connect(lambda: setattr(self, "_smart_home_overlay", None))
-        self._smart_home_overlay = ov
-        ov.show()
-        ov.raise_()
+        self._open_dialog("_smart_home_overlay", SmartHomeOverlay(self.centralWidget()))
         self._log.append_log("SYS: Smart Home panel opened")
 
     def _open_hand_control(self):
-        """Left-panel Hand Control button -> embedded barehands air-board."""
-        if getattr(self, "_hand_control_overlay", None):
-            self._hand_control_overlay._do_close()
+        """The barehands air-board, showing the folder of whoever uses AURON."""
         try:
             from core.settings_store import load_profile
-            user = (load_profile().get("name") or "default").strip() or "default"
-        except Exception:
-            user = "default"
-        cw = self.centralWidget()
-        ow, oh = cw.width() - 48, cw.height() - 48
-        ov = HandControlOverlay(user=user, parent=cw)
-        ov.setGeometry(
-            (cw.width() - ow) // 2,
-            (cw.height() - oh) // 2,
-            ow, oh,
-        )
-        ov.closed.connect(lambda: setattr(self, "_hand_control_overlay", None))
-        self._hand_control_overlay = ov
-        ov.show()
-        ov.raise_()
+            user = (load_profile().get("name") or "").strip()
+        except Exception as e:
+            print(f"[UI] Profile not read for hand control: {e}")
+            user = ""
+        user = user or "default"
+        self._open_dialog("_hand_control_overlay",
+                          HandControlOverlay(user, self.centralWidget()))
         self._log.append_log(f"SYS: Hand Control opened for {user}")
 
     def _open_remote(self):
-        if not self.on_remote_clicked:
-            self._log.append_log("SYS: Dashboard not running — remote unavailable.")
+        """Ask the phone server for a code and show it."""
+        if self.on_remote_clicked is None:
+            self._log.append_log("SYS: The phone remote is not running.")
             return
-        result = self.on_remote_clicked()
-        if not result:
-            self._log.append_log("SYS: Could not generate remote key.")
+        fields = self.on_remote_clicked()
+        if not fields:
+            self._log.append_log("SYS: The phone remote gave no pairing code.")
             return
-        url    = result[0]
-        key    = result[1]
-        auto   = result[2] if len(result) >= 3 else ""
-        manual = result[3] if len(result) >= 4 else url
-        status = result[4] if len(result) >= 5 else ""
-        if self._remote_overlay:
-            self._remote_overlay._do_close()
-        cw  = self.centralWidget()
-        ow, oh = RemoteKeyOverlay._OW, RemoteKeyOverlay._OH
-        ov  = RemoteKeyOverlay(url, key, auto_login_url=auto, manual_url=manual,
-                               expiry_secs=600, status=status,
-                               trust_url=result[5] if len(result) >= 7 else "",
-                               fingerprint=result[6] if len(result) >= 7 else "", parent=cw)
-        ov.set_new_key_callback(self.on_remote_clicked)
-        ov.setGeometry(
-            (cw.width()  - ow) // 2,
-            (cw.height() - oh) // 2,
-            ow, oh,
-        )
-        ov.closed.connect(lambda: setattr(self, '_remote_overlay', None))
-        ov.show()
-        ov.raise_()
-        self._remote_overlay = ov
-        self._log.append_log(f"SYS: Remote key generated — manual: {manual or url}")
+        pairing = Pairing(*fields)
+        self._open_dialog("_remote_overlay", RemoteKeyOverlay(
+            pairing, self.on_remote_clicked, self.centralWidget()))
+        self._log.append_log(f"SYS: Phone remote ready at {pairing.typed_url or pairing.url}")

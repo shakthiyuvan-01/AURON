@@ -9,17 +9,36 @@ from PyQt6.QtWidgets import QApplication
 from core.ui.window.main_window import MainWindow
 
 
-class _RootShim:
+class _EventLoop:
+    """What main.py calls ``ui.root``. ``mainloop`` runs until the window is closed."""
+
     def __init__(self, app: QApplication):
-        self._app = app
-    def mainloop(self):
-        self._app.exec()
-    def protocol(self, *_):
-        pass
+        self.mainloop = app.exec
+
+
+class _WindowCallback:
+    """An attribute of JarvisUI that main.py sets and MainWindow calls, under the same name."""
+
+    def __set_name__(self, _owner, name):
+        self._name = name
+
+    def __get__(self, ui, _owner=None):
+        return self if ui is None else getattr(ui._win, self._name)
+
+    def __set__(self, ui, callback):
+        setattr(ui._win, self._name, callback)
 
 
 class JarvisUI:
-    def __init__(self, face_path: str, size=None):
+    on_text_command = _WindowCallback()       # (text)
+    on_remote_clicked = _WindowCallback()     # () -> the fields of remote_overlay.Pairing, or None
+    on_forget_phones = _WindowCallback()      # () -> how many phones were unpaired
+    on_screen_captured = _WindowCallback()    # (image bytes, mime type)
+    on_live_screen = _WindowCallback()        # (image bytes, mime type)
+    on_interrupt = _WindowCallback()          # ()
+    on_hand_gesture = _WindowCallback()       # (), switches gesture control on or off
+
+    def __init__(self):
         try:
             from core.branding import set_windows_app_id
             set_windows_app_id()
@@ -33,10 +52,10 @@ class JarvisUI:
             self._app.setWindowIcon(app_icon())
         except Exception as e:
             print(f"[Branding] icon not loaded: {e}")
-        self._win = MainWindow(face_path)
+        self._win = MainWindow()
         self._win.setWindowIcon(self._app.windowIcon())
         self._win.show()
-        self.root = _RootShim(self._app)
+        self.root = _EventLoop(self._app)
         # Self-updater: checks GitHub, downloads quietly, offers a restart.
         from core.update_toast import attach as _attach_updater
         self._updates = _attach_updater(self._win)
@@ -63,62 +82,6 @@ class JarvisUI:
     @property
     def current_file(self) -> str | None:
         return self._win._drop_zone.current_file()
-
-    @property
-    def on_text_command(self):
-        return self._win.on_text_command
-
-    @on_text_command.setter
-    def on_text_command(self, cb):
-        self._win.on_text_command = cb
-
-    @property
-    def on_remote_clicked(self):
-        return self._win.on_remote_clicked
-
-    @on_remote_clicked.setter
-    def on_remote_clicked(self, cb):
-        self._win.on_remote_clicked = cb
-
-    @property
-    def on_forget_phones(self):
-        return self._win.on_forget_phones
-
-    @on_forget_phones.setter
-    def on_forget_phones(self, cb):
-        self._win.on_forget_phones = cb
-
-    @property
-    def on_screen_captured(self):
-        return self._win.on_screen_captured
-
-    @on_screen_captured.setter
-    def on_screen_captured(self, cb):
-        self._win.on_screen_captured = cb
-
-    @property
-    def on_interrupt(self):
-        return self._win.on_interrupt
-
-    @on_interrupt.setter
-    def on_interrupt(self, cb):
-        self._win.on_interrupt = cb
-
-    @property
-    def on_live_screen(self):
-        return self._win.on_live_screen
-
-    @on_live_screen.setter
-    def on_live_screen(self, cb):
-        self._win.on_live_screen = cb
-
-    @property
-    def on_hand_gesture(self):
-        return self._win.on_hand_gesture
-
-    @on_hand_gesture.setter
-    def on_hand_gesture(self, cb):
-        self._win.on_hand_gesture = cb
 
     def notify_phone_connected(self) -> None:
         self._win._invoke_sig.emit(self._win.notify_phone_connected)
@@ -168,5 +131,4 @@ class JarvisUI:
         self.set_state("SPEAKING")
 
     def stop_speaking(self):
-        if not self.muted:
-            self.set_state("LISTENING")
+        self.set_state("MUTED" if self.muted else "LISTENING")

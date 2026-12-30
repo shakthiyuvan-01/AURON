@@ -118,16 +118,14 @@ def test_generated_files_in_subfolders_are_fine(tmp_path):
     assert inside(tmp_path, "src\\app.py") == tmp_path.resolve() / "src" / "app.py"
 
 
-def test_website_files_cannot_leave_the_project(tmp_path, monkeypatch):
-    from actions import website_builder as wb
+def test_website_files_cannot_leave_the_project(tmp_path):
+    from actions.website_builder import save_site
     project = tmp_path / "site"
     project.mkdir()
-    monkeypatch.setattr(wb, "_get_api_key", lambda: "k")
-    monkeypatch.setattr(wb, "_resolve_project_dir", lambda _p: project)
-    monkeypatch.setattr(wb, "_generate_code_bundle", lambda _p: {"files": {"../evil.txt": "x"}})
     with pytest.raises(ValueError):
-        wb.website_builder({})
+        save_site(project, {"index.html": "x", "../evil.txt": "x"})
     assert not (tmp_path / "evil.txt").exists()
+    assert not list(project.iterdir())
 
 
 def test_wallpaper_is_only_fetched_from_the_web():

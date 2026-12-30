@@ -1,424 +1,228 @@
-"""core/routines/engine.py — the routine store and the scheduler.
+"""Keeps the user's routines in one JSON file and runs them when they are due.
 
-A tick every few seconds asks each enabled routine one question — is it due,
-and can it be delivered now — and runs the ones that are.
-
-TRIGGERS
-    time     a rule from rules.py. Due when its next moment has passed.
-    startup  once per run of the app, the first time the assistant can speak.
-    idle     when the user has been quiet for N minutes, at most every M minutes.
-
-DELIVERY, AND WHAT HAPPENS WHEN IT CANNOT HAPPEN NOW
-    A routine that speaks needs a connected, awake assistant that is not
-    already talking. When it is due and that is not true, it waits — but only
-    for as long as it still makes sense: a reminder is still worth hearing two
-    hours late, a spoken instruction forty-five minutes late, a background task
-    six hours late. Past that it is skipped, said so in the log, and moved on
-    to its next time. That is also how a routine that fell due while the
-    computer was off is handled when it comes back.
-
-    A background task needs nobody listening, so it never waits for that.
-
-QUIET HOURS
-    One window for the whole app, off by default. Routines marked `quiet` —
-    the unprompted ones, like the idle check-in — are held back inside it. A
-    routine the user set for an exact time is not: 06:30 inside a 23:00-07:00
-    window was chosen on purpose.
-
-The engine knows nothing about Qt, main.py or the Live API. It talks to a host:
-    ready() -> bool          can something be said right now
-    idle_seconds() -> float  how long the user has been quiet
-    say(text)                speak a fixed reminder
-    prompt(text)             give the assistant an instruction now
-    builtin(name, options)   run a built-in routine
-    start_task(text, agent, minutes, deliver)
-    log(text)                a line for the activity log
-
-A host that needs more than the text — which chat a reminder belongs to, say —
-reads engine.firing(): the routine being carried out on this thread.
-
-TWO OPTIONAL HOOKS, for a host whose clock is not this machine's
-    tz_fn()       the timezone rules are read in. Default: this machine's. The
-                  cloud body runs on a UTC server for a user who is not in UTC.
-    grace_fn(r)   how late routine r may still run, in seconds; None = GRACE.
+The host (core/routines/auron_adapter.py) does the actual speaking and working:
+    ready(), idle_seconds(), say(text), prompt(text), builtin(name, options),
+    start_task(text, agent, minutes, deliver), log(text)
 """
 from __future__ import annotations
 
-import secrets
 import threading
 import time
-import traceback
+import uuid
 from datetime import datetime
-from pathlib import Path
 
-from core.routines import rules as R
+from core.routines import rules
+from core.safe_store import load_json, write_json
 
 KINDS = ("say", "prompt", "task", "builtin")
-GRACE = {"say": 2 * 3600, "prompt": 45 * 60, "builtin": 45 * 60, "task": 6 * 3600}
-STARTUP_WINDOW = 3 * 60     # a startup routine that could not speak by then is skipped
-CALM_SECONDS = 10           # a timed routine does not cut into what the user is saying
-
-
-def local_dt(ts: float) -> datetime:
-    return datetime.fromtimestamp(ts).astimezone()
-
-
-def _new_id() -> str:
-    return "r" + secrets.token_hex(3)
+_TEXT_FIELDS = ("name", "text", "deliver", "agent")
+_TICK_S = 5.0
+# How late a routine may still run after the computer slept or AURON was closed.
+# A one-off matters more than a missed turn of something that comes round again.
+_LATE_ONCE_S, _LATE_REPEATING_S = 12 * 3600, 30 * 60
 
 
 class RoutineEngine:
-    def __init__(self, path, host, clock=time.time, mono=time.monotonic, tick: float = 5.0,
-                 log=print, autostart: bool = True, tz_fn=None, grace_fn=None):
-        self.path = Path(path)
+    def __init__(self, path, host, log=print, clock=time.time):
         self.host = host
-        self._tz_fn, self._grace_fn = tz_fn, grace_fn
-        self._firing = threading.local()
-        self._clock, self._mono, self._tick, self._log = clock, mono, tick, log
+        self._path, self._log, self._clock = path, log, clock
         self._lock = threading.RLock()
-        self._doc = self._load()
-        self._session_at: float | None = None
-        self._startup_awake = False
-        self._startup_done: set[str] = set()
-        self._idle_last: dict[str, float] = {}
         self._stop = threading.Event()
-        self._wake = threading.Event()
-        self._thread = None
-        if autostart:
-            self.start()
+        self._thread: threading.Thread | None = None
+        self._startup_due = False
+        saved = load_json(path)
+        self._quiet = str(saved.get("quiet_hours") or "")
+        self._seeded = bool(saved.get("seeded"))
+        self._items: list[dict] = [r for r in saved.get("routines") or [] if self._usable(r)]
 
-    # ── the host's clock ─────────────────────────────────────────────────────
-    def local_dt(self, ts: float) -> datetime:
-        return datetime.fromtimestamp(ts, self._tz_fn()) if self._tz_fn else local_dt(ts)
-
-    def tz(self):
-        return self._tz_fn() if self._tz_fn else None
-
-    def grace(self, r: dict) -> float:
-        if self._grace_fn is not None:
-            try:
-                custom = self._grace_fn(r)
-                if custom is not None:
-                    return float(custom)
-            except Exception as e:
-                self._log(f"[Routines] grace_fn failed: {e}")
-        return GRACE[r["kind"]]
-
-    def firing(self) -> dict | None:
-        """The routine being carried out on this thread, while the host runs it."""
-        r = getattr(self._firing, "routine", None)
-        return dict(r) if r else None
-
-    # ── storage ──────────────────────────────────────────────────────────────
-    def _load(self) -> dict:
-        from core.tasks.store import read_json
-        doc = read_json(self.path, None)
-        if not isinstance(doc, dict):
-            doc = {}
-        doc.setdefault("version", 1)
-        doc.setdefault("quiet_hours", "")
-        doc.setdefault("routines", [])
-        return doc
+    @staticmethod
+    def _usable(item) -> bool:
+        return isinstance(item, dict) and bool(item.get("id")) and item.get("kind") in KINDS \
+            and isinstance(item.get("trigger"), dict)
 
     def _save(self) -> None:
-        from core.tasks.store import write_json
-        write_json(self.path, self._doc)
+        write_json(self._path, {"version": 1, "quiet_hours": self._quiet, "seeded": self._seeded,
+                                "routines": self._items})
+
+    # ── Reading and changing ─────────────────────────────────────────────────
 
     @property
     def seeded(self) -> bool:
-        return bool(self._doc.get("seeded"))
+        return self._seeded
 
     def mark_seeded(self) -> None:
         with self._lock:
-            self._doc["seeded"] = True
+            self._seeded = True
             self._save()
 
-    # ── lifecycle ────────────────────────────────────────────────────────────
+    def list(self) -> list[dict]:
+        with self._lock:
+            return [dict(item) for item in self._items]
+
+    def _find(self, routine_id: str) -> dict | None:
+        return next((item for item in self._items if item["id"] == routine_id), None)
+
+    def find_builtin(self, name: str) -> dict | None:
+        return next((item for item in self.list() if item["kind"] == "builtin" and item.get("builtin") == name), None)
+
+    def _next(self, trigger: dict) -> float:
+        return rules.next_time(trigger["rule"], self._clock()) if trigger["type"] == "time" else 0.0
+
+    def add(self, name: str, kind: str, trigger: dict, text: str = "", builtin: str = "", options: dict | None = None,
+            deliver: str = "voice", agent: str = "general", minutes: int = 10, quiet: bool | None = None,
+            system: bool = False, enabled: bool = True) -> dict:
+        if kind not in KINDS:
+            raise ValueError(f"a routine is one of {', '.join(KINDS)}")
+        if kind != "builtin" and not str(text).strip():
+            raise ValueError("say what the routine should do")
+        item = {
+            "id": f"r{uuid.uuid4().hex[:6]}", "name": str(name or text)[:80], "kind": kind, "builtin": builtin,
+            "text": str(text), "trigger": trigger, "options": dict(options or {}), "deliver": deliver,
+            "agent": agent, "minutes": max(1, int(minutes)), "quiet": bool(quiet), "system": system,
+            "enabled": bool(enabled), "created": self._clock(), "next_ts": self._next(trigger),
+            "last_run": 0.0, "runs": 0, "last_result": "",
+        }
+        with self._lock:
+            self._items.append(item)
+            self._save()
+            return dict(item)
+
+    def update(self, routine_id: str, **fields) -> dict:
+        with self._lock:
+            item = self._find(routine_id)
+            if item is None:
+                raise ValueError(f"there is no routine {routine_id}")
+            for key, value in fields.items():
+                if key in _TEXT_FIELDS:
+                    item[key] = str(value)
+                elif key in ("quiet", "enabled"):
+                    item[key] = bool(value)
+                elif key == "minutes":
+                    item[key] = max(1, int(value))
+                elif key == "options":
+                    item[key] = {**(item.get("options") or {}), **value}
+                elif key == "trigger":
+                    item[key] = value
+            item["next_ts"] = self._next(item["trigger"])
+            self._save()
+            return dict(item)
+
+    def remove(self, routine_id: str) -> bool:
+        with self._lock:
+            item = self._find(routine_id)
+            if item is None:
+                return False
+            self._items.remove(item)
+            self._save()
+            return True
+
+    def describe(self, item: dict) -> str:
+        trigger = item["trigger"]
+        if trigger["type"] == "startup":
+            return "when AURON starts"
+        if trigger["type"] == "idle":
+            return f"after {trigger['minutes']} quiet minutes, at most every {trigger['cooldown']}"
+        return rules.describe(trigger["rule"])
+
+    # ── Quiet hours ──────────────────────────────────────────────────────────
+
+    def quiet_hours(self) -> str:
+        return self._quiet
+
+    def set_quiet_hours(self, between: str) -> str:
+        """Sets "22:00-07:00", or turns quiet hours off with an empty text or "off"."""
+        text = str(between or "").strip()
+        if text.lower() in ("", "off", "none"):
+            text = ""
+        else:
+            start, end = rules.span(text)
+            text = f"{start:%H:%M}-{end:%H:%M}"
+        with self._lock:
+            self._quiet = text
+            self._save()
+        return text
+
+    def _is_quiet(self) -> bool:
+        if not self._quiet:
+            return False
+        start, end = rules.span(self._quiet)
+        now = datetime.fromtimestamp(self._clock()).time()
+        return start <= now < end if start <= end else now >= start or now < end
+
+    # ── Running ──────────────────────────────────────────────────────────────
+
     def start(self) -> None:
         if self._thread is None:
-            self._thread = threading.Thread(target=self._loop, daemon=True, name="routines")
+            self._thread = threading.Thread(target=self._loop, name="auron-routines", daemon=True)
             self._thread.start()
 
     def shutdown(self) -> None:
         self._stop.set()
-        self._wake.set()
 
-    def poke(self) -> None:
-        """Look again now — the assistant just became able to speak, say."""
-        self._wake.set()
-
-    def session_started(self, awake: bool) -> None:
-        """The assistant connected. Only the first connect of a run counts as
-        starting: a reconnect is not a new morning. Coming up asleep (wake-word
-        mode) skips the startup routines — a briefing then would be talking in
-        its sleep."""
-        if self._session_at is None:
-            self._session_at = self._mono()
-            self._startup_awake = bool(awake)
-        self._wake.set()
+    def session_started(self, awake: bool = True) -> None:
+        """AURON has started; run the startup routines once it can speak."""
+        self._startup_due = bool(awake)
 
     def _loop(self) -> None:
-        while not self._stop.is_set():
+        while not self._stop.wait(_TICK_S):
             try:
                 self.tick()
-            except Exception:
-                traceback.print_exc()
-            self._wake.wait(self._tick)
-            self._wake.clear()
+            except Exception as error:
+                self._log(f"[Routines] {error}")
 
-    # ── the public surface ───────────────────────────────────────────────────
-    def list(self) -> list[dict]:
-        with self._lock:
-            return [dict(r) for r in self._doc["routines"]]
-
-    def get(self, rid: str) -> dict | None:
-        with self._lock:
-            r = self._find(rid)
-            return dict(r) if r else None
-
-    def _find(self, rid: str) -> dict | None:
-        return next((r for r in self._doc["routines"] if r["id"] == rid), None)
-
-    def find_builtin(self, name: str) -> dict | None:
-        with self._lock:
-            r = next((r for r in self._doc["routines"] if r.get("builtin") == name), None)
-            return dict(r) if r else None
-
-    def add(self, name: str, kind: str, text: str = "", trigger: dict | None = None,
-            options: dict | None = None, deliver: str = "voice", agent: str = "general",
-            minutes: int = 10, quiet: bool | None = None, builtin: str = "", system: bool = False,
-            enabled: bool = True, source: str = "", next_ts: float = 0.0) -> dict:
-        """`next_ts` keeps a moment already worked out elsewhere — a routine carried
-        over from an older store — instead of computing it from now."""
-        if kind not in KINDS:
-            raise ValueError(f"kind must be one of {', '.join(KINDS)}")
-        if kind != "builtin" and not str(text or "").strip():
-            raise ValueError("a routine needs the text it says or the instruction it carries out")
-        trigger = self._check_trigger(trigger or {})
-        r = {"id": _new_id(), "name": " ".join(str(name or text or builtin).split())[:80],
-             "kind": kind, "builtin": builtin, "text": str(text or "").strip(),
-             "trigger": trigger, "options": dict(options or {}),
-             "deliver": deliver if deliver in ("voice", "panel", "silent") else "voice",
-             "agent": agent or "general", "minutes": max(1, min(720, int(minutes or 10))),
-             "quiet": (trigger["type"] == "idle") if quiet is None else bool(quiet),
-             "system": bool(system), "enabled": bool(enabled), "source": source,
-             "created": self._clock(), "next_ts": 0.0, "last_run": 0.0, "runs": 0, "last_result": ""}
-        if trigger["type"] == "time" and next_ts:
-            r["next_ts"] = float(next_ts)
-        elif trigger["type"] == "time":
-            nxt = R.next_fire(trigger["rule"], self.local_dt(self._clock()))
-            if nxt is None:
-                raise ValueError("that time has already passed")
-            r["next_ts"] = nxt.timestamp()
-        with self._lock:
-            self._doc["routines"].append(r)
-            self._save()
-        self._wake.set()
-        return dict(r)
-
-    def update(self, rid: str, **fields) -> dict:
-        with self._lock:
-            r = self._find(rid)
-            if r is None:
-                raise ValueError("no routine with that id")
-            if "trigger" in fields and fields["trigger"]:
-                r["trigger"] = self._check_trigger(fields.pop("trigger"))
-                r["next_ts"] = 0.0
-            fields.pop("trigger", None)
-            if "options" in fields:
-                r["options"] = {**(r.get("options") or {}), **dict(fields.pop("options") or {})}
-            for key in ("name", "text", "deliver", "agent", "minutes", "quiet", "enabled"):
-                if key in fields and fields[key] is not None:
-                    r[key] = fields[key]
-            if r["trigger"]["type"] == "time" and (not r["next_ts"] or fields.get("enabled")):
-                nxt = R.next_fire(r["trigger"]["rule"], self.local_dt(self._clock()))
-                if nxt is None:
-                    raise ValueError("that time has already passed")
-                r["next_ts"] = nxt.timestamp()
-            self._save()
-            out = dict(r)
-        self._wake.set()
-        return out
-
-    def remove(self, rid: str) -> bool:
-        with self._lock:
-            r = self._find(rid)
-            if r is None:
-                return False
-            if r.get("system"):
-                raise ValueError("a built-in routine can be turned off, not deleted")
-            self._doc["routines"].remove(r)
-            self._save()
-            return True
-
-    def run_now(self, rid: str) -> str:
-        r = self.get(rid)
-        if r is None:
-            raise ValueError("no routine with that id")
-        return self._fire(r, manual=True)
-
-    def quiet_hours(self) -> str:
-        return self._doc.get("quiet_hours") or ""
-
-    def set_quiet_hours(self, between: str) -> str:
-        text = str(between or "").replace(" ", "")
-        if text:
-            first, sep, last = text.partition("-")
-            if not sep:
-                raise ValueError("quiet hours are 'HH:MM-HH:MM'")
-            text = f"{R.hhmm(first)}-{R.hhmm(last)}"
-        with self._lock:
-            self._doc["quiet_hours"] = text
-            self._save()
-        return text
-
-    def in_quiet(self, dt: datetime) -> bool:
-        q = self.quiet_hours()
-        if not q:
+    def _is_due(self, item: dict, startup: bool, idle: float) -> bool:
+        trigger, now = item["trigger"], self._clock()
+        if trigger["type"] == "startup":
+            return startup
+        if trigger["type"] == "idle":
+            return idle >= trigger["minutes"] * 60 and now - item.get("last_run", 0) >= trigger["cooldown"] * 60
+        due = item.get("next_ts") or 0
+        if not due or now < due:
             return False
-        first, _, last = q.partition("-")
-        start, end = R.parse_hhmm(first), R.parse_hhmm(last)
-        now = (dt.hour, dt.minute)
-        return start <= now < end if start < end else (now >= start or now < end)
-
-    def describe(self, r: dict) -> str:
-        t = r["trigger"]
-        if t["type"] == "startup":
-            return "when the assistant starts"
-        if t["type"] == "idle":
-            return f"after {t['minutes']} min of quiet, at most every {t['cooldown']} min"
-        return R.describe_rule(t["rule"], self.tz())
-
-    # ── the scheduler ────────────────────────────────────────────────────────
-    @staticmethod
-    def _check_trigger(trigger: dict) -> dict:
-        kind = trigger.get("type")
-        if kind == "startup":
-            return {"type": "startup"}
-        if kind == "idle":
-            return {"type": "idle", "minutes": max(1, int(trigger.get("minutes") or 15)),
-                    "cooldown": max(1, int(trigger.get("cooldown") or 20))}
-        if kind == "time" and isinstance(trigger.get("rule"), dict):
-            rule = dict(trigger["rule"])
-            R.next_fire(rule, local_dt(time.time()))      # raises on a malformed rule
-            return {"type": "time", "rule": rule}
-        raise ValueError("trigger must be time (with a rule), startup or idle")
-
-    def _host(self, method: str, *args, default=None):
-        fn = getattr(self.host, method, None)
-        if not callable(fn):
-            return default
-        try:
-            return fn(*args)
-        except Exception as e:
-            self._log(f"[Routines] host.{method} failed: {e}")
-            return default
+        once = trigger["rule"]["type"] == "once"
+        item["next_ts"] = self._next(trigger)
+        if once:
+            item["enabled"] = False             # it has had its turn
+        in_time = now - due <= (_LATE_ONCE_S if once else _LATE_REPEATING_S)
+        if not in_time:
+            item["last_result"] = "missed: the computer was off"
+        self._save()
+        return in_time
 
     def tick(self) -> None:
-        now = self._clock()
-        dt = self.local_dt(now)
-        ready = bool(self._host("ready", default=False))
-        idle = float(self._host("idle_seconds", default=0.0) or 0.0)
-        for r in self.list():
-            if not r["enabled"]:
-                continue
-            t = r["trigger"]["type"]
-            if t == "startup":
-                if r["id"] in self._startup_done or self._session_at is None:
-                    continue
-                if not self._startup_awake:
-                    self._startup_done.add(r["id"])
-                elif ready:
-                    self._startup_done.add(r["id"])
-                    self._fire(r)
-                elif self._mono() - self._session_at > STARTUP_WINDOW:
-                    self._startup_done.add(r["id"])
-                    self._log(f"[Routines] '{r['name']}' skipped: the assistant was not ready after start")
-            elif t == "idle":
-                if not ready or (r["quiet"] and self.in_quiet(dt)):
-                    continue
-                trig = r["trigger"]
-                if idle < trig["minutes"] * 60:
-                    continue
-                last = self._idle_last.get(r["id"])
-                if last is not None and self._mono() - last < trig["cooldown"] * 60:
-                    continue
-                self._idle_last[r["id"]] = self._mono()
-                self._fire(r)
-            elif t == "time":
-                self._tick_time(r, now, dt, ready and idle >= CALM_SECONDS)
-
-    def _tick_time(self, r: dict, now: float, dt: datetime, ready: bool) -> None:
-        nxt = float(r.get("next_ts") or 0)
-        if not nxt:
-            self._advance(r["id"], dt)
+        """Runs what is due now."""
+        if not self.host.ready():
             return
-        if now < nxt:
-            return
-        late = now - nxt
-        if r["quiet"] and self.in_quiet(dt):
-            self._advance(r["id"], dt, note="held back by quiet hours")
-            return
-        if late > self.grace(r):
-            self._advance(r["id"], dt, note=f"missed by {late / 60:.0f} min")
-            return
-        if r["kind"] != "task" and not ready:
-            return                                   # wait for the assistant, within grace
-        self._fire(r)
-        self._advance(r["id"], dt)
-
-    def _advance(self, rid: str, dt: datetime, note: str = "") -> None:
+        startup, self._startup_due = self._startup_due, False
+        idle, quiet = self.host.idle_seconds(), self._is_quiet()
         with self._lock:
-            r = self._find(rid)
-            if r is None:
-                return
-            if note:
-                self._log(f"[Routines] '{r['name']}' skipped — {note}")
-                r["last_result"] = f"skipped: {note}"
-            nxt = R.next_fire(r["trigger"]["rule"], dt)
-            if nxt is None:
-                if r.get("system"):
-                    r["enabled"] = False
-                else:
-                    self._doc["routines"].remove(r)       # a one-off that has happened
-            else:
-                r["next_ts"] = nxt.timestamp()
-            self._save()
+            due = [item for item in self._items if item["enabled"] and self._is_due(item, startup, idle)]
+            due = [item["id"] for item in due if not (quiet and item.get("quiet"))]
+        for routine_id in due:
+            self.run_now(routine_id)
 
-    def _fire(self, r: dict, manual: bool = False) -> str:
-        kind = r["kind"]
-        self._firing.routine = r
+    def run_now(self, routine_id: str) -> str:
+        with self._lock:
+            item = self._find(routine_id)
+            if item is None:
+                raise ValueError(f"there is no routine {routine_id}")
+            job = dict(item)
         try:
-            # Called directly rather than through _host: a failure here is the
-            # routine's result, and run_now has to be able to say so.
-            if kind == "say":
-                self.host.say(r["text"])
-            elif kind == "prompt":
-                self.host.prompt(self.prompt_text(r))
-            elif kind == "task":
-                self.host.start_task(r["text"], r.get("agent") or "general",
-                                     int(r.get("minutes") or 10), r.get("deliver") or "voice")
+            if job["kind"] == "say":
+                self.host.say(job["text"])
+            elif job["kind"] == "prompt":
+                self.host.prompt(job["text"])
+            elif job["kind"] == "task":
+                self.host.start_task(job["text"], agent=job["agent"], minutes=job["minutes"], deliver=job["deliver"])
             else:
-                self.host.builtin(r["builtin"], dict(r.get("options") or {}))
-            result = "ran"
-        except Exception as e:
-            result = f"failed: {type(e).__name__}: {e}"
-            self._log(f"[Routines] '{r['name']}' {result}")
-        finally:
-            self._firing.routine = None
-        if not r.get("system") or manual:
-            self._host("log", f"SYS: Routine — {r['name']}")
+                self.host.builtin(job["builtin"], job.get("options") or {})
+            result = "done"
+        except Exception as error:
+            result = f"failed: {error}"
+            self._log(f"[Routines] {job['name']} {result}")
         with self._lock:
-            live = self._find(r["id"])
-            if live is not None:
-                live.update(last_run=self._clock(), runs=int(live.get("runs") or 0) + 1, last_result=result)
+            item = self._find(routine_id)
+            if item is not None:
+                item.update(last_run=self._clock(), runs=int(item.get("runs") or 0) + 1, last_result=result)
                 self._save()
         return result
-
-    def prompt_text(self, r: dict) -> str:
-        dt = self.local_dt(self._clock())
-        return (f"[ROUTINE '{r['name']}' — set up by the user earlier; nobody asked just now]\n"
-                f"It is {dt.strftime('%A %d %B %Y, %H:%M')} for the user.\n"
-                f"{r['text']}\n"
-                "Do it now. Speak to the user in their own language, and use your tools if the "
-                "instruction needs them. Keep it brief unless it asks for detail.")

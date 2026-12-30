@@ -425,7 +425,7 @@ def test_pictures_fall_back_to_the_free_service(private_files, monkeypatch):
     Image.new("RGB", (4, 4)).save(data, "JPEG")
     opened, shown, urls = [], [], []
     monkeypatch.setattr(image_generator, "_open_image", opened.append)
-    monkeypatch.setattr(image_generator, "get_config", lambda: {"huggingface_api_key": "h", "gemini_api_key": "g"})
+    monkeypatch.setattr(image_generator, "load_api_keys", lambda: {"huggingface_api_key": "h", "gemini_api_key": "g"})
 
     def post(url, **k):
         urls.append(url)
@@ -450,7 +450,7 @@ def test_a_picture_from_gemini(monkeypatch):
     parts = [NS(inline_data=None), NS(inline_data=NS(data=b"PNG"))]
     reply = NS(candidates=[NS(content=NS(parts=parts))])
     monkeypatch.setattr(genai, "Client", lambda api_key: NS(models=NS(generate_content=lambda **k: reply)))
-    monkeypatch.setattr(image_generator, "get_config", lambda: {"gemini_api_key": "g"})
+    monkeypatch.setattr(image_generator, "load_api_keys", lambda: {"gemini_api_key": "g"})
     assert image_generator._generate_single_gemini("x", 1) == b"PNG"
     parts.pop()
     assert image_generator._generate_single_gemini("x", 1) is None

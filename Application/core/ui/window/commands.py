@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PyQt6.QtWidgets import QApplication
 
-from core.ui.file_drop import _FILE_ICONS, _file_category, _fmt_size
+from core.ui.file_drop import _size_of
 
 
 class Commands:
@@ -160,35 +160,23 @@ class Commands:
             threading.Thread(target=self.on_hand_gesture, daemon=True).start()
 
     def _on_file_selected(self, path: str):
+        """A file was dropped or picked: show it, and have AURON ask what to do with it."""
         self._current_file = path
-        p    = Path(path)
-        cat  = _file_category(p)
-        icon_name, _ = _FILE_ICONS.get(cat, _FILE_ICONS["unknown"])
-        try:
-            size = _fmt_size(p.stat().st_size)
-        except OSError:
-            size = "--"              # file vanished — keep the UI alive, log below
-        self._file_hint.setText(f"{icon_name}  {p.name}  ·  {size}  ·  Tell AURON what to do with it")
-        self._log.append_log(f"FILE: {p.name} ({size}) loaded")
+        file = Path(path)
+        size = _size_of(file)
+        self._file_hint.setText(f"{file.name}  ·  {size}  ·  Tell AURON what to do with it")
+        self._log.append_log(f"FILE: {file.name} ({size}) loaded")
         if self.on_text_command:
-            msg = (
-                f"[FILE_UPLOADED] path={path} | name={p.name} | "
-                f"type={p.suffix.lstrip('.')} | size={size} | "
-                f"Briefly tell the user you can see the file '{p.name}' "
-                f"({size}) has been uploaded and ask what they'd like to do with it."
-            )
-            self._run_text(msg)
+            self._run_text(
+                f"[FILE_UPLOADED] path={path} | name={file.name} | type={file.suffix[1:]} | "
+                f"size={size} | In one short sentence, say that you have {file.name} and "
+                "ask what to do with it.")
 
     def _toggle_mute(self):
-        self._muted = not self._muted
-        self.hud.muted = self._muted
+        self._muted = self.hud.muted = not self._muted
         self._style_mute_btn()
-        if self._muted:
-            self._apply_state("MUTED")
-            self._log.append_log("SYS: Microphone muted.")
-        else:
-            self._apply_state("LISTENING")
-            self._log.append_log("SYS: Microphone active.")
+        self._apply_state("MUTED" if self._muted else "LISTENING")
+        self._log.append_log(f"SYS: Microphone {'muted' if self._muted else 'active'}.")
 
     def _toggle_mouse_control(self):
         try:

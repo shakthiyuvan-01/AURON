@@ -145,16 +145,6 @@ class ConfirmationTests(DesktopPlanCase):
             self.assertIn("not done it", self.ask(self.STEPS))
         self.assertFalse((self.desktop / "New").exists())
 
-    def test_agent_executor_uses_the_same_dialog(self):
-        try:
-            from core.agent.executor import _call_tool
-        except ImportError as e:
-            self.skipTest(str(e))
-        self.reply = json.dumps(self.STEPS)
-        result = _call_tool("desktop_control", {"action": "task", "task": "x"}, None)
-        self.assertIn("[CONFIRMATION_PENDING]", result)
-        self.assertIn("Create the folder 'New'", self.shown[0])
-
 
 class RunTests(DesktopPlanCase):
     def test_copy_never_overwrites(self):

@@ -353,9 +353,4 @@ class OrbParticles:
             alive.append(bp)
         self._burst_particles = alive
 
-        self._blink_tick += 1
-        if self._blink_tick >= 38:
-            self._blink = not self._blink
-            self._blink_tick = 0
-
         self.update()

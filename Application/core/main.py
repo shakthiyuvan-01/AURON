@@ -281,11 +281,9 @@ class JarvisLive(Speech, Listening, Chat, Background):
                 elif result.startswith("error"):
                     print(f"[Dashboard] firewall check: {result}")
             ensure_firewall_rule_async(_report)
-        url    = self._dashboard.get_url()
-        auto   = self._dashboard.get_auto_login_url(key)
-        manual = self._dashboard.get_manual_url()
-        return (url, key, auto, manual, self._dashboard.status_text(),
-                self._dashboard.get_trust_url(), self._dashboard.get_fingerprint())
+        remote = self._dashboard
+        return (remote.get_url(), key, remote.get_auto_login_url(key), remote.get_manual_url(),
+                remote.status_text(), remote.get_trust_url(), remote.get_fingerprint())
 
     def _forget_phones(self) -> int:
         """Settings → Remote: unpair every phone. Returns how many there were."""
@@ -942,31 +940,20 @@ class JarvisLive(Speech, Listening, Chat, Background):
         print(f"[JARVIS] 📤 {name} → {str(result)[:80]}")
         return types.FunctionResponse(id=fc.id, name=name, response={"result": result})
 
-    # ── Phone audio relay ───────────────────────────────────────────────────────
+    # ── the phone remote ────────────────────────────────────────────────────────
 
     def _on_phone_connected(self) -> None:
-        self.ui.write_log("SYS: Phone connected via Remote Dashboard.")
+        self.ui.write_log("SYS: A phone is connected.")
         self.ui.notify_phone_connected()
 
-    # ── dashboard command relay ─────────────────────────────────────────────────
-
     async def _process_dashboard_commands(self) -> None:
-        """Remote dashboard sends text commands → AURON processes them."""
+        """Answer what is typed on the phone as if it was typed here."""
         while True:
-            try:
-                text = await asyncio.wait_for(
-                    self._dashboard._command_queue.get(), timeout=0.5
-                )
-                if not text:
-                    continue
-                self.ui.write_log(f"[Web]: {text}")
-                asyncio.create_task(self._process_text_chat(text))
-            except asyncio.TimeoutError:
-                pass
-            except Exception as e:
-                print(f"[Dashboard] Command error: {e}")
-                await asyncio.sleep(0.5)
-
+            command = (await self._dashboard._command_queue.get()).strip()
+            if not command:
+                continue
+            self.ui.write_log(f"[Phone]: {command}")
+            asyncio.create_task(self._process_text_chat(command))
 
     # ── main loop (text chat + neural voice) ────────────────────────────────────
 
@@ -1099,12 +1086,6 @@ def main():
         print("[Start] AURON is already running; showed its window instead.")
         return
     try:
-        from core.memory.persona import ensure_persona_layout
-        ensure_persona_layout()
-    except Exception:
-        pass
-
-    try:
         from core.memory.memory_tool import get_memory_store
         store = get_memory_store()
         print(f"[Memory] MemoryStore: {len(store.memory_entries)} memory entries, {len(store.user_entries)} user entries")
@@ -1132,7 +1113,7 @@ def main():
     except Exception as e:
         print(f"[DB] Init skipped: {e}")
 
-    ui = JarvisUI("face.png")
+    ui = JarvisUI()
     telemetry.mark_startup("window")
 
     def show_window():
