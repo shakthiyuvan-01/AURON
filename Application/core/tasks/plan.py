@@ -47,22 +47,26 @@ def figures(text: str) -> set[str]:
 
 
 def _is_guess(check: dict, step: dict, known: str) -> bool:
-    """Whether a check asks for words the planner cannot know will be there.
+    """Whether a check asks for something the planner cannot know will be there.
 
     A plan is made before the work, yet models like to fill in the answer they
     expect. Correct work would then fail for not matching a guess. So the text
     must be in the task or in what the agent was told to write, and any figure
-    in it must come from the task (or from finished steps), not from the plan."""
+    in it must come from the task (or from finished steps), not from the plan.
+    In the same way a file must have been asked for by name."""
+    told = flatten(" ".join((known, step["instructions"], step["expected"])))
+    if "path" in check and flatten(check["path"].rsplit("/", 1)[-1]) not in told:
+        return True
     if not check["kind"].endswith("_contains"):
         return False
     text = flatten(check["text"]).lstrip("#* ")
-    told = flatten(" ".join((known, step["instructions"], step["expected"])))
     return text not in told or not figures(text) <= figures(known)
 
 
 def _check(raw, where: str, problems: list[str]) -> dict | None:
+    """One check as code will run it, or None. A check that could never be run, or never
+    pass, is left out without rejecting the plan: the checker agent judges every step anyway."""
     if not isinstance(raw, dict) or raw.get("kind") not in CHECKS:
-        problems.append(f"{where}: a check's kind must be one of {', '.join(CHECKS)}")
         return None
     needs_path, needs_value, _ = CHECKS[raw["kind"]]
     out = {"kind": raw["kind"]}
@@ -74,6 +78,8 @@ def _check(raw, where: str, problems: list[str]) -> dict | None:
         out["path"] = path
         if path.startswith("inputs/"):
             return None               # the user's own file: no step can write it, so there is nothing to check
+        if raw["kind"] in ("min_rows", "has_columns") and path.lower().endswith((".json", ".md", ".txt", ".py")):
+            return None               # not a table
     if needs_value:
         value = raw.get("text", raw.get("value"))
         if isinstance(value, list):

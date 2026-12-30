@@ -222,7 +222,7 @@ def test_code_checks_come_before_the_checker(team):
         if len(turns) == 1:
             return use(("write_file", {"path": "report.md", "content": "Total: 2450"}))
         return say("Saved.")
-    model = Model([step("r", checks=[{"kind": "file_exists", "path": "report.md"}])], work)
+    model = Model([step("r", instructions="Save report.md.", checks=[{"kind": "file_exists", "path": "report.md"}])], work)
     _, task = team(model)
     assert task["status"] == "done"
     second = [p for phase, p in model.prompts if phase == "WORK" and "WAS SENT BACK" in p][0]
@@ -394,7 +394,7 @@ def test_a_lead_that_cannot_plan_still_gets_checked_work(team):
 
 @pytest.mark.parametrize("change, said", [
     ({"id": "Not An Id!"}, "id must be short"), ({"instructions": " "}, "instructions are empty"),
-    ({"depends_on": ["ghost"]}, "does not exist"), ({"checks": [{"kind": "vibes"}]}, "kind must be one of"),
+    ({"depends_on": ["ghost"]}, "does not exist"),
     ({"checks": [{"kind": "file_exists", "path": "../x"}]}, "plain file name"),
     ({"checks": [{"kind": "min_words", "path": "a", "text": "many"}]}, "whole number"),
     ({"id": "kept"}, "already used")])
@@ -415,6 +415,38 @@ def test_a_plan_does_not_check_that_the_users_own_file_was_saved():
     steps, problems = parse_plan({"steps": [step("read", checks=[{"kind": "file_exists", "path": "inputs/a.py"}])]},
                                  ["analyst"])
     assert not problems and steps[0]["checks"] == []
+
+
+@pytest.mark.parametrize("check", [
+    {"kind": "vibes"}, {"kind": "has_columns", "path": "terms.json", "text": "client, fee"},
+    {"kind": "file_exists", "path": "never-mentioned.csv"}])
+def test_a_check_that_could_never_pass_is_left_out(check):
+    steps, problems = parse_plan({"steps": [step("a", instructions="Save terms.json.", checks=[check])]}, ["analyst"])
+    assert not problems and steps[0]["checks"] == []
+
+
+def test_a_step_cannot_take_the_file_a_later_step_must_write(team):
+    """Seen live: the first step also wrote the report, and the step meant to write it was locked out."""
+    refused = []
+
+    def work(sid, turns, attempt):
+        if sid == "read" and len(turns) == 1:
+            return use(("write_file", {"path": "report.md", "content": "Total: 1\n"}))
+        if sid == "read":
+            refused.append(results(turns)[0])
+            return say("The total is 2450.")
+        return use(("write_file", {"path": "report.md", "content": "Total: 2450\n"})) if len(turns) == 1 else \
+            say("Saved report.md.")
+
+    def check(turns):
+        if "report.md" not in turns[0]["text"].split("[FILES IT SAVED]")[1].split("[ALL")[0]:
+            return verdict("pass", ["The total is 2450"])
+        return use(("read_file", {"path": "files/report.md"})) if len(turns) == 1 else verdict("pass", ["Total: 2450"])
+    _, task = team(Model([step("read", instructions="Total the sales."),
+                          step("report", "general", needs=["read"], instructions="Write report.md.",
+                               checks=[{"kind": "file_exists", "path": "report.md"}])], work, check=check))
+    assert "is for step report to write" in refused[0]
+    assert steps_of(task)["report"]["status"] == "done" and task["status"] == "done", task["error"]
 
 
 @pytest.mark.parametrize("path, given, saved", [
@@ -442,7 +474,7 @@ def test_a_quote_over_several_lines_counts_however_its_line_breaks_are_written(t
     ("Total: 120000", False), ("Best region: East", False), ("Limit 750", False)])
 def test_a_plan_cannot_demand_an_answer_it_only_guessed(text, kept):
     """Seen live: a lead that expected 120000 had correct work sent back three times."""
-    raw = step("a", instructions="Write a heading, Regional sales, then a Total: line. Limit 750.",
+    raw = step("a", instructions="In r.md, write a heading, Regional sales, then a Total: line. Limit 750.",
                checks=[{"kind": "file_contains", "path": "r.md", "text": text}, {"kind": "file_exists", "path": "r.md"}])
     steps, problems = parse_plan({"steps": [raw]}, ["analyst"], known="Report on sales. Budget: 5000")
     assert problems == [] and len(steps[0]["checks"]) == (2 if kept else 1)

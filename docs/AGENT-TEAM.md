@@ -60,7 +60,7 @@ can run it yourself with a local model and no API key.
 
 | Rule | Why |
 |---|---|
-| A plan must name real agents, have no circular steps, and use only checks code can run. | A model's plan is a proposal. |
+| A plan must name real agents and have no circular steps. Checks code cannot run are left out. | A model's plan is a proposal. |
 | A plan's check may not ask for a figure or phrase that is not in the task or the step's instructions. | A lead tends to guess the answer, and correct work would fail. |
 | A pass needs a quote, and the quote must be found in what the checker itself opened. | A checker can also be careless. |
 | Every file a step saved must have been opened before that step passes. | A sum can be right and the file wrong. |

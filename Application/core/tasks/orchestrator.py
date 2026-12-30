@@ -260,6 +260,9 @@ class TeamRunner:
                            for kind, (p, v, what) in CHECKS.items())
         return f"""
 Plan the work. Do not do it. At most {MAX_STEPS} steps, and as few as will do.
+Never plan a step that only reads a file or only checks work: every agent reads the files it needs,
+and a checker checks every step. You have seen only the first line of each file, so tell the agent
+what to find out there, never what you expect it to say.
 
 [AGENTS]
 {agents}
@@ -510,6 +513,14 @@ file names in it. Someone else will check it against the files and sources.""",
                     refused.append(f"{path} belongs to step {other['id']}; save under another name")
                     return
             mine = next(s for s in task["team"]["steps"] if s["id"] == sid)
+            # A step that runs ahead and writes a later step's file would own it, and the
+            # later step could then never save it.
+            name = path.removeprefix("files/")
+            if name not in str(mine["checks"]) + mine["instructions"] + mine["expected"]:
+                for later in task["team"]["steps"]:
+                    if later["status"] == "pending" and any(c.get("path") == name for c in later["checks"]):
+                        refused.append(f"{name} is for step {later['id']} to write; finish your own step")
+                        return
             if path not in mine["files"]:
                 mine["files"].append(path)
         self.store.mutate(self.tid, change)
