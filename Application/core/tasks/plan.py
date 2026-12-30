@@ -39,6 +39,27 @@ def flatten(text: str) -> str:
     return " ".join(text.casefold().split())
 
 
+def figures(text: str) -> set[str]:
+    """The figures in `text` that a reader would rely on: decimals, or two digits
+    and more. Single digits are mostly list numbers and counts of words."""
+    found = re.findall(r"\d+(?:\.\d+)?", flatten(text))
+    return {n.rstrip("0").rstrip(".") if "." in n else n for n in found if len(n) > 1}
+
+
+def _is_guess(check: dict, step: dict, known: str) -> bool:
+    """Whether a check asks for words the planner cannot know will be there.
+
+    A plan is made before the work, yet models like to fill in the answer they
+    expect. Correct work would then fail for not matching a guess. So the text
+    must be in the task or in what the agent was told to write, and any figure
+    in it must come from the task (or from finished steps), not from the plan."""
+    if not check["kind"].endswith("_contains"):
+        return False
+    text = flatten(check["text"]).lstrip("#* ")
+    told = flatten(" ".join((known, step["instructions"], step["expected"])))
+    return text not in told or not figures(text) <= figures(known)
+
+
 def _check(raw, where: str, problems: list[str]) -> dict | None:
     if not isinstance(raw, dict) or raw.get("kind") not in CHECKS:
         problems.append(f"{where}: a check's kind must be one of {', '.join(CHECKS)}")
@@ -64,9 +85,11 @@ def _check(raw, where: str, problems: list[str]) -> dict | None:
     return out
 
 
-def parse_plan(raw, agents, finished=(), used_ids=()) -> tuple[list[dict], list[str]]:
+def parse_plan(raw, agents, finished=(), used_ids=(), known="") -> tuple[list[dict], list[str]]:
     """(steps, problems). `finished` are ids a step may depend on; `used_ids` may
-    not be given to a new step. Steps are usable only when problems is empty."""
+    not be given to a new step. Steps are usable only when problems is empty.
+    `known` is the task's own text: checks that guess beyond it are dropped,
+    and the checker agent judges that part instead."""
     problems: list[str] = []
     items = raw.get("steps") if isinstance(raw, dict) else None
     if not isinstance(items, list) or not items:
@@ -103,6 +126,7 @@ def parse_plan(raw, agents, finished=(), used_ids=()) -> tuple[list[dict], list[
                       "depends_on": [str(d).strip().lower() for d in depends], "checks": checks,
                       "status": "pending", "attempt": 1, "result": "", "files": [], "feedback": [],
                       "verdict": {}})
+        steps[-1]["checks"] = [c for c in checks if not _is_guess(c, steps[-1], known)]
     known = ids | set(finished)
     for step in steps:
         for dep in step["depends_on"]:
