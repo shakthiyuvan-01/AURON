@@ -154,10 +154,12 @@ def writer(total="2450"):
 # ── Finishing on its own ──
 
 def test_a_task_is_planned_done_checked_and_reported_without_help(team):
-    plan = [step("north", checks=[{"kind": "result_contains", "text": "1500"}]),
-            step("south", checks=[{"kind": "result_contains", "text": "950"}]),
-            step("report", "general", needs=["north", "south"],
-                 checks=[{"kind": "file_contains", "path": "report.md", "text": "Total: 2450"}])]
+    plan = [step("north", instructions="Answer: north sold <sum>",
+                 checks=[{"kind": "result_contains", "text": "north sold"}]),
+            step("south", instructions="Answer: south sold <sum>",
+                 checks=[{"kind": "result_contains", "text": "south sold"}]),
+            step("report", "general", needs=["north", "south"], instructions="Write a Total: line.",
+                 checks=[{"kind": "file_contains", "path": "report.md", "text": "Total:"}])]
 
     def work(sid, turns, attempt):
         if sid in ("north", "south"):
@@ -349,6 +351,17 @@ def test_a_lead_that_cannot_plan_still_gets_checked_work(team):
 def test_what_a_plan_may_not_contain(change, said):
     _, problems = parse_plan({"steps": [{**step("a"), **change}]}, ["analyst"], used_ids=["old"])
     assert said in " ".join(problems)
+
+
+@pytest.mark.parametrize("text, kept", [
+    ("## Regional sales", True), ("Budget: 5,000", True),          # told to the agent; in the task
+    ("Total: 120000", False), ("Best region: East", False), ("Limit 750", False)])
+def test_a_plan_cannot_demand_an_answer_it_only_guessed(text, kept):
+    """Seen live: a lead that expected 120000 had correct work sent back three times."""
+    raw = step("a", instructions="Write a heading, Regional sales, then a Total: line. Limit 750.",
+               checks=[{"kind": "file_contains", "path": "r.md", "text": text}, {"kind": "file_exists", "path": "r.md"}])
+    steps, problems = parse_plan({"steps": [raw]}, ["analyst"], known="Report on sales. Budget: 5000")
+    assert problems == [] and len(steps[0]["checks"]) == (2 if kept else 1)
 
 
 def test_checks_run_on_real_files(tmp_path):
