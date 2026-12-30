@@ -13,7 +13,7 @@ continuous companion instead of a fresh assistant every session:
   mood.py       reads the user's mood from what they say
   projects.py   notices which project the user is working on
   triggers.py   decides when AURON should speak first: a failed build, a
-                welcome back, a late night, a long stretch without a break
+                late night, a long stretch without a break
   voice.py      makes replies sound spoken, and matches delivery to the moment
 
 Everything goes through the single Companion object from get_companion().

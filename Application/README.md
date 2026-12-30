@@ -68,7 +68,7 @@ and [Architecture](../docs/ARCHITECTURE.md#adding-things) shows how to add one.
 | **Files** | `file_controller`, `file_processor`, `analyze_folder`, `folder_organizer` |
 | **Documents** | `word_document`, `create_pdf`, `create_presentation`, `create_spreadsheet`, `write_content`, `draft_content` |
 | **Messages and accounts** | `send_message`, `read_gmail`, `read_emails`, `telegram_send`, `slack_send`, `discord_send`, `youtube_account`, `instagram_account`, `composio` |
-| **Planning** | `reminder`, `scheduler`, `routines`, `task_manager`, `track_expenses`, `daily_briefing`, `meeting_assistant` |
+| **Planning** | `reminder`, `scheduler`, `routines`, `task_manager`, `track_expenses`, `meeting_assistant` |
 | **Memory** | `neural_memory`, `memory`, `session_search`, `quick_notes`, `learned_rules`, `knowledge_galaxy` |
 | **Media** | `spotify_controller`, `youtube_video`, `video_player`, `generate_images`, `nasa_wallpaper` |
 | **3D** | `globe_view`, `design_3d` |
@@ -144,6 +144,10 @@ installed automatically.
 - **Editable agents**: Markdown profiles in `agents/` define the agents and their tools.
 - **Routines and quiet hours**: schedule a spoken reminder, a prompt, or a background task for a
   time, interval, startup, or quiet period. Set quiet hours by voice; routine state stays local.
+- **Startup greeting**: AURON says good morning, afternoon or evening by name. When a major festival is
+  within three days it asks about it, and it offers to continue the last conversation. Festival dates
+  are in `core/festivals.py`; the user is never asked about religion. While AURON stays open it looks
+  for a festival again each new day. Say "turn off the startup greeting" to stop it at startup.
 - **Task and routine panels**: task status, results, agent profiles, and routines display in AURON's
   content panel as well as returning to the conversation.
 

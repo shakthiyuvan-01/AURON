@@ -7,7 +7,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from actions import (daily_briefing, geo_data, globe_view, image_generator, live_info, video_player, weather_report,
+from actions import (geo_data, globe_view, image_generator, live_info, video_player, weather_report,
                      web_search, youtube_video)
 
 
@@ -454,39 +454,3 @@ def test_a_picture_from_gemini(monkeypatch):
     assert image_generator._generate_single_gemini("x", 1) == b"PNG"
     parts.pop()
     assert image_generator._generate_single_gemini("x", 1) is None
-
-
-# ── the daily briefing ──
-
-def test_the_briefing_leaves_out_what_it_cannot_know(monkeypatch, tmp_path):
-    import psutil
-
-    from actions import file_controller
-    monkeypatch.setenv("USER_NAME", "Asha")
-    monkeypatch.setattr(daily_briefing, "_city", lambda: "Pune")
-    monkeypatch.setattr(weather_report, "report", lambda city, when: f"{city} is sunny.")
-    monkeypatch.setattr(file_controller, "folder", lambda key: tmp_path / key)
-    (tmp_path / "downloads").mkdir()
-    for i in range(41):
-        (tmp_path / "downloads" / str(i)).touch()
-    monkeypatch.setattr(psutil, "sensors_battery", lambda: NS(percent=12.0, power_plugged=False), raising=False)
-    monkeypatch.setattr(psutil, "virtual_memory", lambda: NS(percent=91))
-    monkeypatch.setattr(daily_briefing.shutil, "disk_usage", lambda p: NS(free=5 * 1024 ** 3))
-
-    def offline(*a, **k):
-        raise OSError
-    monkeypatch.setattr(daily_briefing.socket, "create_connection", offline)
-    tomorrow = date.today() + timedelta(days=1)
-    tasks = f'"\\AURON Reminder {date.today()} 18.30","x"\n"\\AURON Reminder {date.today()} 09.05","x"\n"\\AURON Reminder {tomorrow} 07.00","x"\n'
-    monkeypatch.setattr(daily_briefing.sys, "platform", "win32")
-    monkeypatch.setattr(daily_briefing.subprocess, "run", lambda *a, **k: NS(stdout=tasks))
-    text = daily_briefing.compile_daily_briefing()
-    for part in ("Asha. It's", "Pune is sunny.", "You have 2 reminders today, at 9:05 AM, 6:30 PM.", "Battery is at 12 percent.", "5 gigabytes are free",
-                 "Memory is already 91 percent", "seem to be offline", "41 files arrived", "plug in the charger", "Storage is getting tight", "Downloads is getting crowded"):
-        assert part in text
-    off = {f"daily_briefing_include_{k}": False for k in ("weather", "system_status", "workspace_summary", "ai_suggestions")}
-    monkeypatch.setattr(daily_briefing.subprocess, "run", offline)
-    assert daily_briefing.compile_daily_briefing({**off, "daily_briefing_voice_greeting": False}) == "Hello, Asha.\n\nWhat would you like to start with?"
-    assert "sort them into folders" in daily_briefing.suggestions({}, {"desktop_files": 20})
-    monkeypatch.setattr(weather_report, "report", offline)
-    assert daily_briefing.weather() == ""

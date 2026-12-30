@@ -1,6 +1,6 @@
 """core/assistant/background.py — what AURON does without being asked just now.
 
-The morning briefing, computer health alerts, check-ins, routines and the
+The startup greeting, festival questions, computer health alerts, check-ins, routines and the
 announcement of finished background tasks.
 """
 from __future__ import annotations
@@ -8,11 +8,14 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from datetime import datetime
+from datetime import date, datetime
 
-from core import startup_briefing
+from core import startup_greeting
 from core.assistant.context import _personalize, _user_name
-from core.memory.memory_manager import append_chat, load_memory
+from core.festivals import next_festival
+from core.memory.memory_manager import append_chat, last_messages, load_memory
+
+_LINE_TIMEOUT_S = 20      # a greeting that comes later than this is no greeting
 
 
 class Background:
@@ -39,19 +42,58 @@ class Background:
         except Exception as exc:
             self.ui.write_log(f"ERR: Background task announcement failed: {exc}")
 
-    async def _send_startup_briefing(self) -> None:
-        """Greet at once, then show and say how the computer is doing."""
-        hello = await self._companion_line(self._companion_welcome) if getattr(self, "_companion_welcome", None) else ""
-        self._companion_welcome = None
-        hello = hello or f"{startup_briefing.greeting(datetime.now().hour, _user_name())} AURON is online."
-        self.speak(f"{hello} Give me a moment to check system status.")
+    def _say_first(self, line: str) -> None:
+        """Say something nobody asked for, and keep it in the chat so an answer to it makes sense."""
+        self.speak(line)
+        self.ui.write_log(f"AURON: {line}")
+        append_chat("AURON", line)
+
+    async def _greet_on_startup(self) -> None:
+        """Greet at once, then ask about a festival that is close and offer to go on with the last chat."""
+        heard = self._last_user_speech
+        if not self._introduced:      # the first-run welcome already said hello
+            self._say_first(startup_greeting.greeting(datetime.now().hour, _user_name()))
+        lines = await asyncio.gather(self._festival_line(), self._continue_line())
+        follow_up = " ".join(line for line in lines if line)
+        if follow_up and self._last_user_speech == heard:       # the user has not started on something else
+            self._say_first(follow_up)
+
+    async def _greeting_line(self, prompt: str) -> str:
         try:
-            facts = await asyncio.to_thread(startup_briefing.facts)
-        except Exception as error:
-            self.ui.write_log(f"SYS: The status check failed: {error}")
-            return
-        self.ui.show_content("SYSTEM STATUS", "\n".join(fact.shown for fact in facts))
-        self.speak(" ".join([fact.said for fact in facts if fact.said] + ["Full details are on screen."]))
+            return await asyncio.wait_for(self._companion_line(prompt), _LINE_TIMEOUT_S)
+        except asyncio.TimeoutError:
+            return ""
+
+    async def _festival_line(self) -> str:
+        """A question about a festival in the next three days, or '' when none is close."""
+        self._festival_day = date.today()
+        festival = next_festival(self._festival_day)
+        if festival is None:
+            return ""
+        return (await self._greeting_line(startup_greeting.festival_prompt(festival, _user_name()))
+                or startup_greeting.festival_fallback(festival))
+
+    def _festival_check_due(self) -> bool:
+        """Once on each new day AURON is left running, while the user is around but not mid-conversation."""
+        from core.companion.triggers import MAX_IDLE_S, MIN_IDLE_S
+        idle = time.monotonic() - self._last_user_speech
+        return (self._festival_day != date.today() and datetime.now().hour >= 5
+                and MIN_IDLE_S <= idle <= MAX_IDLE_S)
+
+    async def _continue_line(self) -> str:
+        """An offer to go on with what the last chat was about, or '' when there is nothing to go on with."""
+        try:
+            conversation = startup_greeting.last_conversation(await asyncio.to_thread(last_messages, 60))
+            if not conversation:
+                return ""
+            line = await self._greeting_line(startup_greeting.continue_prompt(conversation, _user_name()))
+            if line:
+                return line
+            from core.companion import get_companion
+            return startup_greeting.continue_fallback(get_companion().state.active_projects(1))
+        except Exception as exc:
+            print(f"[Greeting] the last chat was skipped: {exc}")
+            return ""
 
     async def _run_system_monitor(self) -> None:
         """Speak up when the computer runs hot or full, unless AURON is already talking."""
@@ -99,16 +141,7 @@ class Background:
             return None
 
     async def _run_companion_loop(self) -> None:
-        """Welcome back on start, then check once a minute whether AURON should speak first."""
-        await asyncio.sleep(12)
-        # The opening briefing takes the welcome when it runs; otherwise say it here.
-        welcome, self._companion_welcome = getattr(self, "_companion_welcome", None), None
-        if welcome:
-            line = await self._companion_line(welcome)
-            if line:
-                self.speak(line)
-                self.ui.write_log(f"AURON: {line}")
-                append_chat("AURON", line)
+        """Check once a minute whether AURON should speak first."""
         while not self._closing:
             await asyncio.sleep(60)
             with self._speaking_lock:
@@ -116,6 +149,11 @@ class Background:
                     continue
             if self.ui.muted:
                 continue
+            if self._festival_check_due():
+                line = await self._festival_line()
+                if line:
+                    self._say_first(line)
+                    continue
             prompt = self._companion_nudge()
             if not prompt:
                 continue
@@ -128,8 +166,8 @@ class Background:
     async def _run_routine_builtin(self, name: str, options: dict | None = None) -> None:
         """Run the built-in routines through AURON's existing services."""
         options = options or {}
-        if name == "briefing":
-            await self._send_startup_briefing()
+        if name == "greeting":
+            await self._greet_on_startup()
             return
 
         with self._speaking_lock:

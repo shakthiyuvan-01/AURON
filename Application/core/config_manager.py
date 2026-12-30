@@ -17,13 +17,3 @@ def load_api_keys() -> dict:
 
 def get_user_name() -> str:
     return str(load_api_keys().get("user_name") or "").strip()
-
-
-def get_brief_enabled() -> bool:
-    """Whether AURON opens with a briefing. On until the user turns it off."""
-    return load_api_keys().get("morning_brief_enabled", True) is not False
-
-
-def save_brief_enabled(enabled: bool) -> None:
-    CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    safe_store.update_json(CONFIG_FILE, {"morning_brief_enabled": bool(enabled)})

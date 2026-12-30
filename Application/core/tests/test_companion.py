@@ -127,17 +127,6 @@ class ContextTest(CompanionTestCase):
 
 
 class TriggerTest(CompanionTestCase):
-    def test_welcome_back_after_hours_away(self):
-        self.c.observe_user("working on the ira project", now=time.time() - 10 * 3600)
-        prompt = self.c.start_session()
-        self.assertIsNotNone(prompt)
-        self.assertIn("Kedasu", prompt)
-        self.assertIn("ira", prompt)
-
-    def test_no_welcome_after_a_short_break(self):
-        self.c.observe_user("working on the ira project", now=time.time() - 600)
-        self.assertIsNone(self.c.start_session())
-
     def test_open_issue_is_raised_once(self):
         now = at(15)
         self.c.state.start_session(now - 3600)

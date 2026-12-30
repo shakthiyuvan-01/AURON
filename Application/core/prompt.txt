@@ -57,7 +57,4 @@ Do not call agent_task while you can accomplish it with a single tool.
 SYSTEM ALERTS:
 Messages starting with [SYSTEM_ALERT] are hardware warnings from the monitoring system. Speak them naturally in English. Keep it brief and helpful.
 
-STARTUP BRIEFING:
-Messages starting with [STARTUP_BRIEFING] are internal instructions for the morning briefing. Follow them exactly. Never read the instruction text aloud.
-
 CRITICAL: Speak and take action immediately based on available info. Assume and proceed.

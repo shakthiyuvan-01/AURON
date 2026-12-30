@@ -28,7 +28,6 @@ from actions.computer_control import computer_control
 from actions.computer_settings import computer_settings
 from actions.content_drafter import content_drafter
 from actions.content_writer import content_writer
-from actions.daily_briefing import compile_daily_briefing
 from actions.desktop import desktop_control
 from actions.discord_control import discord_send
 from actions.expense_tracker import expense_tracker
@@ -306,11 +305,6 @@ def _screen_process(app, args):
 def _read_gmail(app, args):
     from core.composio_integration import read_recent_gmail
     return read_recent_gmail(args.get("count", 5)) or "Done."
-
-
-@tool("daily_briefing")
-def _daily_briefing(app, args):
-    return compile_daily_briefing({}) or "Good morning! Here's your briefing."
 
 
 # ── Messages and connected accounts ─────────────────────────────────────────

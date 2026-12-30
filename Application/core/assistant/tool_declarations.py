@@ -824,19 +824,6 @@ TOOL_DECLARATIONS = [
         }
     },
     {
-        "name": "daily_briefing",
-        "description": (
-            "Compiles and delivers a daily briefing with weather, "
-            "system status, workspace summary, and AI-generated suggestions "
-            "for the day. Use when the user asks for a morning briefing, "
-            "daily update, or 'what's going on today'."
-        ),
-        "parameters": {
-            "type": "OBJECT",
-            "properties": {},
-        }
-    },
-    {
         "name": "meeting_assistant",
         "description": (
             "Starts or stops the meeting assistant mode. "
