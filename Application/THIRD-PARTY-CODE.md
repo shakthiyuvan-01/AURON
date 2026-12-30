@@ -52,7 +52,6 @@ Same author and series as Mark-LVII; check its terms before redistributing.
 - `actions/flight_finder.py`
 - `core/action_loader.py`
 - `core/config_manager.py`
-- `core/memory/config_manager.py`
 - `core/plugin_loader.py`
 - `dashboard/server.py`
 - `dashboard/static/app.html`
@@ -61,12 +60,7 @@ Same author and series as Mark-LVII; check its terms before redistributing.
 
 See that project's license. Its trademark notice forbids presenting a fork as an original product.
 
-- `actions/office_builder.py`
-- `actions/pdf_tools.py`
 - `actions/website_builder.py`
-- `core/agent/error_handler.py`
-- `core/agent/executor.py`
-- `core/agent/planner.py`
 - `core/gesture_utils.py`
 - `core/memory/memory_manager.py`
 - `core/services/workspace_store.py`
@@ -77,11 +71,7 @@ See that project's license. Its trademark notice forbids presenting a fork as an
 `LICENSE` says GPL-3.0, its README says personal use only; `TRADEMARK.md` restricts rebranded forks.
 
 - `actions/computer_settings.py`
-- `actions/docx_tools.py`
 - `actions/meeting_assistant.py`
-- `actions/ppt_builder.py`
-- `actions/ppt_template_workflow.py`
-- `core/agent/task_queue.py`
 
 ## Brahma AI Lite by titechprabhasolutions
 

@@ -1470,10 +1470,10 @@ class JarvisLive(Speech, Listening, Chat, Background):
 
             elif name == "gemini_code":
                 description = str(args.get("description", ""))
-                from core.agent.executor import _run_generated_code
+                from core.generated_code import run_generated_code
                 result = self._request_user_confirmation(
                     "Run generated code?", "Execute code automation", description[:4000],
-                    run=lambda d=description: _run_generated_code(
+                    run=lambda d=description: run_generated_code(
                         d, speak=self.speak
                     ) or "Code automation completed.",
                 )
