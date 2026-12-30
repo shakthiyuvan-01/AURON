@@ -128,8 +128,14 @@ def run_cycle(force: bool = False) -> Dict[str, Any]:
 
     # 3. Apply and re-measure
     _set_overlay(candidate_overlay)
-    cand = run_eval()
-    candidate = cand.get("overall", 0)
+    try:
+        candidate = run_eval().get("overall")
+    except Exception as e:
+        _set_overlay(prev_overlay)  # rollback
+        return {"error": f"second measurement failed: {e}"}
+    if candidate is None:           # no provider answered: nothing was measured
+        _set_overlay(prev_overlay)  # rollback
+        return {"error": "second measurement got no answers - reverted to previous prompt"}
 
     # 4. Keep or revert
     kept = candidate >= baseline + MARGIN

@@ -39,7 +39,7 @@ class NotConfigured(RuntimeError):
 class Chat:
     """The thinking half of JarvisLive.
 
-    Needs: _dispatch_open_command, _execute_tool, _start_reply_speech, speak, speak_error.
+    Needs: _dispatch_open_command, _execute_tool, _log_seen, _start_reply_speech, speak, speak_error.
     """
 
     async def _chat_with_gemini_tools(self, messages: list[dict]) -> str:
@@ -511,12 +511,21 @@ class Chat:
                     messages.append({"role": "system", "content": recalled})
             except Exception as exc:
                 print(f"[NeuralMemory] recall skipped: {exc}")
+            # The last few things seen on the screen or through the camera.
+            try:
+                from core.memory import recent_looks
+                seen = recent_looks.context_message()
+                if seen:
+                    messages.append({"role": "system", "content": seen})
+            except Exception as exc:
+                print(f"[Vision] recent looks skipped: {exc}")
             messages.append({"role": "user", "content": text})
 
             # Check if this is an image question
             is_image = False
             image_b64 = None
             mime_type = "image/jpeg"
+            looked_through = ""          # "screen" or "camera" when AURON takes the picture itself
 
             # 1. Check for image file paths in text
             import re
@@ -552,6 +561,7 @@ class Chat:
                             img_bytes, mime_type = _capture_screen()
                         import base64
                         image_b64 = base64.b64encode(img_bytes).decode("ascii")
+                        looked_through = "camera" if "camera" in lower_text or "look at me" in lower_text else "screen"
                     except Exception as e:
                         print(f"[Vision Capture Error] {e}")
                         self.ui.write_log(f"ERR: Could not capture the requested view: {e}")
@@ -564,6 +574,8 @@ class Chat:
                 if response_text:
                     self.ui.set_ai_provider(vision.last_provider)
                     self.ui.write_log(f"SYS: Answered by {vision.last_provider} (vision).")
+                    if looked_through:
+                        self._log_seen(looked_through, text, response_text)
             else:
                 # Tool-enabled chat follows AI_PROVIDER_ORDER, so cloud and
                 # local Ollama answers both come from real tool results.

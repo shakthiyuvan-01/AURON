@@ -220,6 +220,14 @@ def answer_with(live, reply):
     return seen
 
 
+def test_recent_looks_reach_the_model(live, feed):
+    from core.memory import recent_looks
+    recent_looks.add("screen", "what is open", "A train ticket to Pune")
+    seen = answer_with(live, "Pune.")
+    asyncio.run(live._process_text_chat("where am I going"))
+    assert "train ticket to Pune" in seen[0][-2]["content"] and seen[0][-1]["content"] == "where am I going"
+
+
 def test_the_model_gets_everything_it_should_know(live, feed, monkeypatch):
     monkeypatch.setattr(companion, "get_companion", lambda: NS(observe_user=lambda t: None, context_message=lambda: "in a good mood", system_block=lambda: "BE WARM"))
     monkeypatch.setattr(learned_rules, "learn_from_utterance", lambda text: {"rule": "be brief"})
@@ -294,6 +302,8 @@ def test_looking_at_the_screen_or_camera(live, eyes, monkeypatch):
     asyncio.run(live._process_text_chat("read my screen"))
     asyncio.run(live._process_text_chat("look at me"))
     assert [e[0] for e in eyes] == [b"SCREEN", b"CAMERA"]
+    from core.memory import recent_looks
+    assert [(look["from"], look["question"]) for look in recent_looks.looks()] == [("screen", "read my screen"), ("camera", "look at me")]
 
 
 # ── code ──

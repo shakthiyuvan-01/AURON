@@ -371,6 +371,7 @@ class JarvisLive(Speech, Listening, Chat, Background):
                 self.speak(answer)
                 self.ui.write_log(f"AURON: {answer}")
                 append_chat("AURON", answer)
+                self._log_seen("screen", "What is on the screen?", answer)
             self.ui.write_log(f"SYS: Screen captured ({len(image_bytes):,} bytes)")
         except Exception as e:
             print(f"[AURON] Screen capture error: {e}")
@@ -378,20 +379,12 @@ class JarvisLive(Speech, Listening, Chat, Background):
 
 
     def _log_seen(self, angle: str, question: str, answer: str) -> None:
-        """Persist what AURON saw (screen/camera) to memory so it can refer back.
-
-        JARVIS remembers observations: errors on screen, who is at the camera,
-        an unfinished task. Stored in the 'memory' file as a dated observation.
-        """
+        """Keep this answer among the last few things AURON saw, for later chats."""
         try:
-            from core.memory.memory_engine import create_memory_store
-            store = create_memory_store(target="memory")
-            ts = time.strftime("%Y-%m-%d %H:%M", time.localtime())
-            src = "camera" if angle == "camera" else "screen"
-            line = f"[{ts}] Saw via {src}: Q='{question}' → {answer}"
-            store.add("memory", line)
+            from core.memory import recent_looks
+            recent_looks.add(angle, question, answer)
         except Exception as e:
-            print(f"[JARVIS] ⚠️  _log_seen failed: {e}")
+            print(f"[Vision] not remembered: {e}")
 
 
     async def _run_iris_protocol(self, apply: bool = False) -> str:
@@ -806,6 +799,7 @@ class JarvisLive(Speech, Listening, Chat, Background):
                 self.speak(answer)
                 self.ui.write_log(f"AURON: {answer}")
                 append_chat("AURON", answer)
+                self._log_seen("screen", "What is on the screen?", answer)
             self.ui.write_log(f"SYS: Screen captured ({len(image_bytes):,} bytes)")
         except Exception as e:
             print(f"[AURON] Live screen error: {e}")

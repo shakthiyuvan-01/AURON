@@ -131,7 +131,7 @@ def test_why_a_microphone_went_quiet(monkeypatch):
 FINGERS = {"index": (8, 6), "middle": (12, 10), "ring": (16, 14), "pinky": (20, 18)}
 
 
-def hand(*up, thumb_to_index=0.4, at=0.0):
+def hand(*up, thumb_to_index=0.4, at=0.0, thumb_drop=0.0):
     """21 hand points with the named fingers raised."""
     points = [NS(x=0.5 + at, y=0.5, z=0.0) for _ in range(21)]
     for finger, (tip, joint) in FINGERS.items():
@@ -141,6 +141,7 @@ def hand(*up, thumb_to_index=0.4, at=0.0):
     points[8].x = points[4].x + (thumb_to_index if thumb_to_index > 0.1 else thumb_to_index)
     if thumb_to_index < 0.1:
         points[4].y = points[8].y
+    points[4].y += thumb_drop
     return NS(landmark=points)
 
 
@@ -148,7 +149,9 @@ def hand(*up, thumb_to_index=0.4, at=0.0):
     (hand("thumb", "index", "middle", "ring", "pinky"), hands.Gesture.PALM),
     (hand("index", "middle"), hands.Gesture.PEACE),
     (hand("thumb"), hands.Gesture.THUMBS_UP),
-    (hand(), hands.Gesture.THUMBS_DOWN),
+    (hand(), hands.Gesture.FIST),
+    (hand(thumb_drop=0.3), hands.Gesture.THUMBS_DOWN),
+    (hand("thumb", thumb_drop=0.3), hands.Gesture.THUMBS_DOWN),
     (hand("index"), hands.Gesture.FIST),
     (hand("index", "middle", "ring"), hands.Gesture.NONE),
     (hand("index", thumb_to_index=0.01), hands.Gesture.PINCH),

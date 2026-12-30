@@ -519,7 +519,8 @@ def handle_media(path: Path, action: str, args: dict) -> str:
 
 def handle_archive(path: Path, action: str, args: dict) -> str:
     action = action or "list"
-    is_zip = zipfile.is_zipfile(path)
+    # A .tar that ends with a zip also passes is_zipfile, which only reads the end.
+    is_zip = zipfile.is_zipfile(path) and not tarfile.is_tarfile(path)
     if action == "list":
         if is_zip:
             with zipfile.ZipFile(path) as z:

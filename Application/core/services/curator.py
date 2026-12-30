@@ -343,7 +343,7 @@ def consolidate(target: str) -> Dict[str, Any]:
     try:
         # Try to extract JSON from response
         import re as _re
-        json_match = _re.search(r"\[.*?\]", response, _re.DOTALL)
+        json_match = _re.search(r"\[.*\]", response, _re.DOTALL)
         if json_match:
             suggestions = json.loads(json_match.group())
         else:

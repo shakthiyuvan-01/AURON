@@ -79,6 +79,7 @@ A lead plans, specialists work, and a checker that did none of the work opens th
 - **Your data stays with you.** Memory, history and logs are files on your PC. What you ask goes to the AI provider you chose. With Ollama, nothing has to leave the computer.
 - **Keys are encrypted** with AES-256-GCM, and the key that opens them is kept in Windows Credential Manager.
 - **Nothing listens on the network** until you pair a phone.
+- **The last five screen and camera answers** are saved on your computer as text, never as pictures, and go to the AI service you use with your next messages. Say "forget what you saw" to delete them.
 
 [SECURITY.md](SECURITY.md) lists each risk, what stops it, what these measures do not protect against, and how to report a problem.
 

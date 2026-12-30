@@ -52,7 +52,8 @@ def desk(tmp_path, monkeypatch):
         return [NS(info={"pid": p, "name": n, "exe": e}, cwd=no_folder) for p, n, e in running]
     monkeypatch.setattr(psutil, "process_iter", processes)
     launched = []
-    monkeypatch.setattr(ws.subprocess, "Popen", lambda args, **k: launched.append(args))
+    # its own subprocess: other tests' background threads start programs through the shared one
+    monkeypatch.setattr(ws, "subprocess", NS(**{**vars(ws.subprocess), "Popen": lambda args, **k: launched.append(args)}))
     return NS(running=running, launched=launched, paint=paint, chrome=chrome, project=project,
               do=lambda action, name="", **k: ws.workspace_snapshot({"action": action, "name": name, **k}))
 

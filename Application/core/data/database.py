@@ -201,6 +201,7 @@ class Database:
                     raw_markdown: str | None = None, source: str | None = None,
                     topic_tags: list[str] | None = None,
                     published_at: str | None = None) -> dict | None:
+        """The stored article; its "is_new" is False when the address was saved before."""
         conn = self.connect()
         try:
             cur = conn.execute(
@@ -211,13 +212,11 @@ class Database:
                  json.dumps(topic_tags or []), published_at)
             )
             conn.commit()
-            if cur.lastrowid:
-                return self.get_article(cur.lastrowid)
-            # Article already exists — return existing
-            existing = conn.execute(
+            # Not lastrowid: after an ignored insert it still names the previous one.
+            row = conn.execute(
                 "SELECT * FROM articles WHERE url = ?", (url,)
             ).fetchone()
-            return dict(existing) if existing else None
+            return {**dict(row), "is_new": cur.rowcount == 1} if row else None
         except Exception as e:
             print(f"[DB] add_article error: {e}")
             return None
@@ -320,13 +319,18 @@ class Database:
             "SELECT id FROM mail_messages WHERE id = ?", (msg_id,)
         ).fetchone()
         conn.execute(
-            """INSERT OR REPLACE INTO mail_messages
+            """INSERT INTO mail_messages
                (id, thread_id, from_addr, from_name, subject, snippet, body,
                 internal_date, labels, processed)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+               ON CONFLICT(id) DO UPDATE SET
+                 thread_id = excluded.thread_id, from_addr = excluded.from_addr,
+                 from_name = excluded.from_name, subject = excluded.subject,
+                 snippet = excluded.snippet, body = excluded.body,
+                 internal_date = excluded.internal_date, labels = excluded.labels,
+                 synced_at = datetime('now')""",      # "processed" stays as it was
             (msg_id, thread_id, from_addr, from_name, subject, snippet, body,
-             internal_date, json.dumps(labels or []),
-             0 if existing is None else None)
+             internal_date, json.dumps(labels or []))
         )
         conn.commit()
         return existing is None
