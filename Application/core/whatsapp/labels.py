@@ -102,5 +102,10 @@ def header_button(name: str, icon: str = "") -> str:
     return CALL if says(name, CALL) else ""
 
 
+def of_the_window(name: str) -> bool:
+    """A button of the window's own title bar, not of WhatsApp."""
+    return words(name) in (("minimize",), ("maximize",), ("restore",), ("close",))
+
+
 def ends_call(name: str, icon: str = "") -> bool:
     return icon.strip().lower() in _ICONS[END] or says(name, END, whole=True)

@@ -56,6 +56,14 @@ def test_the_conversation_and_its_buttons_are_found_by_layout():
     assert screen.conversation(window([])[:6]) is None                       # no chat is open
 
 
+@pytest.mark.parametrize("header", [NORMAL, NORMAL[2:]])
+def test_a_missed_call_high_among_the_messages_does_not_hide_the_name(header):
+    missed = Control("button", "Voice call", 455, 110, 73, 21)
+    chat = screen.conversation(window(header, extra=[missed]))
+    assert chat.title == "Yusuf Demir" and missed not in chat.buttons
+    assert (screen.call_button(chat, labels.VOICE) is not None) == (header is NORMAL)
+
+
 @pytest.mark.parametrize("video, voice", [
     ("Görüntülü arama", "Sesli arama"), ("Videollamada", "Llamada de voz"), ("Appel vidéo", "Appel vocal"),
     ("Videoanruf", "Sprachanruf"), ("Видеозвонок", "Аудиозвонок"), ("वीडियो कॉल", "वॉइस कॉल"), ("వీడియో కాల్", "వాయిస్ కాల్"),

@@ -127,21 +127,23 @@ def _title_by_layout(own: list[Control]) -> Control | None:
     search = _raw_search(own)
     edge = search.right if search else _bounds(own)[0]
     top = [c for c in own if c.middle <= limit and c.left >= edge]
-    known = [c for c in top if c.role == BUTTON and labels.header_button(c.name, c.icon)]
+    known = [c for c in top if c.role == BUTTON and labels.header_button(c.name, c.icon)
+             and not labels.of_the_window(c.name)]
     texts = [c for c in top if c.role == TEXT and words(c.name)]
-    if known:                               # leaves out the window's own title bar
-        calls = [c for c in known if labels.header_button(c.name, c.icon) != labels.OTHER] or known
-        anchor = min(calls, key=lambda c: c.left)
-        texts = [c for c in texts if _same_band(anchor, c) and c.center < anchor.left]
-    texts = [c for c in texts if any(b.role == BUTTON and b.left >= c.center and _same_band(b, c) for b in top)]
-    if texts:
-        return min(texts, key=lambda c: (round(c.top), c.left))
     if not known:
-        return None
-    # Some versions put the name on one wide button instead.
-    wide = [c for c in top if c.role == BUTTON and c not in known and c.center < anchor.left
-            and _same_band(anchor, c) and words(c.name)]
-    return max(wide, key=lambda c: c.width, default=None)
+        texts = [c for c in texts if any(b.role == BUTTON and b.left >= c.center and _same_band(b, c) for b in top)]
+        return min(texts, key=lambda c: (round(c.top), c.left), default=None)
+    # From the top down: a missed call among the messages has a "Voice call" button too.
+    for anchor in sorted(known, key=lambda c: (round(c.top), c.left)):
+        beside = [c for c in texts if _same_band(anchor, c) and c.center < anchor.left]
+        if beside:
+            return min(beside, key=lambda c: (round(c.top), c.left))
+        # Some versions put the name on one wide button instead.
+        wide = [c for c in top if c.role == BUTTON and c not in known and c.center < anchor.left
+                and _same_band(anchor, c) and words(c.name) and not labels.of_the_window(c.name)]
+        if wide:
+            return max(wide, key=lambda c: c.width)
+    return None
 
 
 def call_button(chat: Chat, kind: str) -> CallButton | None:
