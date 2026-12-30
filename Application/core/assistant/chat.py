@@ -39,7 +39,7 @@ class NotConfigured(RuntimeError):
 class Chat:
     """The thinking half of JarvisLive.
 
-    Needs: _dispatch_open_command, _execute_tool, _start_reply_speech, speak, speak_error.
+    Needs: _dispatch_open_command, _execute_tool, _log_seen, _start_reply_speech, speak, speak_error.
     """
 
     async def _chat_with_gemini_tools(self, messages: list[dict]) -> str:

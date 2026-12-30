@@ -302,6 +302,8 @@ def test_looking_at_the_screen_or_camera(live, eyes, monkeypatch):
     asyncio.run(live._process_text_chat("read my screen"))
     asyncio.run(live._process_text_chat("look at me"))
     assert [e[0] for e in eyes] == [b"SCREEN", b"CAMERA"]
+    from core.memory import recent_looks
+    assert [(look["from"], look["question"]) for look in recent_looks.looks()] == [("screen", "read my screen"), ("camera", "look at me")]
 
 
 # ── code ──

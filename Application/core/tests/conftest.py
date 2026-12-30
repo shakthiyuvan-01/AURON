@@ -16,14 +16,14 @@ def _private_secrets(tmp_path_factory, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _no_background_readings():
-    """Stops the window's CPU/GPU/temperature sampler, which starts on import.
+    """Stops the window's CPU, graphics and battery sampler.
 
-    It runs PowerShell every few seconds, and a test that records started programs would see that.
+    It starts programs every few seconds, and a test that records started programs would see that.
     """
     import sys
     metrics = sys.modules.get("core.ui.metrics")
     if metrics is not None:
-        metrics._metrics._running = False
+        metrics.sampler.stop()
 
 
 @pytest.fixture(autouse=True)
