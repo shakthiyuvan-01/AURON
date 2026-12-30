@@ -715,7 +715,7 @@ class Chat:
         return {"message": message, "paths": paths}
 
     def _build_system_prompt(self) -> str:
-        """Build system prompt from JARVIS.md + memory + session context."""
+        """Build the system prompt from core/prompt.txt, the user's profile and the companion."""
         try:
             prompt = _load_system_prompt()
         except Exception:

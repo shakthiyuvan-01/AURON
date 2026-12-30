@@ -1,0 +1,11 @@
+name: Idea
+description: Suggest something AURON should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do?
+      description: Describe the situation. An example of what you would say to AURON helps.
+    validations:
+      required: true

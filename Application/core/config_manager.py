@@ -78,14 +78,6 @@ def save_voice(voice_name: str) -> None:
     data["voice_name"] = v if v in AVAILABLE_VOICES else DEFAULT_VOICE
     write_json(CONFIG_FILE, data)
 
-def get_wake_word_enabled() -> bool:
-    return load_api_keys().get("wake_word_enabled", False)
-
-def save_wake_word_enabled(enabled: bool) -> None:
-    ensure_config_dir()
-    data = load_json(CONFIG_FILE)
-    data["wake_word_enabled"] = bool(enabled)
-    write_json(CONFIG_FILE, data)
 
 def get_brief_enabled() -> bool:
     return load_api_keys().get("morning_brief_enabled", True)
