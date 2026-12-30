@@ -86,6 +86,15 @@ def test_both_huds_paint_every_state(window, reactor, state):
     assert not window.hud.grab().isNull()
 
 
+def test_the_header_shows_measured_figures(window, monkeypatch):
+    from core import telemetry
+    monkeypatch.setattr(telemetry, "last_reply", lambda: 0.25)
+    monkeypatch.setattr(telemetry, "memory_mb", lambda: 2048)
+    window._update_metrics()
+    assert "250 ms" in window._reply_pill.text()
+    assert not window._header_cards["AURON MEMORY"].grab().isNull()
+
+
 def test_mute_changes_the_hud_and_says_so(window):
     lines = log_of(window)
     window._toggle_mute()

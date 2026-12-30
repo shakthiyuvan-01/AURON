@@ -1,0 +1,31 @@
+name: Something doesn't work
+description: Tell us what happened
+labels: [bug]
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: What did you do or say, what did you expect, and what did AURON do?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: AURON build
+      description: In AURON, open Settings > Updates.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 25H2
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: >-
+        The last lines of Runtime\auron_events.jsonl or Runtime\auron_startup.log.
+        Read them first and remove anything private.
+      render: text

@@ -1,83 +1,43 @@
-<div align="center">
+# AURON for developers
 
-<img src="assets/logo/auron-logo.png" alt="AURON logo" width="160"/>
+AURON stands for **Autonomous Unified Reasoning Operating Network**. This page has its settings, tools and features in detail. For what AURON is and how to install it, start at the
+[main README](../README.md). For how the code fits together, read [Architecture](../docs/ARCHITECTURE.md).
+To run it from source, follow [Contributing](../CONTRIBUTING.md#set-up).
 
-# 🤖 AURON
+## Contents
 
-**The Ultimate Cross-Platform Personal AI Assistant**
+- [Settings](#settings)
+- [Local AI with Ollama](#local-ai-with-ollama)
+- [Tools](#tools)
+- [3D Studio](#3d-studio-design-by-voice)
+- [Iris protocol](#iris-protocol-self-check-and-self-repair)
+- [Giving AURON a folder](#giving-auron-a-folder)
+- [Memory](#memory)
+- [Background work and routines](#background-work-and-routines)
+- [Phone remote](#phone-remote)
+- [Self-improvement](#self-improvement)
+- [User profile and first-run onboarding](#user-profile-and-first-run-onboarding)
+- [Performance notes](#performance-notes)
 
-[![Made by Yuvan](https://img.shields.io/badge/Made%20by-Yuvan-gold?style=for-the-badge)](https://github.com/shakthiyuvan01-create)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-blue?style=for-the-badge&logo=python)](https://python.org)
-[![Voice](https://img.shields.io/badge/Real--Time-Voice-purple?style=for-the-badge)](https://github.com)
-[![Providers](https://img.shields.io/badge/Providers-4--chain%20failover-46E3B7?style=for-the-badge)](https://github.com)
-[![Platforms](https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-black?style=for-the-badge)](https://github.com)
+## Settings
 
-> *A real-time voice AI that can hear, see, understand, and control your computer — on any OS.*
-> — Made by Yuvan
+Most settings are in AURON's Settings window. The rest are in `.env`; [.env.example](.env.example) explains
+every one. Keys are encrypted on disk by `core/secret_store.py`, so read `api_keys.json` with
+`core.safe_store.read_json`, never with `json.loads`.
 
-</div>
-
----
-
-## ✨ What is AURON?
-
-**AURON** — **I**ntelligent **R**esponse **A**ssistant — is a personal AI assistant that bridges
-the gap between your operating system, real-time web intelligence, and hardware metrics. Through
-natural dialogue it monitors your hardware, prepares your day, and visualizes complex web data
-through an adaptive interface. It's not just an assistant — it's an extension of your digital life.
-
-Built with a **PyQt6 desktop UI** for ultra-low-latency voice, a **FastAPI dashboard** for remote
-control, and the **JARVIS live-audio loop** for conversation in any language. Zero subscriptions,
-total digital autonomy.
-
----
-
-## 🚀 Quick Start
-
-```bash
-git clone https://github.com/shakthiyuvan01-create/AURON.git
-cd AURON
-pip install -r requirements.txt
-playwright install
-python main.py
-```
-
-### Windows shortcuts
-
-| Shortcut | What it does |
+| Setting | What it does |
 |---|---|
-| `Setup AURON.bat` (repo root) | One-time setup: Python, packages, shortcuts, tidy folder |
-| `Launch AURON.bat` (repo root) | Silent launch via `pythonw.exe` + `launch_auron.pyw` |
-| `Install Shortcut.bat` (repo root) | Creates the Desktop and Start menu shortcuts |
-| `tools/Launch AURON (debug).bat` | Debug launch — shows errors in a window |
-| `tools/build_zip.py` | Builds `dist/AURON-Windows.zip` with only the three entry points and `Application/` |
+| `AI_PROVIDER_ORDER` | Which AI is tried first, second and so on: `gemini`, `aimlapi`, `xkiro`, `openrouter`, `ollama`, `local_gguf` |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Google Gemini (default `gemini-2.5-flash`). It also turns speech into text. [Get a key](https://aistudio.google.com/apikey) |
+| `XKIRO_API_KEY`, `XKIRO_MODEL` | Xkiro (default `cohere/command-a`) |
+| `AIMLAPI_API_KEY`, `AIMLAPI_MODEL` | AI/ML API |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | OpenRouter. Name a chat model; there is no default |
+| `OLLAMA_MODEL`, `OLLAMA_URL` | Ollama on this computer (default `qwen3:4b-instruct` at `http://127.0.0.1:11434`) |
+| `HF_GGUF_MODEL`, `LLAMA_SERVER_PATH` | A GGUF model file served by llama.cpp |
+| `VISION_PROVIDER_ORDER` | Which service looks at the screen and photos |
+| `NASA_API_KEY` | Picture-of-the-day wallpaper. Works without one at a low limit |
 
-> ⚠️ **Installation Note:** some OS-specific dependencies are not bundled in `requirements.txt`.
-> If you hit a `ModuleNotFoundError`, install the missing package via `pip install <module_name>`
-> for your specific system.
-
----
-
-## 🔑 Environment
-
-AURON's active AI provider is Gemini. Its key can live in `.env` or
-`core/config/api_keys.json` (merged into the environment at boot). Both are encrypted on disk by
-`core/secret_store.py`; read `api_keys.json` with `core.safe_store.read_json`, never `json.loads`.
-
-| Key | Purpose | Get a key |
-|---|---|---|
-| `GEMINI_API_KEY` + `GEMINI_MODEL` | Google Gemini (default `gemini-2.5-flash`) — also drives the voice loop | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
-| `AI_PROVIDER_ORDER` | Order for chat and tool calls; names: `gemini`, `aimlapi`, `xkiro`, `openrouter`, `ollama`, `local_gguf` |
-| `OLLAMA_MODEL`, `OLLAMA_URL` | Local Ollama model (default `qwen3:4b-instruct`) and server (default `http://127.0.0.1:11434`) |
-| `NASA_API_KEY` | Optional key for the NASA picture-of-the-day wallpaper (`DEMO_KEY` is used otherwise) |
-| `XKIRO_API_KEY`, `XKIRO_BASE_URL`, `XKIRO_MODEL` | Xkiro fallback (`https://api.xkiro.com/v1`, `cohere/command-a`, free tier) |
-| `HF_GGUF_MODEL` and `LLAMA_SERVER_PATH` | Optional local GGUF fallback served by llama.cpp |
-
-### Active AI provider
-
-- **Google Gemini** — handles text chat, voice transcription, and spoken replies.
-
-### Local AI with Ollama
+## Local AI with Ollama
 
 AURON can answer and run its tools fully offline through [Ollama](https://ollama.com).
 
@@ -94,27 +54,32 @@ relevant to each request (`OLLAMA_MAX_TOOLS`, default 8). Short commands such as
 "volume up", "play lo-fi on YouTube" or "open Notepad and type hello" skip the
 model entirely and run instantly.
 
-### Everyday tools
+## Tools
 
-These are written for AURON:
+A tool is something the AI can ask AURON to do. They are declared in `core/assistant/tool_declarations.py`,
+and [Architecture](../docs/ARCHITECTURE.md#adding-things) shows how to add one.
 
-- **Globe** (`globe_view`): 3D Earth with places, flight and driving routes, live ISS, earthquakes, nearby places, live flights and weather radar.
-- **Music** (`spotify_controller`): play songs in Chrome or Spotify, pause, skip and volume.
-- **PC diagnostics** (`system_diagnostics`): top RAM and CPU apps, battery, disk space, brightness.
-- **Live info** (`live_info`): internet speed test, crypto and stock prices, live cricket scores.
-- **Workspace snapshots** (`workspace_snapshot`): "save my workspace as study", then "restore study".
-- **Learned rules** (`learned_rules`): say "from now on, ..." or "always ..." and AURON keeps following it.
-- **Window awareness**: AURON knows which app is in front, so "close this" or "summarize this" has a target.
-- **NASA wallpaper** (`nasa_wallpaper`) and instant voice commands for volume, brightness, YouTube and Notepad.
+| Area | Tools |
+|---|---|
+| **Computer** | `open_app`, `app_control`, `computer_control`, `computer_settings`, `desktop_control`, `screen_agent`, `run_command`, `clipboard`, `workspace_snapshot` |
+| **PC health** | `system_status`, `system_diagnostics`, `auron_performance` |
+| **Screen and camera** | `screen_process`, `food_nutrition` |
+| **Web** | `web_search`, `browser_control`, `scrape_web`, `collect_rss`, `flight_finder`, `weather_report`, `live_info` |
+| **Files** | `file_controller`, `file_processor`, `analyze_folder`, `folder_organizer` |
+| **Documents** | `word_document`, `create_pdf`, `create_presentation`, `create_spreadsheet`, `write_content`, `draft_content` |
+| **Messages and accounts** | `send_message`, `read_gmail`, `read_emails`, `telegram_send`, `slack_send`, `discord_send`, `youtube_account`, `instagram_account`, `composio` |
+| **Planning** | `reminder`, `scheduler`, `routines`, `task_manager`, `track_expenses`, `daily_briefing`, `meeting_assistant` |
+| **Memory** | `neural_memory`, `memory`, `session_search`, `quick_notes`, `learned_rules`, `knowledge_galaxy` |
+| **Media** | `spotify_controller`, `youtube_video`, `video_player`, `generate_images`, `nasa_wallpaper` |
+| **3D** | `globe_view`, `design_3d` |
+| **Code** | `project_review`, `project_check`, `code_project`, `build_project`, `website_builder`, `gemini_code` |
+| **Home and games** | `smart_home` (TP-Link Kasa and Atomberg), `game_updater` (Steam and Epic) |
+| **Longer work** | `background_tasks`, `agent_execute` |
+| **AURON itself** | `iris_protocol`, `feature_ingest`, `self_improve`, `pronunciation`, `provider_status` |
 
-### More tools
+Short commands for volume, brightness, YouTube and Notepad skip the AI and run at once.
 
-- **Food calories** (`food_nutrition`): "how many calories are in my food?" looks through the webcam
-  (or a photo file) and estimates calories and macros.
-- **Tidy a folder** (`folder_organizer`): "organize my desktop" previews the moves into Images,
-  Documents, Videos and so on; "organize it" applies them, and "undo that" puts everything back.
-
-### 3D Studio (design by voice)
+## 3D Studio (design by voice)
 
 Say **"Auron, open 3D studio"** (or "design with Auron"). A separate window opens; the orb
 stays as it is. Then talk to it:
@@ -133,7 +98,7 @@ more complex ("group the spheres as eyes", "rename cube1 to body") goes through 
 With the mouse: drag to orbit, scroll to zoom, click to select, **Del** to delete,
 **Ctrl+Z** to undo, **Ctrl+D** to duplicate.
 
-### Iris protocol (self-check and self-repair)
+## Iris protocol (self-check and self-repair)
 
 Say **"do Iris protocol"** or press **CHECK** on the dashboard. AURON checks its config,
 AI providers, every action module, tool wiring, globe assets, memory, voice engines,
@@ -144,7 +109,7 @@ backup and is rolled back if the re-check still fails. Config, memory, tests and
 data are never edited, nothing is committed, and the audit log (secrets redacted) is
 in `Runtime/logs/iris_protocol`.
 
-### Giving AURON a folder
+## Giving AURON a folder
 
 Say **"Auron, I am giving you a folder"** (with a path, or with the path on your clipboard) or
 **"see the folder C:\path and add its features"**. AURON reads the Python files without
@@ -154,50 +119,33 @@ review, and ones blocked by missing packages, plus the folder's license. Say
 are copied into `actions/ingested` and become tools immediately. Packages are never
 installed automatically.
 
-Xero is a separate accounting service, not an AI provider. This checkout does not
-currently include a Xero connector.
+## Memory
 
----
+- **Long-term memory** (`core/neural_memory/`) keeps facts, preferences and past conversations, and finds them by meaning.
+- **Conversation search** (`core/memory/session_search.py`) finds words in everything that was said.
+- **Notes** the AI writes for itself are in `core/memory/memory_tool.py`.
+- **Persona files** in `core/persona/` say who AURON is and how it behaves.
 
-## 🎙️ Real-Time Voice (JARVIS)
+## Background work and routines
 
-- **Live audio conversation** — streaming mic in, streaming speech out, ultra-low latency
-- **Any language** — speaks whatever you speak; dialect is learned silently into your identity
-- **Hybrid input** — seamlessly switch between keyboard typing and voice commands
-- **Visual awareness** — real-time screen processing and webcam vision (`screen_processor`,
-  `hand_gesture_control`)
-
----
-
-## 🧠 Persistent Memory
-
-- **Memory manager** — long-term project, preference, and personal context (`core/memory/memory_manager.py`)
-- **Session search** — full-text search across past conversations (`core/memory/session_search.py`)
-- **Memory tools** — exposed to the model as tools (`memory_tool`, `session_search_tool`) so it can
-  store and recall on its own
-- **Persona files** — `persona/SOUL.md`, `IDENTITY.md`, `USER.md`, `TOOLS.md`, `AGENTS.md`,
-  `HEARTBEAT.md` define who AURON is and how it remembers
-
-## Background Work and Routines
-
-- **Background tasks** — ask AURON to do longer work while the conversation continues. Tasks are
+- **Background tasks**: ask AURON to do longer work while the conversation continues. Tasks are
   checkpointed to local storage, can be listed, stopped, redirected, or resumed after an app restart.
-- **Deep research** — choose the `researcher` agent for multi-source research. It reads pages in full,
+- **Deep research**: choose the `researcher` agent for multi-source research. It reads pages in full,
   checks quoted evidence against fetched page text, reviews for gaps, and saves a cited report in
   `reports/`.
-- **Agent team** — choose the `team` agent (complex multi-step requests use it by themselves). A lead
+- **Agent team**: choose the `team` agent (complex multi-step requests use it by themselves). A lead
   splits the task into steps and gives each to the `analyst`, `general` or `researcher` agent. Code
   checks each result, then a separate checker opens the files and works the figures out again. A pass
   counts only with a quote found in what the checker opened. Failed steps are sent back, then
   replanned; what cannot be completed is reported as not finished. It asks the AI more often than a
   single agent. See [the agent team guide](../docs/AGENT-TEAM.md).
-- **Limits for background agents** — every tool call goes through `core/tool_registry.py`, which checks
+- **Limits for background agents**: every tool call goes through `core/tool_registry.py`, which checks
   the arguments, applies a timeout and logs the call. These agents cannot control the computer, send
   messages, or touch files outside the task's own folder.
-- **Editable agents** — Markdown profiles in `agents/` define the agents and their tools.
-- **Routines and quiet hours** — schedule a spoken reminder, a prompt, or a background task for a
+- **Editable agents**: Markdown profiles in `agents/` define the agents and their tools.
+- **Routines and quiet hours**: schedule a spoken reminder, a prompt, or a background task for a
   time, interval, startup, or quiet period. Set quiet hours by voice; routine state stays local.
-- **Task and routine panels** — task status, results, agent profiles, and routines display in AURON's
+- **Task and routine panels**: task status, results, agent profiles, and routines display in AURON's
   content panel as well as returning to the conversation.
 
 Background tasks use the tool-capable providers in `AI_PROVIDER_ORDER`. To prefer the local GGUF
@@ -205,188 +153,34 @@ server for these jobs, set `AI_PROVIDER_ORDER=local_gguf,gemini,aimlapi,xkiro,op
 and start llama-server on the configured local endpoint first. Function calling on llama.cpp
 requires `--jinja` and a chat template compatible with the model's tool format.
 
-Some modules still come from other projects while they are being rewritten. See
-[THIRD-PARTY-CODE.md](THIRD-PARTY-CODE.md) for the list and their terms before redistributing AURON.
+## Phone remote
 
----
+`dashboard/server.py` is a FastAPI server that uses HTTPS on port 8000, or the next free port up to 8010.
+Pair a phone by scanning the QR code in AURON. The [user guide](../docs/USER-GUIDE.md#step-7-pair-your-phone-remote-control)
+has the steps.
 
-## 🛠️ 46 Built-in Actions
+## Self-improvement
 
-Actions auto-import and register as tools the assistant can call:
-
-| Category | Actions |
+| Part | What it does |
 |---|---|
-| **System & Desktop** | `open_app`, `computer_control`, `computer_settings`, `desktop`, `command_runner`, `clipboard_manager`, `task_manager`, `system_monitor` |
-| **Web & Search** | `web_search`, `web_scraper`, `browser_control`, `youtube_video`, `rss_collector`, `website_builder` |
-| **Files & Docs** | `file_controller`, `file_processor`, `folder_analyzer`, `pdf_tools`, `docx_tools`, `ppt_builder`, `ppt_template_workflow`, `office_builder` |
-| **Productivity** | `reminder`, `scheduler`, `daily_briefing`, `expense_tracker`, `content_drafter`, `content_writer`, `meeting_assistant`, `attention_monitor` |
-| **Communication** | `send_message`, `gmail_reader`, `mail_reader`, `telegram_control`, `discord_control`, `slack_control` |
-| **Dev & Code** | `code_helper`, `dev_agent` (Gemini), `game_updater` |
-| **Life & Media** | `weather_report`, `flight_finder`, `image_generator`, `screen_overlay`, `screen_processor`, `hand_gesture_control` |
-
----
-
-## 🔨 Tool Forge
-
-AURON can **write, test, and install its own tools** at runtime (`dashboard/forge/`, ~6,500 lines):
-
-- **`tools_engine.py`** — dynamic tool loading, execution, manifest management, interactive skills
-- **`tool_creator.py`** — AI code generation pipeline (plan → codegen → validate → preview → install)
-- **`tool_verify.py`** — ephemeral venv verification of forged tools
-- **`tool_build_stream.py`** — streaming build pipeline (codegen → validate → sandbox → QA → preview → install)
-- **`build_pipeline.py`** — shared build/install with pip + runtime verification
-- **`build_ui_qa.py`** — interactive skill UI QA (UI validation, API contract tests, automated review)
-- **`forge_batch.py`** — multi-tool batch orchestration (2–10 tools in parallel)
-
-The forge uses LiteLLM for AI code generation when configured, or falls back to AURON's own
-provider chain.
-
----
-
-## 🐳 Tool Runtime (sandboxed execution)
-
-- `dashboard/tool_runtime/` — a **Dockerized Python sandbox** (port **8090**) that runs forged
-  tools in isolated venvs
-- `runner.py` + FastAPI `server.py` + Python 3.12-slim Dockerfile
-- Mounts `dashboard/custom_tools/` and a persistent tool venv
-
-```bash
-docker compose up tool-runtime -d
-```
-
----
-
-## 🖥️ Dashboard & API
-
-- **FastAPI dashboard** on port **8000** (`dashboard/server.py`) — remote control from a browser
-- **22 forge routes** (`dashboard/forge_router.py`):
-  - Tool plans: create, approve, revise, reject, cancel
-  - Tool management: list, delete
-  - Pip packages: list, uninstall
-  - Batch forge: create, approve, reject, cancel, revise, start build
-  - Skill UI: serve files, execute actions, read/write data
-- **Static UI** — `dashboard/static/skill-sdk.js` (SDK for custom interactive skill iframes),
-  `forge-ui.html` (web chat interface), icons and assets
-
----
-
-## 🧬 Self-Improvement (bounded & verifiable)
-
-| System | What it does |
-|---|---|
-| **Heartbeat** | On a timer, reviews recent activity and rewrites its own memory with durable new facts |
-| **Self-optimizer** | Runs the eval, tweaks its system prompt for the weakest area, keeps the change ONLY if the score improves, else reverts |
-| **Eval harness** | Golden prompts scored automatically; regressions reported (`core/services/eval_harness.py`, `self_eval.py`) |
-| **Experience DB** | Distills reusable strategies from past runs; failures write "avoid" lessons (`core/services/experience_db.py`) |
-| **Curator** | Curates learned knowledge (`core/services/curator.py`) |
-
----
-
-## 🏗️ Architecture
-
-```
-User ⇄ PyQt6 Desktop UI (JarvisUI) · voice (STT ⇄ Gemini live ⇄ TTS)
-          │
-core/ (main.py) ── Gemini ── actions (46) ── memory (persistent)
-          │
-providers/ ── Gemini only (text and vision)
-          │
-Self-improvement ── heartbeat · self-optimize · eval harness · experience DB · curator
-          │
-Tool Forge (dashboard/forge) ── tool_creator · tool_verify · tool_build_stream · forge_batch
-          │
-Tool Runtime (Docker, :8090) ── sandboxed venv execution of forged tools
-          │
-Dashboard (FastAPI, :8000) ── 22 forge routes · skill UI · remote control
-```
-
----
-
-## 🗺️ Project Structure
-
-```
-AURON/
-├── core/                    # The brain — entry point, agents, memory, providers, services
-│   ├── main.py              # Entry point — start-up, commands, tool routing
-│   ├── assistant/           # The assistant's parts — speech, listening, chat, background, tool list
-│   ├── ui.py                # JarvisUI — PyQt6 desktop interface
-│   ├── discord_bot.py       # Discord channel
-│   ├── or_client.py         # OpenRouter client
-│   ├── updater.py           # Self-update logic
-│   ├── providers/           # Gemini is the active provider
-│   │   ├── manager.py       # Racing + failover + caching
-│   │   ├── base.py          # Abstract provider
-│   │   ├── gemini.py        # Google Gemini (text and vision)
-│   ├── memory/              # memory_manager, memory_tool, session_search
-│   ├── persona/             # SOUL · IDENTITY · USER · TOOLS · AGENTS · HEARTBEAT
-│   ├── agent/               # planner, executor, task_queue, error_handler
-│   ├── services/            # heartbeat, self_optimize, self_eval, eval_harness, curator…
-│   ├── auth/ · config/ · plugins/ · data/   # auth, secrets (never committed), plugins, runtime data
-├── actions/                 # 46 built-in tools (web, files, system, comms, dev…)
-├── dashboard/               # Web control + forge + sandboxed tool runtime
-│   ├── server.py            # FastAPI dashboard (port 8000)
-│   ├── forge_router.py      # 22 forge routes
-│   ├── forge/               # Tool Forge — tool_creator, tool_verify, build_pipeline…
-│   ├── tool_runtime/        # Docker sandbox — runner.py, server.py, Dockerfile
-│   ├── custom_tools/        # Forged & installed tools
-│   └── staging/             # Forge verification scratch
-└── smart_home/              # Smart device manager (Kasa, Atomberg)
-```
-
----
-
-## 🏠 Smart Home
-
-- `smart_home/` — controls TP-Link Kasa devices (python-kasa) and Atomberg fans. The other listed brands are samples that switch nothing real
-- `smart_device_manager.py`, `storage.py`, `service.py`
-
----
-
-## 🔐 Safety & Privacy
-
-- **Secrets never committed** — `.env`, `core/config/api_keys.json`,
-  `core/config/firebase_config.json`, `core/config/smart_home.key`, and certs are all gitignored
-- **Local-first memory** — your data, `core/data/`, and `core/memory/` stay on your machine
-- **Personal & non-commercial** — see the license below
-
----
-
-## 🐍 Requirements
-
-See `requirements.txt`. Highlights:
-- **Voice:** google-genai, sounddevice, pyaudio, edge-tts, miniaudio
-- **UI:** PyQt6
-- **Vision/control:** playwright, pyautogui, opencv-python, mss, mediapipe
-- **Docs:** python-docx, python-pptx, openpyxl, reportlab, pdf (playwright)
-- **Web:** requests, beautifulsoup4, duckduckgo-search, feedparser, google-api-python-client
-- **Backend:** fastapi, uvicorn, httpx, discord.py, slack_sdk, python-kasa
-- **System:** psutil, pyperclip, pygetwindow, send2trash, qrcode[pil], cryptography
-
----
-
-## ⚠️ License
-
-Personal and non-commercial use only.
-Licensed under **[Creative Commons BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)**.
-This covers Yuvan's own work; code from other projects is credited in `NOTICE.md` and `THIRD-PARTY-CODE.md`.
-
----
-
-<div align="center">
-
-**Built with ⚡ by Yuvan** — *a real-time voice AI that can hear, see, understand, and control your computer.*
-
-</div>
-
+| `core/self_improve/` | Proposes a change to AURON's own code and shows it to you before anything is applied |
+| `core/services/heartbeat.py` | Reviews recent conversations now and then and notes lasting facts |
+| `core/services/eval_harness.py` | Scores answers to a fixed set of prompts |
+| `core/services/self_optimize.py` | Tries one change to its own instructions and keeps it only if the score goes up |
 
 ## User profile and first-run onboarding
 
 Who AURON is talking to lives in `core/persona/user_profile.json` (git-ignored; `user_profile.example.json` shows the format). It is loaded by `core/user_profile.py`, which feeds the system prompt (`prompt_block()`: name, location, hobbies, news interests and the chosen personality), spoken greetings and the HUD. `personalize()` swaps the original owner's name in the built-in persona files, tool descriptions and canned replies for the current user's name.
 
-When that file is missing (a fresh clone), `core/ui.py` shows `core/onboarding_ui.py` after face unlock: API keys → Ollama → about you → personality → security → summary. The saving logic is in `core/onboarding.py` (Gemini key → `core/config/api_keys.json`; other keys and `HOME_CITY` → `.env`). Settings → Profile → **Reset onboarding** moves the profile to `user_profile.backup.json` and runs it again with answers prefilled. Set `AURON_SKIP_ONBOARDING=1` to bypass it. Tests: `core/tests/test_onboarding.py`.
+When that file is missing (a fresh clone), `core/ui/` shows `core/onboarding_ui.py` after face unlock: API keys → Ollama → about you → personality → security → summary. The saving logic is in `core/onboarding.py` (Gemini key → `core/config/api_keys.json`; other keys and `HOME_CITY` → `.env`). Settings → Profile → **Reset onboarding** moves the profile to `user_profile.backup.json` and runs it again with answers prefilled. Set `AURON_SKIP_ONBOARDING=1` to bypass it. Tests: `core/tests/test_onboarding.py`.
 
-## V1.0 performance notes
+## Performance notes
 
 - **Knowledge Galaxy**: note linking no longer runs one giant regex per note; titles are pre-filtered by their words and each note's lowercase text, word set and wikilinks are cached. Scanning 2,000 notes went from ~16 s to ~2.8 s, adding a note ("remember that…") from ~160 ms to ~18 ms, and ranking uses an inverted index. The notes index is built in the background after AURON starts, and the window now loads while the index is built.
 - **Galaxy rendering**: rendering pauses when the window is hidden, the layout settles sooner, node meshes use half the triangles and pixel ratio is capped at 1.5.
 - **3D Studio**: renders only when the camera or scene changes (idle CPU dropped from ~100% of a core to ~1%), primitive geometry is built once and shared, and pixel ratio is capped at 1.5.
+
+## Borrowed code
+
+Some modules come from other projects while they are being rewritten. Read
+[THIRD-PARTY-CODE.md](THIRD-PARTY-CODE.md) for the list and the terms before you redistribute AURON.

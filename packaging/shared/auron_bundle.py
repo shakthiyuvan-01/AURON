@@ -19,7 +19,7 @@ APP = ROOT / "Application"
 # hidden import (so PyInstaller finds their dependencies) and copied as data.
 CODE_DIRS = ["core", "actions", "agents", "plugins", "smart_home",
              "memory", "dashboard"]
-TOP_LEVEL_MODULES = ["smart_home_page", "snake_game"]
+TOP_LEVEL_MODULES = ["smart_home_page"]
 
 # Never ship these (secrets, per-user data, dev-only or unrelated sub-projects).
 SKIP_DIRS = {"__pycache__", ".venv", "venv", "node_modules", ".next", "tests",

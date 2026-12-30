@@ -9,7 +9,7 @@ rewritten in AURON's own modules, names and UI; no file was copied.
 
 | ULTRON source | AURON result | What it adds |
 |---|---|---|
-| `actions/computer_settings.py` sound section | `actions/computer_settings.py` | Mute and unmute set a state instead of toggling, Windows volume read/set through the endpoint scalar on old and new pycaw, volume up/down by a given amount, system media keys (play/pause, next, previous, stop), undo of mute state |
+| `actions/computer_settings.py` sound section | `core/sound.py`, `actions/computer_settings.py` | Mute and unmute set a state instead of toggling, Windows volume read/set through the endpoint scalar on old and new pycaw, volume up/down by a given amount, system media keys (play/pause, next, previous, stop), undo of mute state |
 | `core/hotkey.py` | `core/push_to_talk.py`, Settings > Audio | Hold-to-talk key; releasing ends the utterance at once |
 | `core/speech_text.py` (pronunciation overrides) | `core/pronunciation.py`, `actions/pronunciation.py` | Voice-taught pronunciations applied to every TTS engine (ULTRON's version was Kokoro phoneme-only) |
 | `actions/video_player.py` + HUD video surface in `gui/window.py` | `actions/video_player.py`, `core/video_window.py` | AURON Player window: local files, links, YouTube via yt-dlp, voice control |
@@ -34,5 +34,5 @@ Edge and ElevenLabs voices, faster-whisper STT.
   own provider manager and voice engines; candidates for a later pass.
 - `core/echo.py`: AURON's `voice_activity.py` already handles barge-in echo.
 - `actions/dev_agent.py` build/improve jobs: AURON covers this with
-  `claude_code_bridge.py` and `code_project.py`.
+  `code_project.py`.
 - `ULTRON LOCAL/`: an older offline copy of the same project.

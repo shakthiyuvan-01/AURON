@@ -8,6 +8,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
+from core import telemetry
 from core.ui.buttons import _IconButton
 from core.ui.drawing import _font
 from core.ui.icons import icon_pm
@@ -51,6 +52,15 @@ class HeaderFooter:
             "proc": f"{proc_count}", "up_text": up_text, "up_pct": up_pct,
         })
 
+        reply, memory = telemetry.last_reply(), telemetry.memory_mb()
+        if reply is not None:
+            text = f"{reply * 1000:.0f} ms" if reply < 1 else f"{reply:.1f} s"
+            self._header_cards["LAST REPLY"].set_value(text)
+            self._reply_pill.setText(f"LAST REPLY  {text}")
+        if memory:
+            self._header_cards["AURON MEMORY"].set_value(
+                f"{memory:.0f} MB" if memory < 1000 else f"{memory / 1024:.1f} GB")
+
     # ── Header ──────────────────────────────────────────────────────────────
 
     def _build_header(self) -> QWidget:
@@ -85,8 +95,8 @@ class HeaderFooter:
         self._header_cards = {}
         for icon, label, value in [
             ("sparkles", "AI MODEL", "Gemini"),
-            ("zap",      "LATENCY",  "12ms"),
-            ("database", "CONTEXT",  "2.1GB"),
+            ("zap",      "LAST REPLY", "--"),
+            ("database", "AURON MEMORY", "--"),
             ("waveform", "VOICE",    "Iris"),
         ]:
             card = _HeaderCard(icon, label, value)
@@ -146,7 +156,8 @@ class HeaderFooter:
         dot.setPixmap(icon_pm("circle", C.GREEN, 7))
         lay.addWidget(dot)
         lay.addWidget(_pill("ACTIVE", C.GREEN))
-        lay.addWidget(_pill("12ms", C.BLUE))
+        self._reply_pill = _pill("", C.BLUE)
+        lay.addWidget(self._reply_pill)
         lay.addStretch()
 
         ver = QLabel("AURON  V1.0")

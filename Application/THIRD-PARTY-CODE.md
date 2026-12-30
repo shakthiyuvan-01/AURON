@@ -21,7 +21,6 @@ Creative Commons Attribution-NonCommercial 4.0 (copy in `MARK-LVII-LICENSE.txt`)
 - `core/code_checks.py`
 - `core/config/__init__.py`
 - `core/confirm.py`
-- `core/installer.py`
 - `core/lazyimport.py`
 - `core/llm_client.py`
 - `core/outcome.py`
@@ -31,7 +30,6 @@ Creative Commons Attribution-NonCommercial 4.0 (copy in `MARK-LVII-LICENSE.txt`)
 - `core/routines/rules.py`
 - `core/screenact.py`
 - `core/screenview.py`
-- `core/stt.py`
 - `core/tasks/__init__.py`
 - `core/tasks/agents.py`
 - `core/tasks/brain.py`
@@ -56,7 +54,6 @@ Same author and series as Mark-LVII; check its terms before redistributing.
 - `core/config_manager.py`
 - `core/memory/config_manager.py`
 - `core/plugin_loader.py`
-- `core/wake_word.py`
 - `dashboard/server.py`
 - `dashboard/static/app.html`
 
@@ -73,13 +70,11 @@ See that project's license. Its trademark notice forbids presenting a fork as an
 - `core/gesture_utils.py`
 - `core/memory/memory_manager.py`
 - `core/services/workspace_store.py`
-- `smart_home_page.py`
 
 ## Brahma Sol by titechprabhasolutions
 
 `LICENSE` says GPL-3.0, its README says personal use only; `TRADEMARK.md` restricts rebranded forks.
 
-- `actions/computer_settings.py`
 - `actions/docx_tools.py`
 - `actions/meeting_assistant.py`
 - `actions/ppt_builder.py`

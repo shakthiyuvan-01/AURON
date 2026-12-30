@@ -115,4 +115,4 @@ $setup = Join-Path $Target 'Setup AURON.bat'
 Say ''
 Say "AURON is installed in $Target" Green
 Say 'Start it from the AURON icon on your Desktop.' Green
-Say 'If Windows still blocks something, see "Smart App Control" in the README troubleshooting.' Gray
+Say 'If Windows still blocks something, see "Smart App Control" in docs\USER-GUIDE.md, Troubleshooting.' Gray

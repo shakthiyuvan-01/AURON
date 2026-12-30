@@ -42,6 +42,12 @@ python Application/tools/try_agent_team.py --inject-error
 The last one spoils the first file an agent saves, so you can see whether the checker notices. The
 script uses the AI providers AURON is set up with and works in a new folder of its own.
 
+![Replay of a real run in which a wrong total was planted in the saved report: the checker works the total out again, sends the report back, and the corrected one passes](images/agent-team/planted-error.gif)
+
+*A replay of a real run with `--inject-error`, 13 times faster. The script changed the total from 21780
+to 22780 as the report was saved. The checker was not told. It worked the total out from the original
+data, sent the report back, and passed the corrected one.*
+
 In the app, complex requests with several parts go to the team, or ask for it: *"Give this to the
 team: ..."*. You can ask how it is going, add an instruction, or stop it and keep what is finished.
 
@@ -50,6 +56,7 @@ team: ..."*. You can ask how it is going, add an instruction, or stop it and kee
 | Rule | Why |
 |---|---|
 | A plan must name real agents, have no circular steps, and use only checks code can run. | A model's plan is a proposal. |
+| A plan's check may not ask for a figure or phrase that is not in the task or the step's instructions. | A lead tends to guess the answer, and correct work would fail. |
 | A pass needs a quote, and the quote must be found in what the checker itself opened. | A checker can also be careless. |
 | Every file a step saved must have been opened before that step passes. | A sum can be right and the file wrong. |
 | No step can change a file that belongs to a finished or running step. | Checked work stays as it was checked. |

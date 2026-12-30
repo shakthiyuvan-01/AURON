@@ -42,7 +42,7 @@ class MainWindow(
 
     def __init__(self, face_path: str):
         super().__init__()
-        self.setWindowTitle("I.R.A — V1.0")
+        self.setWindowTitle("AURON")
         self.setMinimumSize(_MIN_W, _MIN_H)
         self.resize(_DEFAULT_W, _DEFAULT_H)
 

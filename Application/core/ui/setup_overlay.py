@@ -45,7 +45,7 @@ class SetupOverlay(QWidget):
             return w
 
         layout.addWidget(_lbl("INITIALISATION REQUIRED", 13, True))
-        layout.addWidget(_lbl("Configure I.R.A. before first boot.", 9, color=C.PRI_DIM))
+        layout.addWidget(_lbl("Set up AURON before the first start.", 9, color=C.PRI_DIM))
         layout.addSpacing(6)
 
         sep = QFrame(); sep.setFrameShape(QFrame.Shape.HLine)
