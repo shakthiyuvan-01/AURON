@@ -55,6 +55,7 @@ STEP_ROUNDS = 14              # model turns one agent gets for one attempt
 CHECK_ROUNDS = 12
 _CONTEXT = 6_000              # characters of another agent's work shown to an agent
 _MIN_QUOTE = 4
+_FAIL_RE = re.compile(r"\W*verdict\W+fail(ed)?\b", re.I)
 WHOLE = "(whole)"             # not a valid step id, so no step can be called this
 
 VERDICT_DECL = {
@@ -547,6 +548,12 @@ from what you opened.""")
             calls = reply.get("calls") or []
             turns.append({"role": "model", "text": reply.get("text") or "", "calls": calls})
             if not calls:
+                if _FAIL_RE.match(reply.get("text") or ""):
+                    # Small models often write the verdict out. A fail claims nothing
+                    # that needs evidence, so it counts; a pass has to be submitted.
+                    self.store.save_turns(self.tid, turns, key)
+                    said = _line(re.sub(r"[*_#`]+", "", reply["text"]), 600)
+                    return {"verdict": "fail", "by": "agent", "reason": said, "problems": [], "evidence": []}
                 turns.append({"role": "user", "text": "Give your verdict by calling submit_verdict."})
                 self.store.save_turns(self.tid, turns, key)
                 continue

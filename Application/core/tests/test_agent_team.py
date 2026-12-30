@@ -241,6 +241,18 @@ def test_a_pass_without_real_evidence_does_not_count(team, evidence, opens):
     assert "Not finished" in task["error"]
 
 
+def test_a_verdict_in_plain_words_can_fail_work_but_never_pass_it(team):
+    def check(turns):
+        text = results(turns, "read_file")
+        if not text:
+            return use(("read_file", {"path": "files/totals.md"}))
+        return say("**verdict:** fail\nThe total is 2450." if "9999" in text[0] else "verdict: pass\nTotal: 2450")
+    model = Model([step("totals")], writer(total="9999"), check=check)
+    _, task = team(model)
+    assert "The total is 2450." in [p for phase, p in model.prompts if phase == "WORK" and "WAS SENT BACK" in p][0]
+    assert task["status"] == "failed"              # put right, but no pass was ever submitted
+
+
 def test_every_saved_file_must_be_opened_before_a_pass(team):
     def work(sid, turns, attempt):
         if len(turns) == 1:
