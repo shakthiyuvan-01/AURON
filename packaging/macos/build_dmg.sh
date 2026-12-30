@@ -5,8 +5,8 @@
 # requires to run at all; macOS then warns once that AURON is from an
 # unidentified developer (right-click > Open, or the install line, gets past it).
 #
-# With these environment variables set (GitHub repository secrets), the app is
-# signed with a Developer ID and the dmg is notarized, so no warning appears:
+# With these environment variables set, the app is signed with a Developer ID
+# and the dmg is notarized, so no warning appears (docs/RELEASING.md):
 #   MACOS_SIGN_IDENTITY   e.g. "Developer ID Application: Your Name (TEAMID)"
 #                         (the certificate must already be in the keychain)
 #   MACOS_NOTARY_APPLE_ID, MACOS_NOTARY_PASSWORD, MACOS_NOTARY_TEAM_ID
@@ -19,10 +19,7 @@ DMG="dist/AURON.dmg"
 
 IDENTITY="${MACOS_SIGN_IDENTITY:--}"
 echo "Signing AURON.app with identity: $IDENTITY"
-codesign --force --deep --timestamp=none --options runtime \
-  --entitlements packaging/macos/entitlements.plist \
-  --sign "$IDENTITY" "$APP"
-codesign --verify --deep --strict "$APP"
+python3 packaging/macos/sign_app.py "$APP" "$IDENTITY"
 
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
@@ -45,11 +42,21 @@ done
 if [ "$IDENTITY" != "-" ]; then
   codesign --force --timestamp --sign "$IDENTITY" "$DMG"
   if [ -n "${MACOS_NOTARY_APPLE_ID:-}" ]; then
-    xcrun notarytool submit "$DMG" --wait \
-      --apple-id "$MACOS_NOTARY_APPLE_ID" \
-      --password "$MACOS_NOTARY_PASSWORD" \
-      --team-id "$MACOS_NOTARY_TEAM_ID"
+    login=(--apple-id "$MACOS_NOTARY_APPLE_ID" --password "$MACOS_NOTARY_PASSWORD"
+           --team-id "$MACOS_NOTARY_TEAM_ID")
+    result="$(xcrun notarytool submit "$DMG" --wait --output-format json "${login[@]}" || true)"
+    echo "$result"
+    field() { printf '%s' "$result" | python3 -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1],""))' "$1"; }
+    if [ "$(field status)" != "Accepted" ]; then
+      # Apple's log names each file it rejected and why.
+      xcrun notarytool log "$(field id)" "${login[@]}" || true
+      echo "Apple did not notarize AURON.dmg" >&2
+      exit 1
+    fi
     xcrun stapler staple "$DMG"
+    spctl --assess --type open --context context:primary-signature --verbose "$DMG"
+  else
+    echo "::warning::AURON.dmg is signed but not notarized: macOS will still warn. Add the MACOS_NOTARY_* secrets."
   fi
 fi
 ls -lh "$DMG"

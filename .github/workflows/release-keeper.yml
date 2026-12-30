@@ -1,0 +1,49 @@
+# Makes sure every release gets its Mac app (packaging/release/release.py keep).
+#
+# GitHub drops a Mac job after ~15 minutes when it has no free Mac machine. This
+# runs on Linux, notices the newest release has no AURON.dmg, and starts the Mac
+# build again until it lands. It also marks a finished release as the latest one
+# if the Mac build could not.
+#
+# To publish a release without its Mac app (an urgent Windows fix): Actions tab
+# -> Release keeper -> Run workflow, and fill in its tag.
+name: Release keeper
+
+on:
+  workflow_run:
+    workflows: ["Build macOS app"]
+    types: [completed]
+  schedule:
+    - cron: "11,41 * * * *"
+  workflow_dispatch:
+    inputs:
+      publish_without_mac:
+        description: "Make this release the latest without a Mac app, e.g. build-84"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  actions: write      # starts build-macos.yml
+
+concurrency:
+  group: release-keeper
+
+jobs:
+  keep:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PUBLISH: ${{ inputs.publish_without_mac }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - run: |
+          if [ -n "$PUBLISH" ]; then
+            python3 packaging/release/release.py promote "$PUBLISH" --without-mac
+          else
+            python3 packaging/release/release.py keep
+          fi

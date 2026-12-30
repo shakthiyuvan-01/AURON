@@ -30,9 +30,8 @@ if (-not (Test-Path "$Venv\Scripts\python.exe")) {
 $Py = "$Venv\Scripts\python.exe"
 
 if (-not $SkipInstall) {
-    & $Py -m pip install --upgrade pip wheel
-    & $Py -m pip install -r Application\requirements.txt
-    & $Py -m pip install -r packaging\windows\requirements-build.txt
+    & $Py -m pip install --require-hashes -r packaging\requirements.lock
+    if ($LASTEXITCODE -ne 0) { throw "Installing the packages failed" }
 }
 
 & $Py packaging\windows\fetch_models.py
