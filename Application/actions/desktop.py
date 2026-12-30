@@ -270,7 +270,9 @@ def set_wallpaper(image_path: str) -> str:
             if path.suffix.lower() in {".webp", ".png"}:
                 try:
                     from PIL import Image
-                    bmp_path = Path(tempfile.mktemp(suffix=".bmp"))
+                    fd, name = tempfile.mkstemp(suffix=".bmp")
+                    os.close(fd)
+                    bmp_path = Path(name)
                     Image.open(path).convert("RGB").save(bmp_path, "BMP")
                     path = bmp_path
                 except ImportError:
@@ -279,9 +281,10 @@ def set_wallpaper(image_path: str) -> str:
             return f"Wallpaper set: {path.name}"
 
         elif _OS == "Darwin":
+            from core.mac_support import _as_string
             script = (
-                f'tell application "System Events" to tell every desktop to '
-                f'set picture to POSIX file "{path}"'
+                'tell application "System Events" to tell every desktop to '
+                f'set picture to POSIX file {_as_string(str(path))}'
             )
             subprocess.run(["osascript", "-e", script], capture_output=True)
             return f"Wallpaper set: {path.name}"
@@ -308,7 +311,7 @@ for (var i = 0; i < allDesktops.length; i++) {{
     d = allDesktops[i];
     d.wallpaperPlugin = "org.kde.image";
     d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
-    d.writeConfig("Image", "file://{path}");
+    d.writeConfig("Image", {json.dumps(uri)});
 }}
 """
                 subprocess.run(
@@ -344,9 +347,12 @@ for (var i = 0; i < allDesktops.length; i++) {{
 def set_wallpaper_from_url(url: str) -> str:
     try:
         import urllib.request
-        suffix = Path(url.split("?")[0]).suffix or ".jpg"
-        tmp    = Path(tempfile.mktemp(suffix=suffix))
-        urllib.request.urlretrieve(url, str(tmp))
+        if not url.lower().startswith(("https://", "http://")):
+            return "I can only download a wallpaper from a web address."
+        fd, name = tempfile.mkstemp(suffix=Path(url.split("?")[0]).suffix or ".jpg")
+        os.close(fd)
+        tmp = Path(name)
+        urllib.request.urlretrieve(url, str(tmp))  # web addresses only, checked above  # nosec B310  # nosemgrep: dynamic-urllib-use-detected
         result = set_wallpaper(str(tmp))
         try:
             tmp.unlink()

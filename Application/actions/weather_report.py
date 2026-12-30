@@ -47,7 +47,7 @@ def _get(url: str, params: dict) -> dict:
     except Exception:
         ssl_ctx = None
     req = urllib.request.Request(full, headers=_HEADERS)
-    with urllib.request.urlopen(req, timeout=_TIMEOUT, context=ssl_ctx) as resp:
+    with urllib.request.urlopen(req, timeout=_TIMEOUT, context=ssl_ctx) as resp:  # callers pass fixed https addresses  # nosec B310  # nosemgrep: dynamic-urllib-use-detected
         return json.loads(resp.read().decode("utf-8"))
 
 

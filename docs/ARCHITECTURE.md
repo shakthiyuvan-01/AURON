@@ -22,7 +22,9 @@ How AURON (Autonomous Unified Reasoning Operating Network) is put together, for 
 | `core/tts.py`, `core/audio_devices.py` | Voices, playback and microphones |
 | `core/neural_memory/`, `core/memory/` | Long-term memory found by meaning; notes, chat log and its search |
 | `core/companion/` | Tone, mood and when to speak first |
-| `core/tasks/` | Background tasks that are saved after every round and resume after a restart |
+| `core/tasks/` | Background tasks that are saved after every round and resume after a restart, and the [agent team](AGENT-TEAM.md) |
+| `core/tool_registry.py` | Checks, times and logs every tool call of a background agent |
+| `core/tool_arguments.py` | Fits what the AI sends to the types a tool declares, or refuses it |
 | `core/routines/` | Things that happen at a time or an event |
 | `core/task_agent.py`, `core/screenact.py` | Doing a list of steps on screen: look, act, look again |
 | `core/self_improve/`, `core/services/` | Proposing changes to AURON's own code, and periodic self-checks |

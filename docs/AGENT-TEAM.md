@@ -1,0 +1,122 @@
+# The agent team
+
+AURON (Autonomous Unified Reasoning Operating Network) can hand a task to a small team instead of a
+single agent. A **lead** plans it, **specialists** do the steps, and a **checker** that did none of
+the work confirms each result. Code, not a prompt, decides what counts as done.
+
+![Replay of a real run: the analyst says it is done without saving the report, code sends it back, the second attempt saves it, and the checker confirms the figures](images/agent-team/real-run.gif)
+
+*A replay of a real run, 15 times faster. The model is Qwen3 4B on a 4-core computer with no cloud AI.
+At 02:31 the analyst reported back without saving the file. Code noticed and sent it back, and the
+second attempt was checked and passed.*
+
+```mermaid
+flowchart TD
+    U([Your task]) --> P[Lead<br/>plans the steps]
+    P --> V{Plan valid?<br/>checked by code}
+    V -- "no, with reasons" --> P
+    V -- yes --> S[Specialists<br/>up to 2 steps at once]
+    S --> C{Step's checks<br/>run by code}
+    C -- fail --> R{Tries left?}
+    C -- pass --> K{Checker<br/>opens files, redoes the sums}
+    K -- fail --> R
+    R -- yes, with reasons --> S
+    R -- no --> L{Replans left?}
+    L -- yes --> P
+    L -- no --> F([Ends as not finished<br/>checked parts are kept])
+    K -- "pass, with evidence" --> N{More steps?}
+    N -- yes --> S
+    N -- no --> W{Whole task<br/>checked again}
+    W -- gaps --> L
+    W -- pass --> D([Report, with how<br/>each part was checked])
+```
+
+## Try it
+
+```
+python Application/tools/try_agent_team.py
+python Application/tools/try_agent_team.py "Compare the two price lists" --file a.csv --file b.csv
+python Application/tools/try_agent_team.py --inject-error
+```
+
+The last one spoils the first file an agent saves, so you can see whether the checker notices. The
+script uses the AI providers AURON is set up with and works in a new folder of its own.
+
+In the app, complex requests with several parts go to the team, or ask for it: *"Give this to the
+team: ..."*. You can ask how it is going, add an instruction, or stop it and keep what is finished.
+
+## What code decides
+
+| Rule | Why |
+|---|---|
+| A plan must name real agents, have no circular steps, and use only checks code can run. | A model's plan is a proposal. |
+| A pass needs a quote, and the quote must be found in what the checker itself opened. | A checker can also be careless. |
+| Every file a step saved must have been opened before that step passes. | A sum can be right and the file wrong. |
+| No step can change a file that belongs to a finished or running step. | Checked work stays as it was checked. |
+| A summary with a figure that is in none of the checked results is rejected. | Models slip when they rewrite. |
+| Sums come from `table_query` and `calculate`, never from the model. | Models are poor at arithmetic. |
+| Running out of time, tries or plans ends the task as **failed**. | Unfinished work is never called done. |
+
+Limits: 6 steps in a plan, 3 tries for each step, 2 replans, 20 minutes and 90 AI calls for each task.
+
+## The agents
+
+Each agent is a Markdown file in `Application/agents/`: a short header, then instructions.
+
+| Agent | Does | Tools |
+|---|---|---|
+| `team` | Plans, replans and writes the final answer | None while planning |
+| `analyst` | Works from your files | Read, query tables, calculate, notes, save |
+| `general` | Drafts, organises, prepares files | Web, read, notes, save |
+| `researcher` | Reads sources on the web | Web, files |
+| `verifier` | Checks the others | Read, query tables, calculate. It cannot write. |
+
+To add a specialist, add a file like this. The lead sees its description and starts using it.
+
+```
+---
+name: translator
+title: Translator
+description: Translates documents and keeps their layout.
+tools: read_file, write_file
+---
+Translate the whole document. Keep names, numbers and headings as they are.
+```
+
+## The tool registry
+
+Every tool call made by a background agent goes through `Application/core/tool_registry.py`. It checks
+the arguments, applies a timeout, retries only tools that change nothing, and writes a line to the
+task's `tool_log.jsonl`, with secrets hidden.
+
+| Risk | Means | Runs |
+|---|---|---|
+| `read` | Changes nothing | Always |
+| `workspace` | Writes inside the task's own folder | Always |
+| `act` | Reaches the computer or the outside world | Only with approval |
+
+A tool that does not state its risk counts as `act`. Background agents have no way to give approval, so
+they cannot control the computer, send messages or run commands, whatever a web page or file tells them.
+
+## After a restart
+
+The plan, each step's state and every agent's conversation are saved as they change. If AURON closes
+in the middle, the task carries on from the step it was in. If the AI's quota runs out, the task waits
+and then continues.
+
+## Where the code is
+
+| File | Holds |
+|---|---|
+| `core/tasks/orchestrator.py` | The team: plan, do, check, repair, report |
+| `core/tasks/plan.py` | Plan validation and the checks code runs |
+| `core/tasks/engine.py` | Scheduling, budgets, saving and resuming, for every background task |
+| `core/tasks/tools.py`, `core/tasks/data.py` | The agents' tools, and exact arithmetic on tables |
+| `core/tests/test_agent_team.py` | End-to-end tests; only the AI model is replaced |
+| `core/tests/test_tool_registry.py` | Arguments, permissions, timeouts, logging |
+
+## Limits today
+
+- The live voice tools do not go through the registry yet.
+- The checker is an AI model too. It can miss mistakes that neither the code checks nor a sum reveals.
+- A team makes more AI calls than a single agent, so it uses more of your quota.

@@ -1,0 +1,178 @@
+"""core/tasks/plan.py — a team's plan, and the checks a finished step must pass.
+
+A plan comes from a model, so it is treated as a proposal: `parse_plan` accepts
+it only when every step names a real agent, dependencies exist and do not go in
+circles, and every check is one the code below can run. What is wrong comes back
+as sentences the planner can act on.
+
+    {"steps": [{"id": "totals", "agent": "analyst", "title": "...",
+                "instructions": "...", "expected": "...", "depends_on": [],
+                "checks": [{"kind": "file_contains", "path": "report.md", "text": "Total"}]}]}
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from core.tasks import data
+
+MAX_STEPS = 6
+MAX_CHECKS = 6
+_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,23}$")
+
+# kind: (needs a path, needs a value, how the planner is told about it)
+CHECKS = {
+    "file_exists": (True, False, "the file was written and is not empty"),
+    "file_contains": (True, True, "the file contains this text"),
+    "min_words": (True, True, "the file has at least this many words"),
+    "min_rows": (True, True, "the CSV file has at least this many rows"),
+    "has_columns": (True, True, "the CSV file has these columns, separated by commas"),
+    "valid_json": (True, False, "the file is valid JSON"),
+    "result_contains": (False, True, "the agent's written answer contains this text"),
+}
+
+
+def flatten(text: str) -> str:
+    """Text for comparing: case, spacing and thousands separators do not matter."""
+    text = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", str(text or ""))
+    return " ".join(text.casefold().split())
+
+
+def _check(raw, where: str, problems: list[str]) -> dict | None:
+    if not isinstance(raw, dict) or raw.get("kind") not in CHECKS:
+        problems.append(f"{where}: a check's kind must be one of {', '.join(CHECKS)}")
+        return None
+    needs_path, needs_value, _ = CHECKS[raw["kind"]]
+    out = {"kind": raw["kind"]}
+    if needs_path:
+        path = str(raw.get("path") or "").strip().replace("\\", "/").removeprefix("files/")
+        if not path or path.startswith(("/", "~")) or ".." in path.split("/") or ":" in path:
+            problems.append(f"{where}: check {raw['kind']} needs a path, as a plain file name")
+            return None
+        out["path"] = path
+    if needs_value:
+        value = raw.get("text", raw.get("value"))
+        if isinstance(value, list):
+            value = ", ".join(map(str, value))
+        value = str(value if value is not None else "").strip()
+        if not value or (raw["kind"].startswith("min_") and not value.isdigit()):
+            problems.append(f"{where}: check {raw['kind']} needs a "
+                            + ("whole number" if raw["kind"].startswith("min_") else "text") + " in \"text\"")
+            return None
+        out["text"] = value[:300]
+    return out
+
+
+def parse_plan(raw, agents, finished=(), used_ids=()) -> tuple[list[dict], list[str]]:
+    """(steps, problems). `finished` are ids a step may depend on; `used_ids` may
+    not be given to a new step. Steps are usable only when problems is empty."""
+    problems: list[str] = []
+    items = raw.get("steps") if isinstance(raw, dict) else None
+    if not isinstance(items, list) or not items:
+        return [], ["the reply must be a JSON object with a non-empty \"steps\" list"]
+    if len(items) > MAX_STEPS:
+        problems.append(f"use at most {MAX_STEPS} steps")
+    steps: list[dict] = []
+    ids: set[str] = set()
+    for n, item in enumerate(items[:MAX_STEPS], 1):
+        if not isinstance(item, dict):
+            problems.append(f"step {n} is not an object")
+            continue
+        sid = str(item.get("id") or f"s{n}").strip().lower()
+        where = f"step {sid}"
+        if not _ID_RE.match(sid):
+            problems.append(f"step {n}: id must be short, lowercase letters, digits, - or _")
+        if sid in ids or sid in used_ids:
+            problems.append(f"{where}: that id is already used; pick another")
+        ids.add(sid)
+        agent = str(item.get("agent") or "").strip().lower()
+        if agent not in agents:
+            problems.append(f"{where}: there is no agent {agent!r}; choose from {', '.join(agents)}")
+        instructions = str(item.get("instructions") or "").strip()
+        if not instructions:
+            problems.append(f"{where}: instructions are empty")
+        depends = item.get("depends_on") or []
+        if not isinstance(depends, list):
+            depends = [depends]
+        checks = [c for c in (_check(c, where, problems) for c in (item.get("checks") or [])[:MAX_CHECKS]) if c]
+        steps.append({"id": sid, "agent": agent,
+                      "title": " ".join(str(item.get("title") or instructions).split())[:100],
+                      "instructions": instructions[:4000],
+                      "expected": str(item.get("expected") or "").strip()[:600],
+                      "depends_on": [str(d).strip().lower() for d in depends], "checks": checks,
+                      "status": "pending", "attempt": 1, "result": "", "files": [], "feedback": [],
+                      "verdict": {}})
+    known = ids | set(finished)
+    for step in steps:
+        for dep in step["depends_on"]:
+            if dep not in known:
+                problems.append(f"step {step['id']}: depends on {dep!r}, which does not exist")
+    if not problems and _has_cycle(steps):
+        problems.append("the steps depend on each other in a circle")
+    return steps, problems
+
+
+def _has_cycle(steps: list[dict]) -> bool:
+    waiting = {s["id"]: set(s["depends_on"]) for s in steps}
+    while waiting:
+        free = [sid for sid, deps in waiting.items() if not deps & waiting.keys()]
+        if not free:
+            return True
+        for sid in free:
+            del waiting[sid]
+    return False
+
+
+def describe_check(check: dict) -> str:
+    value = f" {check['text']!r}" if check.get("text") else ""
+    return f"{check.get('path') or 'answer'}: {check['kind']}{value}"
+
+
+def failed_checks(step: dict, workdir: Path) -> list[str]:
+    """Run a step's checks. Each problem is a sentence for the agent that must fix it."""
+    out = []
+    for path in step.get("files") or []:
+        if not (Path(workdir) / path).is_file():
+            out.append(f"{path} was written but is no longer there")
+    for check in step.get("checks") or []:
+        try:
+            problem = _run_check(check, step, Path(workdir))
+        except (OSError, ValueError) as e:
+            problem = str(e)
+        if problem:
+            out.append(f"Check failed ({describe_check(check)}): {problem}")
+    return out
+
+
+def _run_check(check: dict, step: dict, workdir: Path) -> str:
+    kind, value = check["kind"], check.get("text", "")
+    if kind == "result_contains":
+        return "" if flatten(value) in flatten(step.get("result")) else "the answer does not contain it"
+    path = workdir / "files" / check["path"]
+    if not path.is_file():
+        return f"files/{check['path']} does not exist; save it with write_file"
+    if path.stat().st_size == 0:
+        return "the file is empty"
+    if kind == "file_exists":
+        return ""
+    if kind == "has_columns":
+        columns = {c.lower() for c in data.read_table(path)[0]}
+        missing = [c.strip() for c in value.split(",") if c.strip() and c.strip().lower() not in columns]
+        return f"missing columns: {', '.join(missing)}" if missing else ""
+    if kind == "min_rows":
+        rows = len(data.read_table(path)[1])
+        return "" if rows >= int(value) else f"it has {rows} rows"
+    text = data.read_text(path)
+    if kind == "file_contains":
+        return "" if flatten(value) in flatten(text) else "the file does not contain it"
+    if kind == "min_words":
+        words = len(text.split())
+        return "" if words >= int(value) else f"it has {words} words"
+    if kind == "valid_json":
+        try:
+            json.loads(text)
+        except json.JSONDecodeError as e:
+            return f"not valid JSON: {e}"
+        return ""
+    raise ValueError(f"unknown check {kind!r}")

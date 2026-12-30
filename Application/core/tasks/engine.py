@@ -155,7 +155,7 @@ class TaskEngine:
 
     def _default_tools(self, task: dict, profile):
         from core.tasks.tools import TaskTools
-        return TaskTools(self.store.workdir(task["id"]), profile.tools, log=self._log)
+        return TaskTools(self.store.workdir(task["id"]), profile.tools, log=self._log, owner=profile.name)
 
     # ── lifecycle ────────────────────────────────────────────────────────────
     def start_scheduler(self) -> None:
@@ -240,7 +240,8 @@ class TaskEngine:
             if flags is not None:                   # running now
                 flags["finish" if finish else "cancel"] = True
                 return True
-        if finish and (self.store.load_turns(tid) or (t.get("research") or {}).get("plan")):
+        if finish and (self.store.load_turns(tid) or (t.get("research") or {}).get("plan")
+                       or (t.get("team") or {}).get("steps")):
             # It has work to write up but is not running: let it run one last,
             # tool-less round as soon as a worker and a model are free.
             self.store.update(tid, wrap_up=True, status="queued", not_before=0.0, quota_until=0.0)
@@ -322,6 +323,14 @@ class TaskEngine:
         task = self.store.get(tid)
         flags = self._flags[tid]
         profile = self.agents().get(task["agent"]) or agent_profiles.FALLBACK
+        if getattr(profile, "mode", "") == "team":
+            ask = self._ask
+            if ask is None:
+                from core.tasks.brain import ask
+            from core.tasks.orchestrator import TeamRunner
+            TeamRunner(self, tid, flags, ask, profile).run()
+            return
+
         tools = self._tools_factory(task, profile)
         decls = tools.declarations()
         system = self._system_prompt(task, profile, getattr(tools, "has_web", True))
@@ -454,14 +463,16 @@ class TaskEngine:
         except Exception:
             traceback.print_exc()
 
-    def _complete(self, tid: str, result: str) -> None:
+    def _complete(self, tid: str, result: str, status: str = "done", error: str = "") -> None:
+        """End a task that has something to show. `failed` with a result means the
+        work is unfinished: the report says what was completed and what was not."""
         task = self.store.get(tid)
         report = ""
         try:
             report = str(self._write_report(task, result))
         except Exception as e:
             self._log(f"[Tasks] report for {tid} could not be written: {e}")
-        self._finish(tid, "done", result=result[:_RESULT_CAP], report=report)
+        self._finish(tid, status, result=result[:_RESULT_CAP], report=report, error=error)
 
     def _write_report(self, task: dict, result: str) -> Path:
         self.reports_dir.mkdir(parents=True, exist_ok=True)

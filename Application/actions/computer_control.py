@@ -1,8 +1,8 @@
 """Keyboard, mouse, clipboard and screen actions for the AI.
 
-Mouse actions go through ``core.mouse_control``, so they only run while the
-person has switched computer control on, stay on the screen, and stop if the
-cursor is thrown into a corner. Keyboard actions use PyAutoGUI. Text with
+Mouse and keyboard actions only run while the person has switched computer
+control on. Mouse actions go through ``core.mouse_control``, so they stay on the
+screen and stop if the cursor is thrown into a corner. Text with
 characters PyAutoGUI can't type (Telugu, emoji, accents) or longer text is
 pasted through the clipboard instead, and the clipboard is put back after.
 
@@ -316,7 +316,9 @@ ACTIONS = {
     "random_data": lambda a: sample_value(str(a.get("type") or "name")),
     "user_data": _user_data,
 }
-MOUSE_ACTIONS = {"click", "left_click", "double_click", "right_click", "move", "drag", "scroll", "screen_click"}
+# Everything that clicks, types or presses keys needs the Computer control switch.
+INPUT_ACTIONS = {"click", "left_click", "double_click", "right_click", "move", "drag", "scroll", "screen_click",
+                 "type", "smart_type", "paste", "clear_field", "hotkey", "press"}
 
 
 def computer_control(parameters: dict | None = None, response=None, player=None, session_memory=None) -> str:
@@ -325,13 +327,10 @@ def computer_control(parameters: dict | None = None, response=None, player=None,
     handler = ACTIONS.get(action)
     if handler is None:
         return f"I don't know the action '{action}'. I can: {', '.join(ACTIONS)}."
-    if action in MOUSE_ACTIONS:
-        try:
-            m = _mouse()
-            if not m.is_enabled():
-                return m.OFF_MESSAGE
-        except ImportError:
-            pass
+    if action in INPUT_ACTIONS:
+        reason = _mouse().refusal()
+        if reason:
+            return reason
     if player is not None and hasattr(player, "write_log"):
         try:
             player.write_log(f"[computer] {action}")
@@ -343,7 +342,7 @@ def computer_control(parameters: dict | None = None, response=None, player=None,
         return str(e)
     except Exception as e:
         if type(e).__name__ == "MouseControlOff":
-            return _mouse().OFF_MESSAGE
+            return str(e)
         if type(e).__name__ == "FileError":
             return str(e)
         if type(e).__name__ == "FailSafeException":

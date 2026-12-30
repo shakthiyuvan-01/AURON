@@ -376,7 +376,8 @@ def download(on_progress: Optional[ProgressFn] = None,
                 last_err: Optional[Exception] = None
                 for attempt in range(1, retries + 1):
                     try:
-                        hf_hub_download(repo_id=REPO_ID, filename=f)
+                        # Kokoro loads these as weights only, never as code.
+                        hf_hub_download(repo_id=REPO_ID, filename=f)  # nosec B615
                         last_err = None
                         break
                     except Exception as e:  # network blip: the next try resumes

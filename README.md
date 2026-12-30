@@ -8,6 +8,7 @@
 
 <p align="center">
 <a href="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/tests.yml"><img src="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/tests.yml/badge.svg?branch=main" alt="Test status"/></a>
+<a href="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/security.yml"><img src="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/security.yml/badge.svg?branch=main" alt="Security scan status"/></a>
 <a href="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/build-windows.yml"><img src="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/build-windows.yml/badge.svg?branch=main" alt="Windows build status"/></a>
 <a href="https://github.com/shakthiyuvan01-create/AURON/releases/latest"><img src="https://img.shields.io/github/v/release/shakthiyuvan01-create/AURON?label=release" alt="Latest release"/></a>
 <img src="https://img.shields.io/badge/python-3.11-blue" alt="Python 3.11"/>
@@ -23,6 +24,7 @@
 | **Talks with you** | Live speech in, spoken answers out. Talk over it and it stops to listen. It ignores its own voice coming back through the speakers. |
 | **Works on your PC** | Opens apps, finds and tidies files, fills in web pages, and carries out a list of steps on screen. Changes to files can be undone. |
 | **Remembers** | Keeps facts, preferences and past conversations on your computer and finds them by meaning, not only by exact words. |
+| **Plans bigger jobs** | A team of agents splits a task into steps, does them, and has a separate checker redo the figures before calling it done. |
 | **Works in the background** | Reminders, routines, and longer research that carries on after a restart and ends in a report with sources. |
 | **Sees when asked** | Answers questions about your screen, a photo or the webcam. |
 | **Runs offline** | With [Ollama](https://ollama.com) and the built-in Kokoro voice it can answer without any online AI service. Speech recognition still needs the internet, so you type. |
@@ -62,6 +64,14 @@ flowchart LR
 
 If one AI provider is down or out of quota, AURON tries the next one. If one voice fails, another speaks. If the microphone is unplugged or a background job stops, it starts again by itself. [Architecture](docs/ARCHITECTURE.md) explains each part and why it is built that way.
 
+### The agent team
+
+A lead plans, specialists work, and a checker that did none of the work opens the files and calculates again. Code decides what counts as done, so an unfinished task is reported as unfinished. Below is a replay of a real run on a small offline model: the first attempt is sent back because no file was saved, and the second passes.
+
+![Replay of a real agent team run, with a failed first attempt and a checked second one](docs/images/agent-team/real-run.gif)
+
+[How the team works, and how to try it](docs/AGENT-TEAM.md)
+
 ## Safety and privacy
 
 - **You approve risky actions.** Commands, messages and posts wait for a CONFIRM button that the AI cannot press.
@@ -69,11 +79,12 @@ If one AI provider is down or out of quota, AURON tries the next one. If one voi
 - **Keys are encrypted** with AES-256-GCM, and the key that opens them is kept in Windows Credential Manager.
 - **Nothing listens on the network** until you pair a phone.
 
-The [security section](docs/USER-GUIDE.md#security) also says what these measures do not protect against.
+[SECURITY.md](SECURITY.md) lists each risk, what stops it, what these measures do not protect against, and how to report a problem.
 
 ## Quality you can check
 
-- The [tests](Application/core/tests) run on Windows for every pull request, with the exact package versions that ship. They cover recovery from failures, approval, updates, storage and memory.
+- The [tests](Application/core/tests) run on Windows for every pull request, with the exact package versions that ship. The run fails if [coverage of the safety parts](packaging/check_coverage.py) drops.
+- Packages and code are [scanned for known holes and risky patterns](.github/workflows/security.yml) on every pull request and every Monday.
 - Every package and GitHub Action is [pinned](packaging/requirements.lock), packages by SHA-256.
 - Each release has checksums, and [GitHub can prove](docs/RELEASING.md#check-a-download) which commit built it.
 - Start-up time, reply time and memory are measured while AURON runs. Ask "how is AURON performing?".
@@ -92,6 +103,8 @@ The [security section](docs/USER-GUIDE.md#security) also says what these measure
 | [Contributing](CONTRIBUTING.md) | Setting up, running the tests, sending a change |
 | [Architecture](docs/ARCHITECTURE.md) | How the parts fit together and where to add things |
 | [Application/README](Application/README.md) | Settings, tools and features in detail |
+| [Agent team](docs/AGENT-TEAM.md) | How tasks are planned, done and checked |
+| [Adding a tool](docs/ADDING-TOOLS.md) | Giving the AI something new to do |
 | [Plugins](Application/plugins/README.md) | Adding a tool in one file |
 | [Releasing](docs/RELEASING.md) | How a merge becomes a release |
 

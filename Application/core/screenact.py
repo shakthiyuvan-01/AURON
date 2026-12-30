@@ -217,8 +217,9 @@ def available() -> tuple[bool, str]:
     # keystroke and scroll the assistant sends, not only the voice mouse commands.
     try:
         from core import mouse_control
-        if not mouse_control.is_enabled():
-            return False, mouse_control.OFF_MESSAGE
+        reason = mouse_control.refusal()
+        if reason:
+            return False, reason
     except ImportError:
         pass
     return _permitted()

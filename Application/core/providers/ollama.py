@@ -165,7 +165,7 @@ class OllamaProvider(Provider):
                 return False
             try:
                 OllamaProvider._process = subprocess.Popen(
-                    [exe, "serve"],
+                    [exe, "serve"],  # the owner's own Ollama  # nosemgrep: dangerous-subprocess-use-tainted-env-args
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),

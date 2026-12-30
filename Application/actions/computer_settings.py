@@ -768,6 +768,11 @@ ACTION_MAP: dict[str, callable] = {
     "shutdown":            shutdown_computer,
 }
 
+# Enough to open the Run box and start a program, so they need the Computer
+# control switch, like the same actions in computer_control.
+_TYPING = {"open_run", "type_text", "write_on_screen", "type", "write", "press_key",
+           "enter", "press_enter", "paste"}
+
 # ── What needs a human, and what just needs an undo ──────────────────────────
 #
 # The old gate was `_DANGEROUS_ACTIONS = {"restart", "shutdown"}` checked against
@@ -925,7 +930,13 @@ def computer_settings(
     if not action:
         return _suggest(description or raw_action)
 
-    print(f"[Settings] Action: {action}  Value: {value}  OS: {_OS}")
+    if action in _TYPING:
+        from core import mouse_control
+        reason = mouse_control.refusal()
+        if reason:
+            return reason
+
+    print(f"[Settings] Action: {action}  OS: {_OS}")
     if player:
         player.write_log(f"[Settings] {action}")
 

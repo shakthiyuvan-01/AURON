@@ -1,0 +1,53 @@
+# Looks for known holes in AURON's packages and risky patterns in its code.
+#
+# - Every pull request, and every push to main.
+# - Every Monday, because new holes are published for packages that did not change.
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Security scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install the scanners
+        run: python -m pip install -r packaging/requirements-security.txt
+
+      - name: Packages with known holes
+        # CVE-2026-137940: Pillow's ImageMath can crash on one crafted sum. No fixed
+        # version exists yet, and AURON never uses ImageMath. Remove this once it does.
+        run: >-
+          pip-audit --require-hashes --disable-pip -r packaging/requirements.lock
+          --ignore-vuln CVE-2026-137940
+
+      - name: Risky code (bandit)
+        if: always()
+        # Reviewed exceptions carry "# nosec" and the reason on their own line.
+        run: bandit -q -r Application packaging -x '*/tests/*' -ll -ii
+
+      - name: Risky code (semgrep)
+        if: always()
+        run: >-
+          semgrep scan --metrics=off --error --config p/python --config p/security-audit --config p/secrets
+          --exclude tests --exclude '*.min.js' Application packaging .github

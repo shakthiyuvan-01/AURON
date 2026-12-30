@@ -27,6 +27,7 @@ def _get_api_key() -> str:
 
 def _run_generated_code(description: str, speak: Callable | None = None) -> str:
     from core.agent import _genai_compat as genai
+    from core.secret_store import environment_without_secrets
 
     if speak:
         speak("Writing custom code for this task, Yuvan.")
@@ -80,7 +81,8 @@ def _run_generated_code(description: str, speak: Callable | None = None) -> str:
         result = subprocess.run(
             [sys.executable, tmp_path],
             capture_output=True, text=True,
-            timeout=120, cwd=str(Path.home())
+            timeout=120, cwd=str(Path.home()),
+            env=environment_without_secrets(),
         )
 
         try:
@@ -228,15 +230,7 @@ def _call_tool(tool: str, parameters: dict, speak: Callable | None) -> str:
         params = dict(parameters or {})
         if "task" in params and not (params.get("command") or params.get("cmd")):
             params["command"] = params["task"]
-        command = str(params.get("command") or params.get("cmd") or "")
-        detail = f"Shell: {params.get('shell') or 'powershell'}\n"
-        if params.get("working_directory"):
-            detail += f"Working directory: {params['working_directory']}\n"
-        detail += f"\nCommand:\n{command}"
-        return _request_ui_confirmation(
-            "run_command", "Run this command?", detail[:4000],
-            run=lambda p=params: run_command(parameters={**p, "confirm": True}, player=None) or "Done.",
-        )
+        return run_command(parameters=params)      # asks on screen before it runs
 
     elif tool in ("claude_code", "gemini_code"):
         # Retain old plan compatibility, but route every code task through Gemini.

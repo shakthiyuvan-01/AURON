@@ -42,7 +42,7 @@ def _restart_auron() -> None:
     relaunch = ("import time, subprocess, sys; time.sleep(3); "
                 "subprocess.Popen(sys.argv[1:], cwd=%r)" % os.getcwd())
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    subprocess.Popen([sys.executable, "-c", relaunch, sys.executable, *sys.argv],
+    subprocess.Popen([sys.executable, "-c", relaunch, sys.executable, *sys.argv],  # AURON restarting itself  # nosemgrep: dangerous-subprocess-use-tainted-env-args
                      creationflags=flags, close_fds=True)
     for w in QApplication.topLevelWidgets():
         if w.isWindow() and w.isVisible():
