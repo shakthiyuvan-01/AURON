@@ -22,6 +22,11 @@ Tags:
 - ollama
 - voice-assistant
 ReleaseNotesUrl: https://github.com/shakthiyuvan01-create/AURON/releases/tag/@TAG@
+InstallationNotes: |-
+  AURON is installed. Open it from the Start menu.
+  If Windows blocks AURON, Smart App Control is on. It checks apps every time they start, and AURON isn't signed yet. You can keep Smart App Control on and install AURON this way instead, in PowerShell:
+  irm https://raw.githubusercontent.com/shakthiyuvan01-create/AURON/main/Install-AURON.ps1 | iex
+  Help: https://github.com/shakthiyuvan01-create/AURON/blob/main/docs/USER-GUIDE.md#8-troubleshooting
 Documentations:
 - DocumentLabel: User guide
   DocumentUrl: https://github.com/shakthiyuvan01-create/AURON/blob/main/docs/USER-GUIDE.md
