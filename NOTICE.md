@@ -1,10 +1,11 @@
 # Credits and third-party notices
 
 **AURON (Autonomous Unified Reasoning Operating Network) was created by Yuvan** ([shakthiyuvan01-create](https://github.com/shakthiyuvan01-create)).
-Copyright (c) 2026 Yuvan for Yuvan's own work. See [LICENSE](LICENSE).
+Copyright 2026 Yuvan. AURON's own code is licensed under the [Apache License 2.0](LICENSE). Versions published before
+this licence was adopted keep the terms that came with them.
 
-AURON also contains code by other people. That code belongs to its authors, and this
-page credits them. Please keep this file with any copy of AURON.
+The libraries that come with AURON belong to their authors and keep their own licences. This page lists them.
+Please keep this file with any copy of AURON.
 
 ## Projects AURON grew from
 
@@ -64,5 +65,13 @@ SOFTWARE.
 | Google Gemini, Xkiro, Ollama, Qwen, Microsoft Edge voices | Services and models of their owners, used under their own terms |
 
 Python packages are listed in `Application/requirements.txt`, each under its own licence.
+
+## The installed app
+
+AURON's window uses [PyQt6](https://pypi.org/project/PyQt6/), which Riverbank Computing offers under GPL-3.0 or a
+commercial licence. The installer puts PyQt6 and AURON together in one app, so that app, as a whole, is shared under
+[GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html). Its source is this repository. AURON's own code stays available
+under Apache 2.0, which GPL-3.0 allows. To ship a closed-source app made from AURON, you need a commercial PyQt6 licence
+or another window toolkit.
 
 AURON was developed with AI coding tools (Claude Code), as the commit history shows.

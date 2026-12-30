@@ -35,13 +35,13 @@ Created by Yuvan: https://github.com/shakthiyuvan01-create
 
 CREDITS
 AURON is my project. It began with code from these projects, which has since been replaced:
-- Mark-LVII / Mark-LIII by FatihMakes (Mark-LVII is CC BY-NC 4.0): https://www.youtube.com/@FatihMakes
+- Mark-LVII / Mark-LIII by FatihMakes: https://www.youtube.com/@FatihMakes
 - Brahma Echo, Brahma Sol and Brahma AI Lite by titechprabhasolutions
 These authors do not endorse AURON.
 Full list: https://github.com/shakthiyuvan01-create/auron/blob/main/NOTICE.md
 Built with the help of AI coding tools.
 Voice: Kokoro (Apache-2.0). Maps: (c) OpenStreetMap contributors.
-AURON is non-commercial: CC BY-NC 4.0 for my own work.
+AURON is open source under the Apache License 2.0.
 
 #AI #AIAssistant #Python
 ```

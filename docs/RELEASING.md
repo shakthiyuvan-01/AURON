@@ -30,7 +30,7 @@ Since June 2023 certificate authorities must keep signing keys on a hardware tok
 |---|---|---|
 | SSL.com individual certificate + eSigner cloud signing | [$129 a year](https://ssl.com/products/software-integrity/code-signing/iv/) + [from $20 a month](https://ssl.com/guide/esigner-pricing-for-code-signing/) | Yes, already wired into the build. The $20 plan has 20 signatures a month and each release uses 2, so about 10 releases a month. |
 | Azure Artifact Signing | about $10 a month | Individuals only in the USA and Canada. |
-| SignPath Foundation | Free | Only for open source licences; AURON's CC BY-NC is not one. |
+| SignPath Foundation | Free | For open source projects that it accepts. AURON's Apache 2.0 licence is one it can consider, so this is worth applying for. |
 
 A certificate does not remove the SmartScreen warning at once. It replaces "Unknown publisher" with your name, and the warning fades as downloads build up reputation.
 
