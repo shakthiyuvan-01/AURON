@@ -7,6 +7,7 @@ is in ``JarvisLive._execute_tool`` or, for ``_HANDLER_TOOLS``, in its own module
 from __future__ import annotations
 
 from actions.app_control import TOOL as _APP_CONTROL_TOOL
+from actions.auron_performance import TOOL as _AURON_PERFORMANCE_TOOL
 from actions.auron_plugins import TOOL as _AURON_PLUGINS_TOOL
 from actions.background_tasks import TOOL as _BACKGROUND_TASKS_TOOL
 from actions.design_3d import TOOL as _DESIGN_3D_TOOL
@@ -465,16 +466,15 @@ TOOL_DECLARATIONS = [
             "On Windows choose shell='cmd' for Command Prompt syntax or shell='powershell' "
             "for PowerShell syntax (default). Use working_directory to run in a project folder. "
             "Use for terminal commands, scripts, project commands, or system queries. "
-            "IMPORTANT: if the command is destructive (delete, format, shutdown, registry, "
-            "user accounts), ALWAYS ask Yuvan to confirm first, then call again with confirm=true."
+            "Every command waits for Yuvan to press CONFIRM on screen; call this once and "
+            "never say the command has run until then."
         ),
         "parameters": {
             "type": "OBJECT",
             "properties": {
                 "command": {"type": "STRING",  "description": "The command line to execute"},
                 "shell": {"type": "STRING", "description": "cmd | powershell (default: powershell)"},
-                "working_directory": {"type": "STRING", "description": "Optional folder to run the command from"},
-                "confirm": {"type": "BOOLEAN", "description": "Set true ONLY after Yuvan confirmed a destructive command"}
+                "working_directory": {"type": "STRING", "description": "Optional folder to run the command from"}
             },
             "required": ["command"]
         }
@@ -1256,7 +1256,7 @@ _SYSTEM_DIAGNOSTICS_TOOL = {
 _HANDLER_TOOLS = {t["name"]: t for t in (_SCREEN_AGENT_TOOL, _APP_CONTROL_TOOL, _PROJECT_CHECK_TOOL,
                                          _DESIGN_3D_TOOL, _FOOD_NUTRITION_TOOL, _FOLDER_ORGANIZER_TOOL,
                                          _KNOWLEDGE_GALAXY_TOOL, _PRONUNCIATION_TOOL,
-                                         _VIDEO_PLAYER_TOOL, _QUICK_NOTES_TOOL)}
+                                         _VIDEO_PLAYER_TOOL, _QUICK_NOTES_TOOL, _AURON_PERFORMANCE_TOOL)}
 
 # AURON's everyday tools: globe, music, PC health, live info, snapshots, rules.
 for _extra_tool in (_NASA_WALLPAPER_TOOL, _LIVE_INFO_TOOL, _GLOBE_TOOL,

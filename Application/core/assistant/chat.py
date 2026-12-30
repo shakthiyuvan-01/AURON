@@ -21,6 +21,7 @@ from google import genai
 from google.genai import types
 
 from core import mac_support as _mac_support
+from core import telemetry
 from core.assistant.context import (BASE_DIR, _gemini_retry_delay_seconds, _get_api_key,
                                     _load_system_prompt, _personalize)
 from core.assistant.tool_declarations import TOOL_DECLARATIONS
@@ -29,6 +30,10 @@ from core.memory.memory_manager import append_chat, recent_chat_context
 # The SpeechFeed of the reply being generated in this asyncio task, if any.
 # Streaming chat code feeds text into it so AURON starts talking early.
 _REPLY_SPEECH: "contextvars.ContextVar" = contextvars.ContextVar("auron_reply_speech", default=None)
+
+
+class NotConfigured(RuntimeError):
+    """A provider the user has not set up: skipped, not a failure."""
 
 
 class Chat:
@@ -153,8 +158,10 @@ class Chat:
         import json as _json
         from types import SimpleNamespace
 
-        if not provider.available():
-            raise RuntimeError(f"{provider_name} is not configured for chat")
+        # Off the loop: a local model server may have to be started first, and
+        # AURON must keep hearing the user meanwhile.
+        if not await asyncio.to_thread(provider.available):
+            raise NotConfigured(f"{provider_name} is not configured for chat")
 
         def lower_schema(value):
             if isinstance(value, list):
@@ -264,9 +271,9 @@ class Chat:
 
         model = _os.getenv("OPENROUTER_MODEL", "").strip()
         if not _os.getenv("OPENROUTER_API_KEY", "").strip():
-            raise RuntimeError("OPENROUTER_API_KEY is not configured")
+            raise NotConfigured("OPENROUTER_API_KEY is not configured")
         if not model:
-            raise RuntimeError("OPENROUTER_MODEL must be set to a chat-capable model")
+            raise NotConfigured("OPENROUTER_MODEL must be set to a chat-capable model")
         if "embed" in model.lower():
             raise RuntimeError(
                 f"{model} is an embedding-only model; OpenRouter chat fallback needs a chat model."
@@ -323,14 +330,15 @@ class Chat:
             if name != "gemini" and is_cooling_down(name):
                 continue
             try:
-                if name == "gemini":
-                    answer = await self._chat_with_gemini_or_cooldown(messages)
-                elif name == "openrouter":
-                    answer = await self._chat_with_openrouter_tools(messages)
-                else:
-                    answer = await self._chat_with_compatible_tools(
-                        messages, get_provider(name), name
-                    )
+                with telemetry.timed(f"ai.{name}", ignore=NotConfigured):
+                    if name == "gemini":
+                        answer = await self._chat_with_gemini_or_cooldown(messages)
+                    elif name == "openrouter":
+                        answer = await self._chat_with_openrouter_tools(messages)
+                    else:
+                        answer = await self._chat_with_compatible_tools(
+                            messages, get_provider(name), name
+                        )
             except Exception as error:
                 text = str(error)
                 if name != "gemini" and any(c in text for c in ("429", "401", "402", "403")):
@@ -563,7 +571,10 @@ class Chat:
                 reply_feed = self._start_reply_speech()
                 feed_token = _REPLY_SPEECH.set(reply_feed)
                 try:
+                    asked = _time.monotonic()
                     response_text = await self._chat_with_provider_chain(messages)
+                    telemetry.record("reply", _time.monotonic() - asked,
+                                     ok=bool(response_text) and not response_text.startswith("[AI error"))
                 except BaseException:
                     if reply_feed is not None:
                         reply_feed.cancel()

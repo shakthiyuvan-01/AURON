@@ -6,6 +6,7 @@ back when one fails, and makes sure STOP silences all of them.
 from __future__ import annotations
 
 import concurrent.futures
+import logging
 import re
 import sys
 import threading
@@ -17,6 +18,8 @@ from core import pronunciation
 from core.assistant.context import (BASE_DIR, _gemini_retry_delay_seconds, _get_api_key,
                                     _personalize, _user_name)
 from core.voice_defaults import gemini_voice, kokoro_voice
+
+log = logging.getLogger("voice")
 
 
 class Speech:
@@ -257,7 +260,12 @@ class Speech:
                         _tts.speak_parts(engine, text)
                     else:
                         engine.speak(text)
+                    self._kokoro_failures = 0
                     return
+                except Exception:
+                    if engine_name == "kokoro":
+                        self._note_kokoro_failure(player)
+                    raise
                 finally:
                     if isinstance(base_speed, (int, float)):
                         engine.speed = base_speed
@@ -277,6 +285,23 @@ class Speech:
                 text = text.rest_text()
             if text.strip():
                 self._speak_windows_sapi(text, _tts.speech_speed(config))
+
+    def _note_kokoro_failure(self, player) -> None:
+        """Load Kokoro afresh after three failures in a row.
+
+        A loaded model can break for good (its files replaced by an update, the
+        graphics driver restarted). Kept, it would fail on every reply until
+        AURON is restarted.
+        """
+        self._kokoro_failures = getattr(self, "_kokoro_failures", 0) + 1
+        if self._kokoro_failures < 3:
+            return
+        self._kokoro_failures = 0
+        with self._tts_engine_lock:
+            if self._configured_tts_player is player:
+                self._configured_tts_player = None
+                self._configured_tts_signature = None
+        log.warning("Kokoro failed three times in a row; loading it again")
 
     def _speak_edge_fallback(self, text, generation: int, token: int | None = None,
                              speed: float | None = None) -> bool:

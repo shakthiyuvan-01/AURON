@@ -111,6 +111,8 @@ from actions.content_drafter   import content_drafter
 from actions.expense_tracker   import expense_tracker
 from actions.task_manager      import task_manager
 from core.self_repair         import auto_heal
+from core import telemetry
+from core.supervisor import keep_running
 
 # ── Self-improvement system ──────────────────────────────────────────────
 from core.services.background_tasks import BackgroundTaskManager
@@ -931,6 +933,7 @@ class JarvisLive(Speech, Listening, Chat, Background):
 
         return self._request_user_confirmation(f"{name}_{action}", title, detail[:4000], run=_job)
 
+    @telemetry.timed_tool
     async def _execute_tool(self, fc) -> types.FunctionResponse:
         name = fc.name
         args = dict(fc.args or {})
@@ -1691,14 +1694,16 @@ class JarvisLive(Speech, Listening, Chat, Background):
 
     async def run(self):
         self._loop = asyncio.get_event_loop()
+        tell = self.ui.write_log
+        keep_running("The freeze check", telemetry.beat_forever, tell)
 
         # Start dashboard
         try:
             from dashboard.server import DashboardServer
             self._dashboard = DashboardServer()
             self._dashboard.set_connect_callback(self._on_phone_connected)
-            asyncio.create_task(self._dashboard.serve())
-            asyncio.create_task(self._process_dashboard_commands())
+            keep_running("The phone remote", self._dashboard.serve, tell)
+            keep_running("The phone connection", self._process_dashboard_commands, tell)
         except Exception as e:
             print(f"[Dashboard] Disabled: {e}")
             self._dashboard_error = str(e)
@@ -1714,7 +1719,7 @@ class JarvisLive(Speech, Listening, Chat, Background):
         except Exception as exc:
             print(f"[Companion] session start skipped: {exc}")
             self._companion_welcome = None
-        asyncio.create_task(self._run_companion_loop())
+        keep_running("The check-in timer", self._run_companion_loop, tell)
 
         # None of these may keep the microphone and chat from starting.
         try:
@@ -1738,7 +1743,8 @@ class JarvisLive(Speech, Listening, Chat, Background):
 
         # The microphone uses the OS default input and only streams while
         # unmuted. Gemini's transcription is handed to the existing chat path.
-        asyncio.create_task(self._run_gemini_microphone())
+        keep_running("The microphone", self._run_gemini_microphone, tell)
+        telemetry.mark_startup("ready")
 
         if self._dashboard:
             try:
@@ -1747,8 +1753,8 @@ class JarvisLive(Speech, Listening, Chat, Background):
                 pass
 
         # Background tasks
-        asyncio.create_task(self._run_system_monitor())
-        asyncio.create_task(self._bg_tasks.start())
+        keep_running("The computer health check", self._run_system_monitor, tell)
+        keep_running("Self-improvement", self._bg_tasks.start, tell)
 
         # Keep loop alive
         try:
@@ -1793,12 +1799,14 @@ def _install_crash_guards() -> None:
             sys.__excepthook__(exc_type, exc, tb)
             return
         _log("Unhandled error", exc_type, exc, tb)
+        telemetry.log_failure("crash", exc)
 
     def _thread_hook(args):
         if args.exc_type is SystemExit:
             return
         name = getattr(args.thread, "name", "?")
         _log("Thread error", args.exc_type, args.exc_value, args.exc_traceback, f"in {name}: ")
+        telemetry.log_failure("crash", args.exc_value or args.exc_type(), thread=name)
 
     sys.excepthook = _excepthook
     threading.excepthook = _thread_hook
@@ -1806,6 +1814,7 @@ def _install_crash_guards() -> None:
 
 def main():
     _install_crash_guards()
+    telemetry.start()
     from core import lifecycle
     instance = lifecycle.SingleInstance()
     if not instance.acquire():
@@ -1846,6 +1855,7 @@ def main():
         print(f"[DB] Init skipped: {e}")
 
     ui = JarvisUI("face.png")
+    telemetry.mark_startup("window")
 
     def show_window():
         ui._win.setWindowState(ui._win.windowState() & ~Qt.WindowState.WindowMinimized)
