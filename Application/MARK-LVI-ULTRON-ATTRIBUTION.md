@@ -34,5 +34,5 @@ Edge and ElevenLabs voices, faster-whisper STT.
   own provider manager and voice engines; candidates for a later pass.
 - `core/echo.py`: AURON's `voice_activity.py` already handles barge-in echo.
 - `actions/dev_agent.py` build/improve jobs: AURON covers this with
-  `claude_code_bridge.py` and `code_project.py`.
+  `code_project.py`.
 - `ULTRON LOCAL/`: an older offline copy of the same project.

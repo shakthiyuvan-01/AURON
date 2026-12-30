@@ -109,10 +109,12 @@ class TimingTests(_TelemetryCase):
 
     def test_report(self):
         self.assertIn("No replies", telemetry.report())
+        self.assertIsNone(telemetry.last_reply())
         telemetry.mark_startup("window")
         for seconds in (1.0, 2.0, 9.0):
             telemetry.record("reply", seconds)
         telemetry.record("tool.web_search", 0.25, ok=False)
+        self.assertEqual(telemetry.last_reply(), 9.0)
         text = telemetry.report()
         for part in ("window after", "MB now", "Replies: 3, usually 2.0 s, slowest 9.0 s",
                      "web_search 250 ms (1 of 1 failed)"):
