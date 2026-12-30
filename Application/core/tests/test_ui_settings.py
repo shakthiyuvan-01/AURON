@@ -400,3 +400,17 @@ def test_saved_files_stay_private(dialog, app):
     dialog._gem_key.setText("AQ.x")
     dialog._save()
     assert ui.API_FILE.is_relative_to(app) and read_json(ui.API_FILE)["gemini_api_key"] == "AQ.x"
+
+
+# ── chat takeover ──
+
+def test_chat_takeover_choices_are_saved(dialog, app):
+    from core.settings_store import load_chat_takeover
+    dialog._select_data(dialog._takeover_engine, "rest")
+    dialog._select_data(dialog._takeover_poll, 20)
+    dialog._select_data(dialog._takeover_minutes, 30)
+    dialog._save()
+    assert load_chat_takeover() == {"engine": "rest", "poll_seconds": 20, "minutes": 30}
+    again = reopen()
+    assert (again._takeover_engine.currentData(), again._takeover_minutes.currentText()) == ("rest", "30 minutes")
+    assert again._takeover_engine.currentText() == "Gemini requests" and again._takeover_engine.count() == 2

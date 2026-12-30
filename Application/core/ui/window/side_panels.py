@@ -269,6 +269,18 @@ class SidePanels:
             task_agent.add_status_listener(_on_task_status)
         except Exception as e:
             print(f"[UI] Task agent unavailable: {e}")
+        self._answering_chat = False
+        try:
+            from core import chat_takeover
+
+            def _on_takeover(running):
+                def _apply():
+                    self._answering_chat = running
+                    self._style_mouse_btn()
+                self._invoke_sig.emit(_apply)
+            chat_takeover.add_listener(_on_takeover)
+        except Exception as e:
+            print(f"[UI] Chat takeover unavailable: {e}")
         self._style_mouse_btn()
 
         fs_btn = _IconButton("Fullscreen", "maximize", color=C.SECONDARY, fixed_h=32)
@@ -330,7 +342,7 @@ class SidePanels:
             btn.set_badge("Esc stops", C.WARN)
             btn.setToolTip(task)
         elif on:
-            btn.set_text("Computer control")
+            btn.set_text("Answering your chat" if getattr(self, "_answering_chat", False) else "Computer control")
             btn.set_color(C.TEXT)
             btn.set_icon_color(C.WARN)
             btn.set_badge("On", C.WARN)

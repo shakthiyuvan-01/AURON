@@ -196,7 +196,7 @@ def _paste(text: str) -> None:
 
 
 def type_text(text: str, *, target=None, clear_first: bool = False, paste: bool = False) -> Act:
-    """Types into ``target``, or wherever the cursor is. ``paste``: through the clipboard, however short."""
+    """Types into ``target``, or wherever the cursor is. ``paste``: all at once, however short it is."""
     def work() -> str:
         if isinstance(target, Element) and target.secret:
             raise _Refused("that is a password field. The user has to fill it in")
