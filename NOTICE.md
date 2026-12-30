@@ -6,27 +6,43 @@ Copyright (c) 2026 Yuvan for Yuvan's own work. See [LICENSE](LICENSE).
 AURON also contains code by other people. That code belongs to its authors, and this
 page credits them. Please keep this file with any copy of AURON.
 
-## Projects AURON is partly built on
+## Projects AURON grew from
 
-| Project | Author | Terms | What AURON uses |
+| Project | Author | Terms | What AURON has from it |
 |---|---|---|---|
-| Mark-LVII and Mark-LIII | FatihMakes ([GitHub](https://github.com/FatihMakes), [YouTube](https://www.youtube.com/@FatihMakes)) | Mark-LVII: [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), copy in `Application/MARK-LVII-LICENSE.txt`. Mark-LIII: not confirmed | Voice engine base, background tasks, screen reading, phone remote base and more. Modified for AURON |
-| Mark 56 (ULTRON) | FatihMakes | CC BY-NC 4.0 | Ideas only, rewritten. See `Application/MARK-LVI-ULTRON-ATTRIBUTION.md` |
-| Brahma Echo, Brahma Sol, Brahma AI Lite | titechprabhasolutions | Conflicting: Brahma Sol has a GPL-3.0 licence file, but its README says personal use only. Its trademark notice restricts rebranded forks | Office and PDF builders, planner and more. Modified for AURON |
+| Mark series (Mark-LIII, LVI "ULTRON" and LVII) | FatihMakes ([GitHub](https://github.com/FatihMakes), [YouTube](https://www.youtube.com/@FatihMakes)) | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) | Many first ideas. Its code was replaced |
+| Brahma Echo, Brahma Sol, Brahma AI Lite | titechprabhasolutions | Brahma Source-Available License; Brahma Sol: GPL-3.0 | First ideas for the document tools and the smart home. Its code was replaced |
+| [Hermes Agent](https://github.com/NousResearch/hermes-agent) | Nous Research | MIT, copy below | The design of the notes AURON keeps: `core/memory/memory_engine.py`, `memory_tool.py`, `session_search.py`, `threat_patterns.py` and `core/services/curator.py` |
 
-The exact file list is in
-[Application/THIRD-PARTY-CODE.md](Application/THIRD-PARTY-CODE.md). AURON is not
-endorsed by any of these authors.
+[Application/THIRD-PARTY-CODE.md](Application/THIRD-PARTY-CODE.md) says how this was checked. Older releases and this
+repository's history still contain the original code, under its authors' terms. AURON is not endorsed by any of these authors.
 
-## Adapted from projects whose licence is not recorded
+<details>
+<summary>Licence of Hermes Agent</summary>
 
-The comments in these files name their source, but the source's licence still has to be checked.
+MIT License
 
-| Files | Source named in the file |
-|---|---|
-| `actions/content_writer.py` | Jarvis AI Assistant |
-| `actions/task_manager.py`, `expense_tracker.py`, `rss_collector.py`, `web_scraper.py`, `content_drafter.py` | agentic-os-personal |
-| `core/memory/persona.py`, `heartbeat.py`, `self_improve.py` | Aurum |
+Copyright (c) 2025 Nous Research
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+</details>
 
 ## Bundled libraries
 
@@ -37,7 +53,7 @@ The comments in these files name their source, but the source's licence still ha
 | fflate 0.6.9 | `assets/studio/fflate.min.js` | MIT |
 | CryptoJS | `dashboard/static/crypto-js.min.js` | MIT |
 | Knowledge Galaxy vendor bundle (includes three.js) | `assets/galaxy/galaxy-vendor.js` | MIT |
-| Earth textures `earth-night.jpg`, `earth-topology.png` | `assets/globe` | Source not recorded in this repo |
+| Earth textures `earth-night.jpg`, `earth-topology.png` | `assets/globe` | MIT, from the examples of [three-globe](https://github.com/vasturiano/three-globe) by Vasco Asturiano (identical files) |
 
 ## Voices, models and services
 

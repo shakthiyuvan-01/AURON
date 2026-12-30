@@ -26,7 +26,7 @@ class HudCanvas(OrbParticles, ReactorPainter, QWidget):
     _SPEC_N = 44
     _RX_BARS = 96
 
-    def __init__(self, face_path: str, parent=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
         self.setMinimumSize(300, 300)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -36,8 +36,6 @@ class HudCanvas(OrbParticles, ReactorPainter, QWidget):
         self.state    = "INITIALISING"
 
         self._tick       = 0
-        self._blink      = True
-        self._blink_tick = 0
         self._rot_x      = 0.0
         self._rot_y      = 0.0
         self._motion_time = 0.0

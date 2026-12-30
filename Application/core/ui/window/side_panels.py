@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (
 
 from core.ui.activity_log import LogWidget
 from core.ui.buttons import _IconButton, _PanelToggle
+from core.ui.dialog import divider, text_label
 from core.ui.drawing import _font
 from core.ui.file_drop import FileDropZone
 from core.ui.icons import icon_pm
@@ -79,7 +80,6 @@ class SidePanels:
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }"
                              + _SCROLLBAR_QSS)
 
@@ -215,26 +215,17 @@ class SidePanels:
             lay.addWidget(_sec("ACTIVITY LOG", "list"))
             lay.addWidget(self._log, stretch=1)
 
-        sep = QFrame()
-        sep.setFrameShape(QFrame.Shape.HLine)
-        sep.setStyleSheet("border: none; border-top: 1px solid rgba(255, 255, 255, 0.04); margin: 2px 0;")
-        lay.addWidget(sep)
+        lay.addWidget(divider(0.04))
 
         lay.addWidget(_sec("FILE UPLOAD", "upload"))
+        self._file_hint = text_label("No file loaded", T.CAPTION, C.TEXT_DIM, wrap=True,
+                                     centered=False)
         self._drop_zone = FileDropZone()
         self._drop_zone.file_selected.connect(self._on_file_selected)
         lay.addWidget(self._drop_zone)
-
-        self._file_hint = QLabel("No file loaded")
-        self._file_hint.setFont(_font(T.CAPTION))
-        self._file_hint.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent; padding: 0 4px;")
-        self._file_hint.setWordWrap(True)
         lay.addWidget(self._file_hint)
 
-        sep2 = QFrame()
-        sep2.setFrameShape(QFrame.Shape.HLine)
-        sep2.setStyleSheet("border: none; border-top: 1px solid rgba(255, 255, 255, 0.04); margin: 2px 0;")
-        lay.addWidget(sep2)
+        lay.addWidget(divider(0.04))
 
         lay.addWidget(_sec("COMMAND INPUT", "terminal"))
         lay.addLayout(self._build_input_row())
@@ -286,7 +277,6 @@ class SidePanels:
         fs_btn.set_badge("F11", C.MUTED)
         fs_btn.clicked.connect(self._toggle_fullscreen)
         lay.addWidget(fs_btn)
-
         return w
 
     def _build_input_row(self) -> QHBoxLayout:

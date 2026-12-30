@@ -1,12 +1,13 @@
-"""The building blocks of AURON's window: log, HUD, cards, drop zone and overlays."""
-import time
+"""The building blocks of AURON's window: log, HUD, cards and hand control.
+
+The drop area and the dialogs are in test_ui_dialogs.py.
+"""
 from types import SimpleNamespace
 
 import pytest
-from PyQt6.QtCore import QMimeData, QPointF, Qt, QUrl
-from PyQt6.QtGui import QColor, QDragEnterEvent, QDropEvent
+from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QLineEdit, QPushButton, QWidget
+from PyQt6.QtWidgets import QLineEdit, QWidget
 
 from window_kit import ui
 
@@ -33,10 +34,6 @@ def keep(qapp):
 def colours(widget):
     img = widget.grab().toImage()
     return {img.pixelColor(x, y).name() for x in range(0, img.width(), 3) for y in range(0, img.height(), 3)}
-
-
-def button(parent, text):
-    return next(b for b in parent.findChildren(QPushButton) if b.text() == text)
 
 
 # ── colours and sizes ──
@@ -77,77 +74,11 @@ def test_icons_are_drawn_and_unknown_names_do_not_crash(qapp):
     assert ui.icon_pm("no-such-icon") is not None
 
 
-# ── system readings ──
-
-@pytest.fixture()
-def metrics(monkeypatch):
-    m = ui._SysMetrics.__new__(ui._SysMetrics)
-    m._lock = ui.threading.Lock()
-    m._last_net = SimpleNamespace(bytes_sent=0, bytes_recv=0)
-    m._last_net_t = time.time() - 1
-    return m
-
-
-def test_a_reading_collects_every_value(metrics, monkeypatch):
-    monkeypatch.setattr(ui.psutil, "cpu_percent", lambda interval=None: 12.5)
-    monkeypatch.setattr(ui.psutil, "net_io_counters", lambda: SimpleNamespace(bytes_sent=1024**2, bytes_recv=1024**2))
-    monkeypatch.setattr(ui.psutil, "sensors_battery", lambda: SimpleNamespace(percent=81), raising=False)
-    monkeypatch.setattr(metrics, "_get_gpu", lambda: 40.0)
-    monkeypatch.setattr(metrics, "_get_temp", lambda: 55.0)
-    metrics._update()
-    snap = metrics.snapshot()
-    assert (snap["cpu"], snap["gpu"], snap["tmp"], snap["batt"]) == (12.5, 40.0, 55.0, 81.0)
-    assert snap["net"] == pytest.approx(2.0, abs=0.2)
-    assert 0 <= snap["stor"] <= 100
-
-
-def test_gpu_load_is_the_average_of_the_cards(metrics, monkeypatch):
-    monkeypatch.setattr(ui.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0, stdout="20\n40\n"))
-    assert metrics._get_gpu() == 30.0
-
-
-@pytest.mark.parametrize("tool, output, load", [
-    ("rocm-smi", "device,use\ncard0,37%\n", 37.0),
-    ("intel_gpu_top", '{"Render/3D": {"busy": 12.5}}', 12.5),
-])
-def test_gpu_load_on_linux(metrics, monkeypatch, tool, output, load):
-    def run(cmd, **_):
-        if cmd[0] != tool:
-            raise FileNotFoundError(cmd[0])
-        return SimpleNamespace(returncode=0, stdout=output)
-    ui.replace(monkeypatch, "_OS", "Linux")
-    monkeypatch.setattr(ui.subprocess, "run", run)
-    assert metrics._get_gpu() == load
-
-
-def test_missing_sensors_read_as_minus_one(metrics, monkeypatch):
-    def missing(*a, **k):
-        raise FileNotFoundError
-    ui.replace(monkeypatch, "_OS", "Linux")
-    monkeypatch.setattr(ui.subprocess, "run", missing)
-    monkeypatch.setattr(ui.psutil, "sensors_temperatures", missing, raising=False)
-    monkeypatch.setattr(ui.psutil, "sensors_battery", missing, raising=False)
-    assert metrics._get_gpu() == metrics._get_temp() == metrics._get_battery() == -1.0
-
-
-def test_temperature_sources(metrics, monkeypatch):
-    entry = [SimpleNamespace(current=61.0)]
-    monkeypatch.setattr(ui.psutil, "sensors_temperatures", lambda: {"other": entry}, raising=False)
-    assert metrics._get_temp() == 61.0
-    monkeypatch.setattr(ui.psutil, "sensors_temperatures", dict, raising=False)
-    monkeypatch.setattr(ui.subprocess, "run", lambda cmd, **k: SimpleNamespace(
-        returncode=0, stdout="3231.5\n" if cmd[0] == "powershell" else "58.2 C"))
-    ui.replace(monkeypatch, "_OS", "Windows")
-    assert metrics._get_temp() == pytest.approx(50.0)
-    ui.replace(monkeypatch, "_OS", "Darwin")
-    assert metrics._get_temp() == 58.2
-
-
 # ── HUD ──
 
 @pytest.fixture()
 def hud(keep):
-    h = keep(ui.HudCanvas(""), (420, 420))
+    h = keep(ui.HudCanvas(), (420, 420))
     h._tmr.stop()
     return h
 
@@ -228,7 +159,7 @@ def test_window_light_follows_the_state_and_can_be_turned_off(keep, monkeypatch)
 
 # ── small widgets ──
 
-def test_icon_button_text_badge_and_hover(keep):
+def test_icon_button_text_badge_and_hover(keep, wait_for):
     b = keep(ui._IconButton("Microphone", "mic", fixed_h=32), (200, 32))
     plain = b.grab().toImage()
     b.set_badge("Muted", ui.C.ERROR)
@@ -236,13 +167,11 @@ def test_icon_button_text_badge_and_hover(keep):
     assert b.grab().toImage() != plain
     b.set_text("A very long name that cannot fit inside this small button at all")
     b.set_color(ui.C.BLUE)
-    b.enterEvent(None)
-    for _ in range(12):
-        b._hover_tick()
+    b._fade_to(1.0)
+    wait_for(lambda: b._hover_amt == 1.0)
     lit = b.grab().toImage()
-    b.leaveEvent(None)
-    for _ in range(12):
-        b._hover_tick()
+    b._fade_to(0.0)
+    wait_for(lambda: b._hover_amt == 0.0)
     assert b.grab().toImage() != lit
 
 
@@ -255,31 +184,27 @@ def test_system_card_shows_values_and_missing_readings(keep):
     assert card.grab().toImage() != before
 
 
-def test_header_card_and_status_pill(keep):
+def test_header_card_and_status_pill(keep, wait_for):
     card = keep(ui._HeaderCard("bot", "AI MODEL", "Gemini"), (150, 60))
     old = card.grab().toImage()
     card.set_value("Xkiro")
     assert card.grab().toImage() != old
-    card.enterEvent(None)
-    for _ in range(12):
-        card._hover_tick()
-    card.leaveEvent(None)
-    for _ in range(12):
-        card._hover_tick()
+    card._fade_to(1.0)
+    wait_for(lambda: card._hover_amt == 1.0)
+    card._fade_to(0.0)
+    wait_for(lambda: card._hover_amt == 0.0)
     assert len(colours(keep(ui._StatusPill()))) > 1
 
 
-def test_nav_button_lights_up_when_active(keep):
+def test_nav_button_lights_up_when_active(keep, wait_for):
     nav = keep(ui._NavButton("user", "Profile"), (150, 36))
     off = nav.grab().toImage()
     nav.set_active(True)
-    nav.enterEvent(None)
-    for _ in range(12):
-        nav._tick()
+    nav._fade_to(1.0)
+    wait_for(lambda: nav._hover_amt == 1.0)
     assert nav.grab().toImage() != off
-    nav.leaveEvent(None)
-    for _ in range(12):
-        nav._tick()
+    nav._fade_to(0.0)
+    wait_for(lambda: nav._hover_amt == 0.0)
 
 
 def test_secret_field_hides_until_revealed(keep):
@@ -356,124 +281,13 @@ def test_answer_card_fits_its_window_and_a_click_dismisses_it(keep, wait_for):
     ui._AnswerCard().reposition()       # without a window there is nowhere to go
 
 
-# ── files ──
-
-def drop(zone, *paths):
-    mime = QMimeData()
-    mime.setUrls([QUrl.fromLocalFile(str(p)) for p in paths])
-    args = (Qt.DropAction.CopyAction, mime, LEFT, Qt.KeyboardModifier.NoModifier)
-    enter = QDragEnterEvent(QPointF(5, 5).toPoint(), *args)
-    zone.dragEnterEvent(enter)
-    zone.dropEvent(QDropEvent(QPointF(5, 5), *args))
-    return enter
-
-
-def test_dropping_and_browsing_for_a_file(keep, tmp_path, monkeypatch):
-    zone = keep(ui.FileDropZone(), (340, 92))
-    picked = []
-    zone.file_selected.connect(picked.append)
-    idle = zone.grab().toImage()
-    zone.enterEvent(None)
-    assert zone.grab().toImage() != idle
-    zone.leaveEvent(None)
-
-    drop(zone, tmp_path)                 # a folder is not a file
-    assert zone.current_file() is None and picked == []
-    file = tmp_path / "report.pdf"
-    file.write_bytes(b"x" * 2048)
-    assert drop(zone, file).isAccepted()
-    assert ui.Path(zone.current_file()) == file and len(picked) == 1
-    zone._animate()
-    assert zone.grab().toImage() != idle
-
-    zone.clear_file()
-    assert zone.current_file() is None
-    monkeypatch.setattr(ui.QFileDialog, "getOpenFileName", lambda *a, **k: (str(file), ""))
-    QTest.mouseClick(zone._canvas, LEFT)
-    assert ui.Path(zone.current_file()) == file
-    zone._drag_over = True
-    zone.grab()
-    zone.dragLeaveEvent(None)
-    assert zone._drag_over is False
-    file.unlink()
-    zone.grab()                           # a file deleted meanwhile is still drawn
-
-
-# ── first key, clipboard and dim ──
-
-def test_setup_asks_for_a_key_before_it_finishes(keep):
-    setup = keep(ui.SetupOverlay())
-    done = []
-    setup.done.connect(lambda key, os_name: done.append((key, os_name)))
-    button(setup, "INITIALISE SYSTEMS").click()
-    assert done == []
-    setup._os_btns["mac"].click()
-    setup._key_input.setText("  AQ.abc ")
-    button(setup, "INITIALISE SYSTEMS").click()
-    assert done == [("AQ.abc", "mac")]
-
-
-def test_clipboard_panel_offers_actions_on_the_copied_text(keep):
-    panel = keep(ui.ClipboardPanel())
-    asked = []
-    panel.action_requested.connect(asked.append)
-    panel.show_clipboard("first line\n" + "x" * 100)
-    assert panel.isVisible() and panel._preview.text().endswith("…\"")
-    button(panel, "SUMMARISE").click()
-    assert asked[0].startswith("Summarise this: first line") and not panel.isVisible()
-    panel._clip_text = ""
-    button(panel, "FIX").click()
-    assert len(asked) == 1
-
+# ── the shade behind Settings ──
 
 def test_dim_closes_on_a_click(keep):
     dim, closed = keep(ui._Dim(), (50, 50)), []
     dim.closed.connect(lambda: closed.append(1))
     QTest.mouseClick(dim, LEFT)
     assert closed == [1]
-
-
-# ── phone pairing card ──
-
-FINGERPRINT = ":".join(["AB"] * 32)
-
-
-def test_pairing_card_shows_code_address_and_certificate(keep):
-    card = keep(ui.RemoteKeyOverlay("http://pc", "K7Q2ZD", "http://pc/a?k=1", "http://10.0.0.2:8765", 90,
-                                    trust_url="http://pc/cert", fingerprint=FINGERPRINT))
-    assert card._key_lbl.text() == "K7Q2ZD" and card._url_lbl.text() == "http://10.0.0.2:8765"
-    assert card._timer_lbl.text().endswith(("01:30", "01:29"))
-    pairing = card._qr_label.pixmap().toImage()
-    assert pairing.pixelColor(8, 8) in (QColor("black"), QColor("white"))
-    button(card, "STOP THE WARNING").click()
-    assert "AB AB" in card._status_lbl.text() and card._qr_label.pixmap().toImage() != pairing
-    button(card, "BACK TO PAIRING").click()
-    assert "same Wi-Fi" in card._status_lbl.text()
-
-
-def test_pairing_card_new_key_connected_and_expired(keep):
-    card = keep(ui.RemoteKeyOverlay("http://pc", "OLD123"))
-    closed = []
-    card.closed.connect(lambda: closed.append(1))
-    button(card, "NEW KEY").click()
-    assert card._key_lbl.text() == "OLD123"          # nothing can make a key yet
-    card.set_new_key_callback(lambda: ("http://pc", "NEW456", "http://pc/n", "http://m", "Use the hotspot.",
-                                       "http://pc/cert", FINGERPRINT))
-    button(card, "NEW KEY").click()
-    assert (card._key_lbl.text(), card._url_lbl.text(), card._status_lbl.text()) == ("NEW456", "http://m", "Use the hotspot.")
-    card.mark_connected()
-    assert card._key_lbl.text() == "CONNECTED" and not card._ctimer.isActive()
-    card._expiry = time.time() - 1
-    card._tick()
-    assert closed == [1]
-
-
-def test_pairing_card_without_a_qr_library_still_shows_the_code(keep, monkeypatch):
-    monkeypatch.setitem(__import__("sys").modules, "qrcode", None)
-    card = keep(ui.RemoteKeyOverlay("http://pc", "K7Q2ZD", "http://pc/a"))
-    assert "Use the code below" in card._qr_label.text() and card._key_lbl.text() == "K7Q2ZD"
-    card._update_qr("")
-    assert card._qr_label.text() == "—"
 
 
 # ── hand control ──

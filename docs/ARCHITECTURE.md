@@ -47,8 +47,6 @@ How AURON (Autonomous Unified Reasoning Operating Network) is put together, for 
 
 **Storage assumes the power can go at any moment.** `core/safe_store.py` writes a copy first, then the file, each with a rename. An unreadable file is moved aside, never overwritten.
 
-**Some code from other projects is still in use.** Each file is listed in `THIRD-PARTY-CODE.md` and leaves the list when it is rewritten.
-
 ## When something fails
 
 | What fails | What AURON does |
@@ -82,5 +80,5 @@ A freeze is logged with the line that caused it. The usual cause is slow work on
 
 ## What is still too big
 
-- `actions/website_builder.py` is about 3,100 lines and `core/screenview.py` about 2,200. Both are on the list of code to replace, so they are due a rewrite rather than a split.
+- `core/task_agent.py`, `dashboard/server.py` and `core/assistant/tool_declarations.py` are about 1,000 lines each. The first two would gain from a split. The third is a list.
 - `core/main.py` is about 1,200 lines. Most of it recognises short commands and starts the app.

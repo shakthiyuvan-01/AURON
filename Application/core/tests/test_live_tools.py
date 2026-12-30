@@ -137,7 +137,7 @@ def test_nothing_happens_until_the_person_agrees(app, monkeypatch, name, args, p
 
 @pytest.mark.parametrize("name, args, where, program", [
     ("build_project", {"description": "a clock"}, "actions.dev_agent", "dev_agent"),
-    ("gemini_code", {"description": "a clock"}, "core.agent.executor", "_run_generated_code"),
+    ("gemini_code", {"description": "a clock"}, "core.generated_code", "run_generated_code"),
 ])
 def test_generated_programs_ask_first(app, monkeypatch, name, args, where, program):
     calls = replace(monkeypatch, program, "built", where=pytest.importorskip(where))
@@ -279,9 +279,6 @@ def test_meetings(app, monkeypatch):
 # ── Tools that wait for other work ──────────────────────────────────────────
 
 @pytest.mark.parametrize("name, method, answer, said", [
-    ("trigger_heartbeat", "trigger_heartbeat", {"updated": True}, "Heartbeat complete"),
-    ("trigger_heartbeat", "trigger_heartbeat", {"skipped": True}, "not enough activity"),
-    ("trigger_heartbeat", "trigger_heartbeat", {}, "already up to date"),
     ("trigger_eval", "trigger_eval", {"overall": 80, "regression": "slower",
                                       "details": [{"area": "memory", "score": 80}]}, "80%"),
     ("run_self_optimize", "trigger_optimize", {"kept": True, "target": "tone"}, "improved my tone"),

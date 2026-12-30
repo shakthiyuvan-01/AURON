@@ -6,6 +6,7 @@ from PyQt6.QtGui import QBrush, QFont, QFontMetrics, QPainter
 from PyQt6.QtWidgets import QGridLayout, QWidget
 
 from core.ui.drawing import _brush, _font, _paint_glass, _pen
+from core.ui.hover import HoverFade
 from core.ui.icons import icon_pm
 from core.ui.theme import C, qcol
 
@@ -137,43 +138,18 @@ class _StatusPill(QWidget):
                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, "ONLINE")
 
 
-class _HeaderCard(QWidget):
+class _HeaderCard(HoverFade, QWidget):
     def __init__(self, icon: str, label: str, value: str, parent=None):
         super().__init__(parent)
         self._icon = icon
         self._label = label.upper()
         self._value = value
-        self._hover = False
-        self._hover_amt = 0.0
         self.setFixedHeight(54)   # identical card heights — optical centre in header
-        self._hover_tmr = QTimer(self)
-        self._hover_tmr.setInterval(16)
-        self._hover_tmr.timeout.connect(self._hover_tick)
 
     def set_value(self, value: str):
         if self._value != value:
             self._value = value
             self.update()
-
-    def _hover_tick(self):
-        target = 1.0 if self._hover else 0.0
-        d = target - self._hover_amt
-        if abs(d) < 0.02:
-            self._hover_amt = target
-            self._hover_tmr.stop()
-        else:
-            self._hover_amt += d * 0.28
-        self.update()
-
-    def enterEvent(self, e):
-        self._hover = True
-        self._hover_tmr.start()
-        super().enterEvent(e)
-
-    def leaveEvent(self, e):
-        self._hover = False
-        self._hover_tmr.start()
-        super().leaveEvent(e)
 
     def paintEvent(self, _):
         p = QPainter(self)

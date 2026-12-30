@@ -76,8 +76,7 @@ def make(monkeypatch, private_files):
     monkeypatch.setattr(companion, "get_companion", no_companion)
     from core import tts
     monkeypatch.setattr(tts, "set_level_hook", lambda hook: None)
-    monkeypatch.setattr(tts, "_closed", False)              # closing one AURON must not silence the next test
-    monkeypatch.setattr(tts, "_local", threading.local())
+    monkeypatch.setattr(tts, "_ctl", tts._Control())        # closing one AURON must not silence the next test
     monkeypatch.setattr(main, "threading", SimpleNamespace(**{**vars(threading), "Thread": IdleThread}))
     live = main.JarvisLive(Window())
     live.app, live.chat_log, live.spoken = app, app_log, []

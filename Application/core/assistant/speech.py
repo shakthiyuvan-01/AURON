@@ -29,16 +29,15 @@ class Speech:
     """
 
     def set_speaking(self, value: bool):
+        """Record whether AURON is talking, and show it."""
         with self._speaking_lock:
             self._is_speaking = value
-        try:
-            if value:
-                self.ui.set_state("SPEAKING")
-            elif not self.ui.muted:
-                self.ui.set_state("LISTENING")
-        except RuntimeError:
-            # A speech worker can finish just after Qt has destroyed the window.
-            pass
+        shown = "SPEAKING" if value else "" if self.ui.muted else "LISTENING"
+        if shown:
+            try:
+                self.ui.set_state(shown)
+            except RuntimeError:
+                pass                 # Qt has already closed the window
 
     @staticmethod
     def _companion_speakable(text: str) -> str:
@@ -792,76 +791,35 @@ class Speech:
             self.set_speaking(False)
 
     def _speak_elevenlabs(self, text: str, generation: int | None = None, token: int | None = None):
-        """Speak text using premium voice, playing on the configured output device."""
+        """Speak with an ElevenLabs voice, on the user's own key."""
         from core import tts as _tts
+        from core.safe_store import read_json
         token = _tts.use_token(token)
+        key = next((found for file in ("config/api_keys.json", "persona/persona_config.json")
+                    if (found := read_json(BASE_DIR / "core" / file).get("elevenlabs_api_key"))), "")
+        if not key:
+            print("[Premium Voice] No API key configured")
+            return
         try:
-            import requests
-            from pathlib import Path
-            import json as _json
-            import numpy as np
-
-            # Read API key and voice config
-            cfg_path = BASE_DIR / "core" / "persona" / "persona_config.json"
-            from core.safe_store import read_json
-            api_cfg = read_json(BASE_DIR / "core" / "config" / "api_keys.json")
-            api_key = api_cfg.get("elevenlabs_api_key", "")
-
-            if not api_key:
-                # Try persona config as fallback
-                if cfg_path.exists():
-                    _cfg = _json.loads(cfg_path.read_text(encoding="utf-8"))
-                    api_key = _cfg.get("elevenlabs_api_key", "")
-
-            if not api_key:
-                print("[Premium Voice] No API key configured")
-                return
-
-            voice_id = "pNInz6obpgDQGcFmaJgB"  # Default voice (Nicole/Adam depending)
-
-            headers = {
-                "xi-api-key": api_key,
-                "Content-Type": "application/json",
-            }
-            payload = {
-                "text": text,
-                "model_id": "eleven_multilingual_v2",
-                "voice_settings": {"stability": 0.5, "similarity_boost": 0.75,
-                                   "speed": max(0.7, min(1.2, _tts.speech_speed(self._voice_route()[1])))},
-            }
-            resp = requests.post(
-                f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
-                json=payload, headers=headers, timeout=30,
-            )
-            resp.raise_for_status()
-
-            # Play on configured output device
-            import miniaudio
-            decoded = miniaudio.decode(
-                resp.content,
-                output_format=miniaudio.SampleFormat.FLOAT32,
-                nchannels=1,
-            )
-            samples = np.array(decoded.samples, dtype=np.float32)
-            # Fix: import sounddevice properly
-            import sounddevice as _sd
-            output_device = self._get_audio_device("audio_output_device", default=None)
-            if generation is not None and self._speech_cancelled(generation, token):
-                return
-            self.set_speaking(True)
-            try:
-                _tts.play(samples, decoded.sample_rate, device=output_device, token=token)
-            finally:
-                self.set_speaking(False)
-        except ImportError:
-            print("[Premium Voice] Missing dependency: pip install miniaudio")
-        except Exception as e:
-            print(f"[Premium Voice] Error: {e}")
+            from core.elevenlabs import speech
+            samples, rate = speech(text, key, _tts.speech_speed(self._voice_route()[1]))
+        except Exception as error:
+            print(f"[Premium Voice] {error}")
+            return
+        if generation is not None and self._speech_cancelled(generation, token):
+            return
+        self.set_speaking(True)
+        try:
+            _tts.play(samples, rate, device=self._get_audio_device("audio_output_device"), token=token)
+        except Exception as error:
+            print(f"[Premium Voice] {error}")
+        finally:
+            self.set_speaking(False)
 
     def speak_error(self, tool_name: str, error: str):
-        short = str(error)[:120]
-        self.ui.write_log(f"ERR: {tool_name} — {short}")
-        self.speak(f"{_user_name()}, {tool_name} encountered an error. {short}")
+        reason = str(error)[:120]
+        self.ui.write_log(f"ERR: {tool_name}: {reason}")
+        self.speak(f"{_user_name()}, {tool_name} didn't work. {reason}")
 
     def _announce(self, text: str) -> None:
         """Log a long-running job's result and speak its first line."""

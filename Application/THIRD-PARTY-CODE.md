@@ -1,87 +1,22 @@
-# Code from other projects that is still in AURON
+# Code from other projects
 
-AURON is being rewritten so that every feature is its own code. Until a file below
-is replaced, it is a copy or close adaptation of the project named above it, and
-that project's terms apply to it. When a file is rewritten it is removed from
-this list. Settle these terms before publishing or selling AURON.
+AURON began with code from other people's assistants: the Mark series by FatihMakes, and Brahma Echo, Brahma Sol and
+Brahma AI Lite by titechprabhasolutions. In December 2026 that code was rewritten or removed, file by file. The list on
+this page held 63 files once, and is now empty.
 
-The list comes from a line-by-line comparison of every AURON file with each project.
+## How this was checked
 
-## Mark-LVII by FatihMakes
+Every AURON file was compared, line by line, with all published versions of Mark-LVIII (the repository that also held
+Mark-LIII, LVI and LVII), Mark-XXXIX-OR, Brahma Echo, Brahma Sol and Brahma AI Lite. Files with five or more matching
+lines in a row were looked at. The matches that remain are common phrases of Python, Qt and Windows, such as
+`except Exception as e:`, and names that other parts of AURON rely on.
 
-Creative Commons Attribution-NonCommercial 4.0 (copy in `MARK-LVII-LICENSE.txt`). No commercial use.
+## What this does not say
 
-- `actions/background_monitor.py`
-- `actions/background_tasks.py`
-- `actions/game_updater.py`
-- `actions/proactive.py`
-- `actions/screen_processor.py`
-- `core/_smoke_harness.py`
-- `core/appidentity.py`
-- `core/code_checks.py`
-- `core/config/__init__.py`
-- `core/confirm.py`
-- `core/lazyimport.py`
-- `core/llm_client.py`
-- `core/outcome.py`
-- `core/platform_support.py`
-- `core/routines/__init__.py`
-- `core/routines/engine.py`
-- `core/routines/rules.py`
-- `core/screenact.py`
-- `core/screenview.py`
-- `core/tasks/__init__.py`
-- `core/tasks/agents.py`
-- `core/tasks/brain.py`
-- `core/tasks/desktop.py`
-- `core/tasks/engine.py`
-- `core/tasks/research.py`
-- `core/tasks/store.py`
-- `core/tasks/tools.py`
-- `core/tasks/web.py`
-- `core/tts.py`
-- `dashboard/static/login.html`
-- `memory/memory_manager.py`
+- The new code was written from what each file has to do: its callers, tests and data formats. This was not a legal
+  "clean room", where the writer has never seen the original.
+- Earlier versions, in this repository's history and in older releases, still contain the original code. It stays under
+  its authors' terms there, and the licence of AURON does not cover it.
+- Some ideas and features were first seen in those projects. [NOTICE.md](../NOTICE.md) credits them.
 
-## Mark-LIII by FatihMakes
-
-Same author and series as Mark-LVII; check its terms before redistributing.
-
-- `actions/desktop.py`
-- `actions/dev_agent.py`
-- `actions/flight_finder.py`
-- `core/action_loader.py`
-- `core/config_manager.py`
-- `core/memory/config_manager.py`
-- `core/plugin_loader.py`
-- `dashboard/server.py`
-- `dashboard/static/app.html`
-
-## Brahma Echo by titechprabhasolutions
-
-See that project's license. Its trademark notice forbids presenting a fork as an original product.
-
-- `actions/office_builder.py`
-- `actions/pdf_tools.py`
-- `actions/website_builder.py`
-- `core/agent/error_handler.py`
-- `core/agent/executor.py`
-- `core/agent/planner.py`
-- `core/gesture_utils.py`
-- `core/memory/memory_manager.py`
-- `core/services/workspace_store.py`
-
-## Brahma Sol by titechprabhasolutions
-
-`LICENSE` says GPL-3.0, its README says personal use only; `TRADEMARK.md` restricts rebranded forks.
-
-- `actions/docx_tools.py`
-- `actions/meeting_assistant.py`
-- `actions/ppt_builder.py`
-- `actions/ppt_template_workflow.py`
-- `core/agent/task_queue.py`
-
-## Brahma AI Lite by titechprabhasolutions
-
-Same author as Brahma Sol; same caution.
-
+If you find code here that is yours and not credited, please open an issue and it will be credited or removed.

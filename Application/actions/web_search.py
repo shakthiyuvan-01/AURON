@@ -14,6 +14,8 @@ from __future__ import annotations
 import os
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
+from core.tool_schemas import SCHEMAS
+
 _GEMINI_MODEL = "gemini-flash-latest"
 _NEWS_DEADLINE = 10.0   # seconds to wait for the faster of the two news engines
 
@@ -201,19 +203,4 @@ def web_search(parameters: dict | None = None, response=None, player=None, sessi
         return f"The search didn't work: {e}"
 
 
-TOOL = {
-    "name": "web_search",
-    "risk": "read",
-    "description": "Searches the web. Use for ANY question about current facts, events, prices, or topics — always prefer this over guessing. Modes: 'search' (default), 'news' (latest headlines on a topic), 'research' (deep comprehensive answer), 'price' (product cost lookup), 'compare' (side-by-side comparison of items).",
-    "parameters": {
-        "type": "OBJECT",
-        "properties": {
-            "query": {"type": "STRING", "description": "Search query or topic"},
-            "mode": {"type": "STRING", "description": "search | news | research | price | compare"},
-            "items": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "Items to compare (compare mode)"},
-            "aspect": {"type": "STRING", "description": "Comparison aspect: price | specs | reviews | features"},
-        },
-        "required": ["query"],
-    },
-    "handler": web_search,
-}
+TOOL = {**SCHEMAS["web_search"], "risk": 'read', "handler": web_search}

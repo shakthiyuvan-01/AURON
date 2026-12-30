@@ -1,71 +1,52 @@
-"""rss_collector.py — RSS/Atom feed parsing and article collection.
+"""Saves the articles of an RSS or Atom feed in AURON's article list."""
+from __future__ import annotations
 
-Adapted from agentic-os-personal-main's server/collectors/rss.js.
-Requires: feedparser (pip install feedparser)
-"""
+import time
 
-import re
-from datetime import datetime
 from core.data.database import get_db
+from core.tasks.web import FetchError, Refused, download
+
+_MAX_ARTICLES = 50
 
 
-def _import_feedparser():
+def _plain(html: str) -> str:
+    from bs4 import BeautifulSoup
+    return " ".join(BeautifulSoup(html or "", "html.parser").get_text(" ").split())
+
+
+def _published(entry) -> str | None:
+    when = entry.get("published_parsed") or entry.get("updated_parsed")
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", when) if when else None
+
+
+def rss_collector(parameters: dict | None = None, **_) -> str:
+    args = parameters or {}
+    address = str(args.get("url") or "").strip()
+    if not address:
+        return "Which feed? Give me its address."
     try:
         import feedparser
-        return feedparser
+        address, content, _kind, _encoding = download(address)
     except ImportError:
-        return None
+        return "Reading feeds needs the feedparser package. Run 'Setup AURON.bat'."
+    except (Refused, FetchError) as error:
+        return f"I couldn't read the feed: {error}"
 
-
-def collect_rss(feed_url, topic_tags=None, max_items=50):
-    fp = _import_feedparser()
-    if fp is None:
-        return {"success": False, "error": "feedparser not installed"}
-    try:
-        feed = fp.parse(feed_url)
-    except Exception as e:
-        return {"success": False, "error": str(e)}
-    if feed.bozo and not feed.entries:
-        return {"success": False, "error": "Invalid RSS feed"}
-    feed_title = feed.feed.get("title", feed_url)
-    tags = topic_tags or []
+    feed = feedparser.parse(content)              # bytes, so it never opens an address itself
+    entries = [e for e in feed.entries if str(e.get("link", "")).startswith(("http://", "https://"))]
+    if not entries:
+        return "There are no articles at that address. Is it an RSS or Atom feed?"
+    name = _plain(feed.feed.get("title", "")) or address
+    tags = [t.strip() for t in str(args.get("tags") or "").split(",") if t.strip()]
     db = get_db()
-    added = 0
-    found = 0
-    for entry in feed.entries[:max_items]:
-        found += 1
-        title = entry.get("title", "(untitled)").strip()
-        link = entry.get("link") or entry.get("guid") or feed_url
-        summary_raw = (entry.get("summary") or entry.get("description") or "")
-        summary = re.sub(r"<[^>]+>", " ", summary_raw).strip()[:600]
-        published = entry.get("published_parsed") or entry.get("updated_parsed")
-        pub_str = datetime(*published[:6]).isoformat() if published else None
-        result = db.add_article(
-            title=title, url=link, summary=summary,
-            raw_markdown=summary_raw[:8000], source="rss:" + feed_url,
-            topic_tags=tags, published_at=pub_str,
-        )
-        if result:
-            added += 1
-    return {"success": True, "feed_title": feed_title, "found": found, "added": added}
-
-
-def rss_collector(parameters=None, response=None, player=None, session_memory=None, speak=None):
-    params = parameters or {}
-    feed_url = params.get("url", "").strip()
-    tags = params.get("tags", "").strip()
-    if not feed_url:
-        return "Please provide an RSS feed URL, Yuvan."
-    tag_list = [t.strip() for t in tags.split(",") if t.strip()] if tags else []
-    if player:
-        player.write_log("[RSS] Collecting: " + feed_url)
-    if speak:
-        speak("Collecting articles. One moment, Yuvan.")
-    result = collect_rss(feed_url, topic_tags=tag_list)
-    if not result.get("success"):
-        return "RSS collection failed: " + result.get("error", "Unknown error")
-    return (
-        'Collected ' + str(result["added"]) + ' new articles from "'
-        + result["feed_title"] + '" (' + str(result["found"])
-        + ' total found), Yuvan.'
-    )
+    known = {row["url"] for row in db.list_articles(limit=100_000)}
+    new = [e for e in entries[:_MAX_ARTICLES] if e["link"] not in known]
+    for entry in new:
+        db.add_article(_plain(entry.get("title", "")) or entry["link"], entry["link"],
+                       summary=_plain(entry.get("summary", ""))[:1000], source=name, topic_tags=tags,
+                       published_at=_published(entry))
+    if not new:
+        return f"{name} has nothing new."
+    titles = "\n".join(f"- {_plain(e.get('title', '')) or e['link']}" for e in new[:5])
+    more = f"\nand {len(new) - 5} more" if len(new) > 5 else ""
+    return f"Saved {len(new)} new from {name}:\n{titles}{more}"
