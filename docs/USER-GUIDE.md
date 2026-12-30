@@ -29,6 +29,7 @@ AURON (Autonomous Unified Reasoning Operating Network) is a personal AI assistan
 | Use a browser for you | Fill in a page, click buttons and read the result, in Chrome, Edge, Brave, Opera or Vivaldi |
 | Control the PC | Type, press shortcuts, switch windows, take screenshots; mouse moves only while you allow it |
 | Send messages | WhatsApp, Telegram, Signal, Discord, Instagram or Messenger. AURON shows the message and asks before sending |
+| Call on WhatsApp | "Call Mum on WhatsApp", "video call Ravi", "hang up". See [WhatsApp calls](#whatsapp-calls) |
 | Answer a chat for you | "Take over this chat" until "I'll take it from here". [How it works](#let-auron-answer-a-chat-for-you) |
 | Play YouTube | "Play Tum Hi Ho", "search YouTube for lofi", "summarise this video", "what's popular this week" |
 | Watch your PC's health | Warns you out loud when memory, the processor or the temperature stays too high |
@@ -444,6 +445,15 @@ Run **`Application\tools\Launch AURON (debug).bat`** and read the error in the b
 
 Python isn't on PATH. Re-run the Python installer, choose **Modify**, and tick **Add Python to environment variables**. Or reinstall with **Add python.exe to PATH** ticked.
 </details>
+
+### WhatsApp calls
+
+Say "call Mum on WhatsApp", "video call Ravi" or "hang up". You get a voice call unless you ask for video.
+
+- **On Windows and Mac**, AURON uses the WhatsApp app. Turn on **Computer control** first, because AURON types the name into WhatsApp's search. On a Mac, also allow AURON under **System Settings → Privacy & Security → Accessibility**.
+- **Without the app, and on Linux**, it uses WhatsApp Web in its own Chrome or Edge window. Scan the QR code there with your phone once. WhatsApp is still bringing calls to WhatsApp Web, so your account may not have the call buttons yet.
+- **Nobody is called by guess.** AURON reads the name of the chat that opened. If it isn't clearly who you asked for, or if two contacts fit, it asks you to press **CONFIRM** first. Say the name as it is saved in WhatsApp.
+- **Settings → WhatsApp** chooses the way to call and how long to wait. **CHECK WHATSAPP** opens WhatsApp and tells you what works, without calling anyone. Open a chat first to test the call buttons too.
 
 ### Let AURON do a task on your PC
 

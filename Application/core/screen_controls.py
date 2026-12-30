@@ -65,8 +65,11 @@ def read_windows(handles: list[int]) -> list[dict]:
         comtypes.CoUninitialize()
 
 
-def read_mac(pid: int, seconds: float) -> list[dict]:
-    """The controls of the program's front window, read for at most ``seconds``."""
+def read_mac(pid: int, seconds: float, *, every_window: bool = False, limit: int = MAX_CONTROLS) -> list[dict]:
+    """The controls of the program's front window, read for at most ``seconds``.
+
+    ``every_window``: of all its windows. A row's "element" is the control itself, and
+    "window" says which window it is in."""
     import ApplicationServices as ax
     if not ax.AXIsProcessTrusted():
         raise PermissionError("macOS has not allowed it. Turn AURON on in System Settings > Privacy & "
@@ -84,19 +87,21 @@ def read_mac(pid: int, seconds: float) -> list[dict]:
         worked, pair = ax.AXValueGetValue(value, kind, None)
         return (int(getattr(pair, first)), int(getattr(pair, second))) if worked else (0, 0)
 
-    window = get(app, "AXFocusedWindow") or get(app, "AXMainWindow")
-    deadline, rows, waiting = time.monotonic() + seconds, [], [window] if window else []
-    while waiting and len(rows) < MAX_CONTROLS and time.monotonic() < deadline:
-        element = waiting.pop(0)
+    front = get(app, "AXFocusedWindow") or get(app, "AXMainWindow")
+    windows = list(get(app, "AXWindows") or []) if every_window else [front] if front else []
+    deadline, rows, waiting = time.monotonic() + seconds, [], list(enumerate(windows))
+    while waiting and len(rows) < limit and time.monotonic() < deadline:
+        number, element = waiting.pop(0)
         role = str(get(element, "AXRole") or "")
         secret = get(element, "AXSubrole") == "AXSecureTextField"
         value = get(element, "AXValue")
         rows.append({
+            "element": element, "window": number,
             "role": _MAC_ROLES.get(role, "other"),
             "name": str(get(element, "AXTitle") or get(element, "AXDescription") or
                         (value if role == "AXStaticText" and value else "") or ""),
             "value": value if isinstance(value, str) and not secret else "", "enabled": get(element, "AXEnabled") is not False,
             "secret": secret, "rect": (*point(get(element, "AXPosition"), ax.kAXValueCGPointType, "x", "y"),
                                        *point(get(element, "AXSize"), ax.kAXValueCGSizeType, "width", "height"))})
-        waiting.extend(get(element, "AXChildren") or [])
+        waiting.extend((number, child) for child in get(element, "AXChildren") or [])
     return rows

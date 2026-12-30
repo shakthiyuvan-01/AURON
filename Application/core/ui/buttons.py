@@ -126,7 +126,7 @@ class _NavButton(HoverFade, QPushButton):
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setFixedHeight(38)
+        self.setFixedHeight(35)
 
     def set_active(self, v: bool):
         self._active = bool(v)

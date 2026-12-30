@@ -104,18 +104,9 @@ def call(monkeypatch):
     monkeypatch.setattr(mouse_control, "is_enabled", lambda: True)
     monkeypatch.setattr(call_intents.time, "sleep", lambda s: None)
 
-    def place(phone, who="Raju", app="whatsapp", video=False, book=None, **kwargs):
+    def place(phone, who="Raju", app="phone", video=False, book=None, **kwargs):
         return call_intents.handle({"who": who, "app": app, "video": video}, log=lambda t: None, steps=phone, book=book or {}, **kwargs)
     return place
-
-
-def test_whatsapp_calls_by_name(call):
-    phone = Phone("Search", "Raju", "Video call", "Call")
-    assert call(phone, app="phone", video=True) == "Starting a WhatsApp video call with Raju."       # Phone Link has no video
-    assert [d for d in phone.did if d[0] == "click"] == [("click", "Raju"), ("click", "Video call"), ("click", "Call")]
-    for names, problem in (((), "WhatsApp did not open"), (("Search",), "not in your WhatsApp chats"),
-                           (("Search", "Raju"), "could not find WhatsApp's call button")):
-        assert problem in call(Phone(*names))
 
 
 def test_phone_link_problems_go_to_the_task_agent(call):
@@ -128,7 +119,7 @@ def test_phone_link_problems_go_to_the_task_agent(call):
     assert "could not press Call" in call(Phone("Calls", "Search", "Call", clicks=False), app="phone", book=book)
     broken = Phone()
     broken.find = lambda *a, **k: 1 / 0
-    assert "the direct way failed" in call(broken)
+    assert "the direct way failed" in call(broken, book=book)
 
 
 def test_calls_from_a_mac_go_to_facetime(call, monkeypatch):

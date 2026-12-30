@@ -34,6 +34,7 @@ AURON is a desktop program on the user's Windows PC. It has no server of its own
 | `core/routines/` | Things that happen at a time or an event |
 | `core/task_agent.py`, `core/screenact.py` | Doing a list of steps on screen: look, act, look again |
 | `core/self_improve/`, `core/services/` | Proposing changes to AURON's own code, and periodic self-checks |
+| `core/whatsapp/` | WhatsApp calls: one order of steps, and a driver each for the Windows app, the Mac app and WhatsApp Web |
 | `core/confirm.py` | The approval the AI cannot give itself |
 | `core/phone_notify.py` | "Notify me when it's done": finds the wish in a request and sends the result to the ntfy app |
 | `core/chat_takeover.py`, `core/chat_reader.py` | Answering the chat on screen for the user: where an answer may go, and reading the chat with Gemini |

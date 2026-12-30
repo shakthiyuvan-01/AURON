@@ -218,6 +218,7 @@ class JarvisLive(Speech, Listening, Chat, Background):
         self._sys_monitor   = SystemMonitor()  # persistent cooldown state
         self._bg_tasks      = BackgroundTaskManager(jarvis=self, ui=self.ui)
         self._proactive     = ProactiveEngine()  # proactive check-in engine
+        self.last_request = ""               # what the user last said or typed
         self._last_user_speech = time.monotonic()  # for proactive silence gate
         self._introduced = False        # the first-run welcome was said, so don't greet again
         self._festival_day = date.today()  # the last day festivals were checked
@@ -545,8 +546,8 @@ class JarvisLive(Speech, Listening, Chat, Background):
         except Exception as social_error:
             print(f"[Social] fast command skipped: {social_error}")
 
-        # Phone calls: "call Raju", "call Raju on WhatsApp". Placed directly through
-        # Phone Link / WhatsApp; hands over to the task agent only if that gets stuck.
+        # Calls: "call Raju", "video call Raju on WhatsApp", "hang up". Phone Link hands over
+        # to the task agent when it gets stuck; WhatsApp never does (core/whatsapp).
         try:
             from core import call_intents
             call_command = call_intents.match(command)
@@ -561,10 +562,12 @@ class JarvisLive(Speech, Listening, Chat, Background):
                 def _start_call_task(task_text):
                     return _ta.start(task_text, log=self.ui.write_log, finished=_call_task_finished)
 
-                self.ui.write_log(f"SYS: Call: {call_command['who']} ({call_command['app']})")
+                self.ui.write_log(f"SYS: Call: {call_command['who']} ({call_command['app']})"
+                                  if call_command.get("who") else "SYS: Hang up")
                 loop = asyncio.get_running_loop()
                 return await loop.run_in_executor(
-                    None, lambda: call_intents.handle(call_command, log=self.ui.write_log,
+                    None, lambda: call_intents.handle(call_command, log=self.ui.write_log, say=self._announce,
+                                                      wait_until_said=self.wait_until_said,
                                                       start_task=_start_call_task))
         except Exception as call_error:
             print(f"[Call] fast command skipped: {call_error}")
@@ -783,13 +786,7 @@ class JarvisLive(Speech, Listening, Chat, Background):
     def _quit_after_goodbye(self) -> None:
         """Close AURON the way its window does, once the goodbye has been said."""
         from PyQt6.QtCore import QMetaObject, Qt
-        started = time.monotonic()
-        spoke = False
-        while time.monotonic() - started < 12:
-            time.sleep(0.2)
-            spoke = spoke or self._is_speaking
-            if (spoke and not self._is_speaking) or (not spoke and time.monotonic() - started > 4):
-                break
+        self.wait_until_said(start_within=4)
         QMetaObject.invokeMethod(self.ui._app, "quit", Qt.ConnectionType.QueuedConnection)
         time.sleep(12)                # main() ends the process long before this
         from core import lifecycle

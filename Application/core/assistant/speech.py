@@ -821,6 +821,15 @@ class Speech:
         self.ui.write_log(f"ERR: {tool_name}: {reason}")
         self.speak(f"{_user_name()}, {tool_name} didn't work. {reason}")
 
+    def wait_until_said(self, start_within: float = 5.0, at_most: float = 12.0) -> None:
+        """Return once AURON has said what it is about to say, or when nothing comes."""
+        began, spoke = time.monotonic(), False
+        while time.monotonic() - began < at_most:
+            time.sleep(0.2)
+            spoke = spoke or self._is_speaking
+            if (spoke and not self._is_speaking) or (not spoke and time.monotonic() - began > start_within):
+                return
+
     def _announce(self, text: str) -> None:
         """Log a long-running job's result and speak its first line."""
         self.ui.write_log(f"AURON: {text}")
