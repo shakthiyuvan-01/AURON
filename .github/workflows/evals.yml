@@ -1,12 +1,14 @@
 # Measures AURON's agent team on real tasks with a real model (see evals/README.md).
 #
 # - Every pull request: the graders' own tests, then the three smoke tasks.
-# - Run by hand (Actions > Agent evals > Run workflow): the whole suite. The last
-#   job adds the results up and keeps them as the "eval-results" artifact.
+# - Run by hand (Actions > Agent evals > Run workflow), or the label "full evals" on a
+#   pull request: the whole suite. The last job adds the results up and keeps them
+#   as the "eval-results" artifact.
 name: Agent evals
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
     inputs:
       model:
@@ -23,18 +25,21 @@ permissions:
   contents: read
 
 concurrency:
-  group: evals-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A new push replaces the smoke run, but never a full run, which takes hours.
+  group: evals-${{ github.event.action == 'synchronize' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 env:
   MODEL: ${{ inputs.model || 'qwen3:4b-instruct' }}
+  # The full run stays on one commit, also when more are pushed while it runs.
+  COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
   # These computers have no graphics card, so an answer can take longer than the usual 4 minutes.
   OLLAMA_TIMEOUT: "900"
 
 jobs:
   graders:
     name: Agent evals (graders)
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.action != 'labeled'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -47,7 +52,7 @@ jobs:
 
   smoke:
     name: Agent evals (smoke, ${{ matrix.task }})
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.action != 'labeled'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -78,12 +83,14 @@ jobs:
 
   plan:
     name: List the tasks
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'full evals'
     runs-on: ubuntu-24.04
     outputs:
       tasks: ${{ steps.list.outputs.tasks }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.COMMIT }}
       - id: list
         run: echo "tasks=$(ls evals/tasks | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
 
@@ -99,6 +106,8 @@ jobs:
         task: ${{ fromJSON(needs.plan.outputs.tasks) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.COMMIT }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
@@ -109,8 +118,8 @@ jobs:
       - name: Run the task
         env:
           TASK: ${{ matrix.task }}
-          TRIALS: ${{ inputs.trials }}
-          MINUTES: ${{ inputs.minutes }}
+          TRIALS: ${{ inputs.trials || '3' }}
+          MINUTES: ${{ inputs.minutes || '60' }}
         run: python evals/run.py --task "$TASK" --trials "$TRIALS" --minutes "$MINUTES" --model "$MODEL" --out eval-results
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -121,10 +130,12 @@ jobs:
   results:
     name: Results
     needs: full
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+    if: ${{ !cancelled() && needs.full.result != 'skipped' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.COMMIT }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
