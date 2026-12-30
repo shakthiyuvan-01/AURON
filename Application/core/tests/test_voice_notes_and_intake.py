@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from core import config_manager, feature_ingest, knowledge_notes, settings_store  # noqa: E402
 from core import kokoro_setup as ks  # noqa: E402
+from core.safe_store import write_json  # noqa: E402
 
 # ── The offline voice ────────────────────────────────────────────────────────
 
@@ -200,23 +201,12 @@ def test_speech_speed_and_social_accounts(tmp_path, monkeypatch):
 
 def test_the_settings_file_remembers_each_choice(tmp_path, monkeypatch):
     cm = config_manager
-    monkeypatch.setattr(cm, "CONFIG_DIR", tmp_path / "config")
     monkeypatch.setattr(cm, "CONFIG_FILE", tmp_path / "config" / "keys.json")
-    assert not cm.config_exists() and not cm.is_configured() and cm.get_assistant_name() == "AURON" and cm.get_brief_enabled()
-    cm.save_api_keys(" a-long-enough-key-1 ")
-    cm.save_assistant_config("", " Sam ")
-    cm.save_voice("Zephyr")                                                  # not one of AURON's voices
-    assert cm.config_exists() and cm.is_configured() and cm.get_user_name() == "Sam" and cm.get_voice() == cm.DEFAULT_VOICE
-    cm.save_voice("Puck")
+    assert cm.load_api_keys() == {} and cm.get_user_name() == "" and cm.get_brief_enabled()
     cm.save_brief_enabled(False)
-    cm.save_input_device(" Mic ")
-    cm.save_output_device("Speaker")
-    assert (cm.get_voice(), cm.get_brief_enabled(), cm.get_input_device(), cm.get_output_device()) == ("Puck", False, "Mic", "Speaker")
-    cm.save_plugin_enabled("lamp", False)
-    cm.save_plugin_config("lamp", {"room": "hall"})
-    cm.save_plugin_config("lamp", {"level": 3})
-    assert not cm.get_plugin_enabled("lamp") and cm.get_plugin_enabled("other") and cm.get_plugin_config("other") == {}
-    assert cm.get_plugin_config("lamp") == {"room": "hall", "level": 3} and cm.get_plugin_setting("lamp", "x", 1) == 1
+    write_json(cm.CONFIG_FILE, {**cm.load_api_keys(), "user_name": " Sam "})
+    assert not cm.get_brief_enabled() and cm.get_user_name() == "Sam"
+    assert cm.DEFAULT_VOICE in cm.AVAILABLE_VOICES
 
 
 # ── Asking the notes ─────────────────────────────────────────────────────────

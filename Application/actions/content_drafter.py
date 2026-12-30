@@ -1,178 +1,85 @@
-"""content_drafter.py — AI-powered social media caption drafting + version history.
-
-Adapted from agentic-os-personal-main's server/ai/contentAgent.js.
-Uses AURON's core.llm_client.chat() for AI generation.
-"""
+"""Drafts captions for social media and keeps every version, so one can be refined later."""
+from __future__ import annotations
 
 from core.data.database import get_db
+from core.llm_client import chat
 
-PLATFORM_NOTES = {
-    "instagram": (
-        "Instagram: engaging hook, line breaks for readability, "
-        "3-8 relevant hashtags at the end."
-    ),
-    "linkedin": (
-        "LinkedIn: professional, insight-led, no hashtag spam (1-3 max), "
-        "short paragraphs, a thought-provoking opener."
-    ),
-    "twitter": (
-        "X/Twitter: punchy, under 280 characters, at most 1-2 hashtags, "
-        "strong first line."
-    ),
+_PLATFORMS = {
+    "instagram": "an Instagram caption: a strong first line, short paragraphs, 3 to 5 fitting hashtags at the end",
+    "linkedin": "a LinkedIn post: professional and personal, short paragraphs, at most 3 hashtags",
+    "twitter": "one post for X of at most 280 characters",
+    "general": "a short social media post that fits any platform",
 }
+_VOICE = "Clear, confident, and concise."
 
 
-def _brand_voice():
-    """Get brand voice from settings."""
-    db = get_db()
-    return db.get_setting("brand_voice", "Clear, confident, and concise.")
+def _system(platform: str) -> str:
+    voice = get_db().get_setting("brand_voice", _VOICE)
+    return (f"You write {_PLATFORMS[platform]}. The user's own voice: {voice} "
+            "Invent no facts, numbers or quotes. Reply with the text to post and nothing else.")
 
 
-def generate_caption(topic, platform="general", article_context=None):
-    """Generate a social media caption about a topic."""
-    from core.llm_client import chat
-
-    platform_note = PLATFORM_NOTES.get(platform, "Write a general social caption.")
-    brand = _brand_voice()
-
-    context = ""
-    if article_context:
-        context = (
-            "\n\nGround the post in this source material:\n"
-            + str(article_context)[:2000]
-        )
-
-    system = (
-        "You are a social media copywriter. Brand voice: " + brand + "\n"
-        + platform_note + "\n"
-        + "Output ONLY the caption. No preamble, no explanations."
-    )
-    user = "Write a social post about: " + topic + context
-
-    try:
-        caption = chat(user, system=system, timeout=60)
-        return caption.strip()
-    except Exception as e:
-        return "Failed to generate caption: " + str(e)
+def _save(draft_id: int | None, request: str, caption: str) -> int:
+    """Stores a request and its result. A new draft gets the number of its first row."""
+    db = get_db().connect()
+    with db:
+        for role, content, text in (("user", request, None), ("assistant", caption, caption)):
+            row = db.execute("INSERT INTO draft_versions (draft_id, role, content, caption) VALUES (?, ?, ?, ?)",
+                             (draft_id or 0, role, content, text)).lastrowid
+            if draft_id is None:
+                draft_id = row
+                db.execute("UPDATE draft_versions SET draft_id = ? WHERE id = ?", (row, row))
+    return draft_id
 
 
-def refine_caption(draft_id, instruction):
-    """Conversationally refine an existing caption with version history."""
-    from core.llm_client import chat
-
-    db = get_db()
-    # Store the refinement instruction
-    db.connect().execute(
-        "INSERT INTO draft_versions (draft_id, role, content, caption) "
-        "VALUES (?, ?, ?, ?)",
-        (draft_id, "user", instruction, ""),
-    )
-    db.connect().commit()
-
-    # Get current caption (from the most recent assistant version)
-    row = db.connect().execute(
-        "SELECT caption FROM draft_versions WHERE draft_id = ? "
-        "AND role = 'assistant' ORDER BY id DESC LIMIT 1",
-        (draft_id,),
-    ).fetchone()
-    current = row["caption"] if row else ""
-
-    brand = _brand_voice()
-    system = (
-        "You are a social media copy editor. Brand voice: " + brand + "\n"
-        "Revise the caption per the user's instruction. "
-        "Return ONLY the full revised caption, nothing else."
-    )
-    user = "Current caption:\n" + (current or "(empty)") + "\n\nRevision: " + instruction
-
-    try:
-        revised = chat(user, system=system, timeout=60).strip()
-    except Exception as e:
-        return {"success": False, "error": str(e)}
-
-    db.connect().execute(
-        "INSERT INTO draft_versions (draft_id, role, content, caption) "
-        "VALUES (?, ?, ?, ?)",
-        (draft_id, "assistant", revised, revised),
-    )
-    db.connect().commit()
-
-    return {"success": True, "caption": revised}
+def _latest(draft_id: int | None) -> tuple[int, str] | None:
+    """(number, caption) of a draft, or of the newest one."""
+    where, values = ("AND draft_id = ?", (draft_id,)) if draft_id else ("", ())
+    row = get_db().connect().execute(
+        f"SELECT draft_id, caption FROM draft_versions WHERE caption IS NOT NULL {where} "  # fixed text  # nosec B608
+        "ORDER BY id DESC LIMIT 1", values).fetchone()
+    return (row["draft_id"], row["caption"]) if row else None
 
 
-def generate_image_prompt(topic, caption=""):
-    """Generate an image prompt for a social media news card."""
-    from core.llm_client import chat
-
-    brand = _brand_voice()
-    system = (
-        "You write prompts for an AI image model that renders social media news cards. "
-        "Describe a clean modern layout with bold headline, supporting subhead, "
-        "relevant background imagery, strong contrast. "
-        "Brand voice: " + brand + ". "
-        "Output ONLY the prompt, no preamble."
-    )
-    user = (
-        "Write an image generation prompt for a social post about: "
-        + topic + "\nCaption: " + (caption or topic)
-    )
-    try:
-        prompt = chat(user, system=system, timeout=60)
-        return prompt.strip()
-    except Exception as e:
-        return "Failed to generate image prompt: " + str(e)
-
-
-def content_drafter(parameters=None, response=None, player=None, session_memory=None, speak=None):
-    """Tool entry point — draft or refine a social media caption."""
-    params = parameters or {}
-    action = params.get("action", "draft").strip().lower()
-    topic = params.get("topic", "").strip()
-    platform = params.get("platform", "general").strip().lower()
-    instruction = params.get("instruction", "").strip()
-    draft_id = params.get("draft_id")
-
-    if action == "refine":
-        if not instruction or not draft_id:
-            return "Please provide both an instruction and a draft_id to refine, Yuvan."
-        result = refine_caption(draft_id, instruction)
-        if not result.get("success"):
-            return "Refinement failed: " + result.get("error", "Unknown error")
-        if speak:
-            speak("Here is the revised caption, Yuvan.")
-        return "Revised caption:\n" + result["caption"]
-
+def _draft(args: dict) -> str:
+    topic = str(args.get("topic") or "").strip()
     if not topic:
-        return "Please tell me what topic to write about, Yuvan."
+        return "What is the post about?"
+    platform = str(args.get("platform") or "general").strip().lower()
+    platform = {"x": "twitter"}.get(platform, platform)
+    if platform not in _PLATFORMS:
+        platform = "general"
+    caption = chat(topic, system=_system(platform))
+    number = _save(None, f"{platform}: {topic}", caption)
+    return f"Draft {number}:\n\n{caption}"
 
-    if player:
-        player.write_log("[Draft] " + action + " - " + topic + " (" + platform + ")")
-    if speak:
-        speak("Drafting a caption for " + platform + ". One moment, Yuvan.")
 
-    caption = generate_caption(topic, platform=platform)
+def _refine(args: dict) -> str:
+    wish = str(args.get("instruction") or "").strip()
+    if not wish:
+        return "How should I change it?"
+    try:
+        wanted = int(args["draft_id"]) if args.get("draft_id") else None
+    except (TypeError, ValueError):
+        return "The draft number has to be a number."
+    draft = _latest(wanted)
+    if draft is None:
+        return f"There is no draft {wanted}." if wanted else "There is no draft yet."
+    number, caption = draft
+    first = get_db().connect().execute(
+        "SELECT content FROM draft_versions WHERE draft_id = ? AND role = 'user' ORDER BY id LIMIT 1",
+        (number,)).fetchone()
+    platform = str(first["content"]).split(":")[0] if first else ""
+    caption = chat(f"The post:\n{caption}\n\nChange it like this: {wish}",
+                   system=_system(platform if platform in _PLATFORMS else "general"))
+    _save(number, wish, caption)
+    return f"Draft {number}, changed:\n\n{caption}"
 
-    # Store in DB as a draft version
-    db = get_db()
-    db.connect().execute(
-        "INSERT INTO draft_versions (draft_id, role, content, caption) "
-        "VALUES (-1, 'assistant', ?, ?)",
-        (caption, caption),
-    )
-    db.connect().commit()
-    new_id = db.connect().execute("SELECT last_insert_rowid()").fetchone()[0]
 
-    # Also create a draft with this ID
-    if draft_id is None:
-        db.connect().execute(
-            "INSERT OR IGNORE INTO draft_versions (draft_id, role, content, caption) "
-            "VALUES (-2, 'system', ?, ?)",
-            ("Draft: " + topic, caption),
-        )
-        db.connect().commit()
-        draft_id = -2
-
-    return (
-        "Caption drafted for " + platform + ", Yuvan.\n\n" + caption
-        + "\n\nTell me if you want to refine it."
-    )
+def content_drafter(parameters: dict | None = None, **_) -> str:
+    args = parameters or {}
+    refine = str(args.get("action") or "").strip().lower() == "refine"
+    try:
+        return _refine(args) if refine else _draft(args)
+    except RuntimeError as error:
+        return f"I couldn't draft that: {error}"

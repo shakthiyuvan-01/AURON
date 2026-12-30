@@ -1,10 +1,10 @@
 """
-dashboard/server.py — AURON phone remote (local HTTPS dashboard)
+dashboard/server.py: AURON's phone remote, a small web app on the home Wi-Fi.
 
 HTTPS on the local network (port 8000, or the next free port up to 8010). The port
 only opens once a phone is paired or being paired, and answers private addresses only.
-On top of that: one-time 6-character keys with an attempt limit per phone,
-bearer tokens, and AES-256-CBC for commands with a session-key-derived key.
+On top of that: one-time 6-character keys with an attempt limit per phone, bearer
+tokens, and AES-256-CBC for commands with a key derived from the pairing key.
 
 Flow:
   1. Settings → Remote → OPEN REMOTE CONTROL makes a one-time key and a QR.
@@ -29,7 +29,6 @@ import hashlib
 import ipaddress
 import json
 import math
-import os
 import re
 import secrets
 import socket
@@ -40,18 +39,15 @@ import threading
 import time
 from pathlib import Path
 
-_DEPS_OK = False
 try:
-    from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
-    from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, RedirectResponse, Response
     import uvicorn
+    from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+    from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
     _DEPS_OK = True
 except ImportError:
-    pass
+    _DEPS_OK = False
 
-# python-multipart is needed for file uploads — optional dependency
-_UPLOAD_OK = False
-try:
+try:                                  # needed only for uploads from the phone
     import python_multipart  # noqa: F401
     _UPLOAD_OK = True
 except Exception:
@@ -59,7 +55,7 @@ except Exception:
         import multipart  # noqa: F401  (older python-multipart)
         _UPLOAD_OK = True
     except Exception:
-        pass
+        _UPLOAD_OK = False
 
 BASE_DIR      = Path(__file__).resolve().parent.parent
 STATIC_DIR    = Path(__file__).parent / "static"
@@ -69,6 +65,9 @@ MAX_UPLOAD_MB = 500
 MAX_BODY_BYTES = 1024 * 1024         # any other request; a command is a few hundred bytes
 FIREWALL_RULE = "AURON Phone Remote (local network)"
 OLD_FIREWALL_RULE = "AURON Phone Remote"    # let any address in; replaced
+KEY_LIFETIME_S = 600                  # how long a pairing key can be used
+HISTORY_MAX    = 300                  # events kept for phones that connect later
+HISTORY_SENT   = 50                   # ...and how many of them a phone gets
 
 LOGIN_MAX_FAILURES = 5                # wrong keys allowed per phone (IP address)...
 LOGIN_WINDOW_SECS  = 60               # ...within this many seconds
@@ -79,23 +78,9 @@ CA_DAYS         = 3650
 CERT_DAYS       = 820                 # iPhones reject certificates over 825 days
 CERT_RENEW_DAYS = 30                  # replace it when this close to expiring
 
-
-def _make_uploads_dir() -> Path:
-    """Return (and create) the cross-platform uploads folder."""
-    for candidate in [
-        Path.home() / "Downloads" / "AURON Uploads",
-        Path.home() / "Documents" / "AURON Uploads",
-        BASE_DIR / "uploads",
-    ]:
-        try:
-            candidate.mkdir(parents=True, exist_ok=True)
-            return candidate
-        except Exception:
-            pass
-    return BASE_DIR / "uploads"
-
-
-UPLOADS_DIR = _make_uploads_dir()
+_AES_SALT     = b"AURON-DASHBOARD-v1"     # app.html uses the same text
+# No letters or digits that are easily mixed up when the key is typed by hand.
+_KEY_ALPHABET = "".join(c for c in string.ascii_uppercase + string.digits if c not in "OIL01")
 
 
 def _devices_file() -> Path:
@@ -105,6 +90,22 @@ def _devices_file() -> Path:
         return get_user_data_dir() / "remote_devices.json"
     except Exception:
         return BASE_DIR / "core" / "config" / "remote_devices.json"
+
+
+def _uploads_dir() -> Path:
+    """The first folder that can be written to; files from the phone land there."""
+    fallback = _devices_file().with_name("uploads")
+    for folder in (Path.home() / "Downloads" / "AURON Uploads",
+                   Path.home() / "Documents" / "AURON Uploads", fallback):
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            return folder
+        except OSError:
+            continue
+    return fallback
+
+
+UPLOADS_DIR = _uploads_dir()
 
 
 def _cert_file() -> Path:
@@ -120,34 +121,25 @@ def _ca_file() -> Path:
 _KEY_CHARS = [c for c in (string.ascii_uppercase + string.digits)
               if c not in ('O', 'I', 'L', '0', '1')]
 
-# ── AES-256-CBC ───────────────────────────────────────────────────────────────
-_AES_SALT = b'AURON-DASHBOARD-v1'   # app.html uses the same salt
+
+# ── command encryption ────────────────────────────────────────────────────────
+
+def _derive_key(pairing_key: str) -> bytes:
+    return hashlib.sha256(pairing_key.encode("utf-8") + _AES_SALT).digest()
 
 
-def _derive_key(session_key: str) -> bytes:
-    """SHA-256(sessionKey‖salt) → 32-byte AES-256 key."""
-    return hashlib.sha256(session_key.encode('utf-8') + _AES_SALT).digest()
-
-
-def _decrypt_cbc(aes_key: bytes, enc_b64: str) -> str:
-    """Decrypt base64(IV[16] ‖ ciphertext) with AES-256-CBC + PKCS7."""
+def _decrypt(key: bytes, blob_b64: str) -> str:
+    """Undo app.html's encryption: base64 of a 16-byte IV followed by the ciphertext."""
+    from cryptography.hazmat.primitives import padding
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-    from cryptography.hazmat.primitives import padding as sym_pad
-    raw      = base64.b64decode(enc_b64)
-    iv, ct   = raw[:16], raw[16:]
-    dec      = Cipher(algorithms.AES(aes_key), modes.CBC(iv)).decryptor()  # inside HTTPS, which checks it wasn't changed  # nosemgrep: crypto-mode-without-authentication
-    padded   = dec.update(ct) + dec.finalize()
-    unpadder = sym_pad.PKCS7(128).unpadder()
-    return (unpadder.update(padded) + unpadder.finalize()).decode('utf-8')
+    blob = base64.b64decode(blob_b64)
+    decryptor = Cipher(algorithms.AES(key), modes.CBC(blob[:16])).decryptor()  # inside HTTPS, which checks it wasn't changed  # nosemgrep: crypto-mode-without-authentication
+    padded = decryptor.update(blob[16:]) + decryptor.finalize()
+    unpad = padding.PKCS7(128).unpadder()
+    return (unpad.update(padded) + unpad.finalize()).decode("utf-8")
 
 
-# ── CryptoJS (shipped in static/, CDN only as a last resort) ─────────────────
-_CRYPTOJS_CDN  = ("https://cdnjs.cloudflare.com/ajax/libs/"
-                  "crypto-js/4.2.0/crypto-js.min.js")
-_CRYPTOJS_FILE = STATIC_DIR / "crypto-js.min.js"
-
-
-# ── network helpers ───────────────────────────────────────────────────────────
+# ── network ───────────────────────────────────────────────────────────────────
 
 _PRIVATE_NETS = [ipaddress.ip_network(n) for n in
                  ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8")]
@@ -155,11 +147,11 @@ _PRIVATE_NETS = [ipaddress.ip_network(n) for n in
 
 def _is_lan(ip: str) -> bool:
     try:
-        a = ipaddress.ip_address(ip)
+        addr = ipaddress.ip_address(ip)
     except ValueError:
         return False
     # The certificate authority below is limited to exactly these ranges.
-    return a.version == 4 and not a.is_loopback and any(a in net for net in _PRIVATE_NETS)
+    return addr.version == 4 and not addr.is_loopback and any(addr in net for net in _PRIVATE_NETS)
 
 
 def _lan_rank(ip: str) -> int:
@@ -175,20 +167,16 @@ def _lan_rank(ip: str) -> int:
 
 def _candidate_ips() -> list[str]:
     ips: list[str] = []
-    # The address used for the default route — normally the Wi-Fi/Ethernet one.
-    # UDP connect sends no packets, so this works offline too.
-    for probe in ("8.8.8.8", "1.1.1.1", "192.168.1.1", "10.255.255.255"):
-        try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            s.settimeout(0.5)
-            s.connect((probe, 80))
-            ip = s.getsockname()[0]
-            s.close()
-            if _is_lan(ip) and ip not in ips:
-                ips.append(ip)
-                break
-        except Exception:
-            pass
+    # The address of the default route is normally the Wi-Fi or Ethernet one. Connecting
+    # a UDP socket sends nothing, and 192.0.2.1 is reserved for examples.
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("192.0.2.1", 9))
+            ip = probe.getsockname()[0]
+        if _is_lan(ip):
+            ips.append(ip)
+    except OSError:
+        pass
     # Ask the network adapters, not DNS: looking up this computer's own name can
     # hang for over a minute on a Mac.
     try:
@@ -497,8 +485,16 @@ def ensure_firewall_rule() -> str:
         return f"error: {e}"
 
 
-def _read(name: str) -> str:
-    return (STATIC_DIR / name).read_text(encoding="utf-8")
+def ensure_firewall_rule_async(on_done=None) -> None:
+    """Run ensure_firewall_rule() off the UI thread."""
+    def _work():
+        result = ensure_firewall_rule()
+        if on_done:
+            try:
+                on_done(result)
+            except Exception:
+                pass
+    threading.Thread(target=_work, daemon=True, name="AURON-Firewall").start()
 
 
 _SAFE_NAME = re.compile(r'[^A-Za-z0-9._ ()\-]+')
@@ -540,47 +536,49 @@ class LoginLimiter:
         self._failures.pop(ip, None)
 
 
-# ── DashboardServer ───────────────────────────────────────────────────────────
+# ── the server ────────────────────────────────────────────────────────────────
 
 class DashboardServer:
+    """The phone remote. AURON creates one, then awaits serve()."""
 
     def __init__(self):
         if not _DEPS_OK:
             raise RuntimeError(
                 'Phone remote needs: pip install fastapi "uvicorn[standard]" cryptography'
             )
-        self._ip                          = _local_ip()
-        self._sock: socket.socket | None  = None
-        self._loop                        = None
-        self.port                         = PORT
-        self.running                      = False
-        self.error: str | None            = None
-        self._cert_path: Path | None      = None
-        self._ca_cert                     = None
+        self._ip = _local_ip()
+        self.port = PORT
+        self.running = False
+        self.error: str | None = None
+        self._sock: socket.socket | None = None
+        self._loop = None
+
+        self._cert_path: Path | None = None
+        self._ca_cert = None
         try:
-            self._cert_path               = ensure_cert()
-            self._ca_cert                 = ensure_ca()[1]
+            self._cert_path = ensure_cert()
+            self._ca_cert = ensure_ca()[1]
         except Exception as e:
             # Stay off rather than fall back to an unencrypted connection.
             self.error = f"Could not create the HTTPS certificate: {e}"
-        self._login_limiter               = LoginLimiter()
-        self._tokens: set[str]            = set()
-        self._token_keys: dict[str, str]  = {}   # auth_token → session_key
-        self._aes_cache:  dict[str, bytes]= {}   # session_key → AES bytes
-        self._clients: set = set()
-        self._history: list[dict]         = []
-        self._event_count                 = 0    # events ever added to _history
-        self._command_queue               = asyncio.Queue()
-        self._wake_callback               = None
-        self._connect_callback            = None
-        self._pending_keys: dict[str, float] = {}
-        self._devices_path                = _devices_file()
+
+        self._login_limiter = LoginLimiter()
+        self._pending_keys: dict[str, float] = {}      # one-time key: when it expires
+        self._sessions: dict[str, bytes] = {}          # bearer token: its AES key
+        self._devices_path = _devices_file()
         self._device_sessions: dict[str, dict] = self._load_devices()
-        self._uploads_dir                 = UPLOADS_DIR
-        self._login_html                  = _read("login.html")
-        self._app_html                    = _read("app.html")
-        self._auto_html                   = _read("auto-login.html")
-        self.app                          = self._build_app()
+
+        self._command_queue: asyncio.Queue = asyncio.Queue()
+        self._clients: set = set()
+        self._history: list[dict] = []
+        self._event_count = 0                          # events ever added to _history
+        self._on_wake = None
+        self._on_connect = None
+
+        self._uploads_dir = UPLOADS_DIR
+        self._pages = {name: (STATIC_DIR / f"{name}.html").read_text(encoding="utf-8")
+                       for name in ("app", "login", "auto-login", "trust")}
+        self.app = self._routes()
         if self._device_sessions:
             self._open_port()
 
@@ -645,11 +643,8 @@ class DashboardServer:
 
     def forget_devices(self) -> None:
         """Unpair every phone and end the sessions that are open right now."""
-        self._device_sessions.clear()
-        self._pending_keys.clear()
-        self._tokens.clear()
-        self._token_keys.clear()
-        self._aes_cache.clear()
+        for known in (self._device_sessions, self._pending_keys, self._sessions):
+            known.clear()
         self._save_devices()
         if self._loop and self._loop.is_running():
             asyncio.run_coroutine_threadsafe(self._drop_clients(), self._loop)
@@ -661,26 +656,66 @@ class DashboardServer:
             except Exception:
                 pass
 
-    def _issue_token(self, session_key: str) -> str:
-        tok = secrets.token_urlsafe(32)
-        self._tokens.add(tok)
-        self._token_keys[tok] = session_key
-        self._aes_key(session_key)
-        return tok
+    # ── signing in ────────────────────────────────────────────────────────
 
-    # ── one-time key management ───────────────────────────────────────────
-
-    def new_key(self, expiry_secs: int = 600) -> str:
+    def new_key(self, expiry_secs: int = KEY_LIFETIME_S) -> str:
+        """A one-time pairing key for the desktop to show."""
         now = time.time()
-        self._pending_keys = {k: v for k, v in self._pending_keys.items() if v > now}
-        key = ''.join(secrets.choice(_KEY_CHARS) for _ in range(6))
+        self._pending_keys = {k: ends for k, ends in self._pending_keys.items() if ends > now}
+        key = "".join(secrets.choice(_KEY_ALPHABET) for _ in range(6))
         self._pending_keys[key] = now + expiry_secs
-        # Wi-Fi may have changed since AURON started.
-        ip = _local_ip()
+        ip = _local_ip()                 # the Wi-Fi may have changed since AURON started
         if ip != "127.0.0.1":
             self._ip = ip
         self._open_port()
         return key
+
+    def _start_session(self, pairing_key: str) -> str:
+        token = secrets.token_urlsafe(32)
+        self._sessions[token] = _derive_key(pairing_key)
+        return token
+
+    def _pair(self, key: str) -> dict | None:
+        """Use up a one-time key. None if it is unknown or too old."""
+        now = time.time()
+        if self._pending_keys.pop(key, 0) <= now:
+            return None
+        device = secrets.token_urlsafe(32)
+        self._device_sessions[self._device_id(device)] = {"key": key, "paired": now, "seen": now}
+        self._save_devices()
+        return {"token": self._start_session(key), "key": key, "device_token": device}
+
+    def _reconnect(self, device: str) -> dict | None:
+        """Sign a paired phone back in, unless it was unused for too long."""
+        dev = self._device_id(device)
+        phone = self._device_sessions.get(dev)
+        if phone is None:
+            return None
+        now = time.time()
+        if self._idle(phone, now):
+            del self._device_sessions[dev]
+            self._save_devices()
+            return None
+        phone["seen"] = now
+        self._save_devices()
+        return {"token": self._start_session(phone["key"]), "key": phone["key"]}
+
+    def _command_text(self, token: str, message: dict) -> str | None:
+        """The command in a phone's message. None if it can't be decrypted."""
+        if not message.get("enc"):
+            return str(message.get("text") or "")
+        try:
+            return _decrypt(self._sessions[token], str(message["enc"]))
+        except Exception:
+            return None
+
+    # ── for the desktop ───────────────────────────────────────────────────
+
+    def get_url(self) -> str:
+        return f"https://{self._ip}:{self.port}"
+
+    def get_manual_url(self) -> str:
+        return self.get_url()
 
     def get_trust_url(self) -> str:
         return f"{self.get_url()}/trust"
@@ -688,12 +723,6 @@ class DashboardServer:
     def get_fingerprint(self) -> str:
         """What the phone must show for the certificate it is about to trust."""
         return fingerprint(self._ca_cert) if self._ca_cert else ""
-
-    def get_url(self) -> str:
-        return f"https://{self._ip}:{self.port}"
-
-    def get_manual_url(self) -> str:
-        return self.get_url()
 
     def get_auto_login_url(self, key: str) -> str:
         return f"{self.get_url()}/auto-login?key={key}"
@@ -708,115 +737,90 @@ class DashboardServer:
                 "about the certificate: tap Advanced (or Show Details) and continue, "
                 "or press STOP THE WARNING below.")
 
-    def _aes_key(self, session_key: str) -> bytes:
-        if session_key not in self._aes_cache:
-            self._aes_cache[session_key] = _derive_key(session_key)
-        return self._aes_cache[session_key]
-
-    def _decrypt(self, token: str, enc_b64: str) -> str | None:
-        sk = self._token_keys.get(token)
-        if not sk:
-            return None
-        try:
-            return _decrypt_cbc(self._aes_key(sk), enc_b64)
-        except Exception:
-            return None
-
-    # ── callbacks ────────────────────────────────────────────────────────
-
     def set_wake_callback(self, fn) -> None:
-        self._wake_callback = fn
+        self._on_wake = fn
 
     def set_connect_callback(self, fn) -> None:
-        self._connect_callback = fn
+        self._on_connect = fn
 
-    def _connected(self) -> None:
-        if self._connect_callback:
+    @staticmethod
+    def _notify(callback) -> None:
+        if callback:
             try:
-                self._connect_callback()
+                callback()
             except Exception as e:
-                print(f"[Dashboard] connect callback failed: {e}")
-
-    # ── broadcast ────────────────────────────────────────────────────────
+                print(f"[Dashboard] callback failed: {e}")
 
     async def broadcast(self, msg: dict) -> None:
-        self._history.append(msg)
+        """Send an event to every connected phone, and keep it for later ones."""
+        self._history = [*self._history, msg][-HISTORY_MAX:]
         self._event_count += 1
-        if len(self._history) > 300:
-            self._history = self._history[-300:]
-        dead = set()
         for ws in list(self._clients):
             try:
                 await ws.send_json(msg)
             except Exception:
-                dead.add(ws)
-        self._clients -= dead
+                self._clients.discard(ws)
 
     async def _queue_command(self, text: str) -> None:
         text = (text or "").strip()
-        if not text:
-            return
-        await self._command_queue.put(text)
-        if self._wake_callback:
-            try:
-                self._wake_callback()
-            except Exception:
-                pass
+        if text:
+            await self._command_queue.put(text)
+            self._notify(self._on_wake)
 
-    # ── FastAPI app ───────────────────────────────────────────────────────
+    # ── for the phone ─────────────────────────────────────────────────────
 
-    def _build_app(self) -> "FastAPI":
+    def _routes(self) -> "FastAPI":
         app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-
-        def _token_of(req: Request) -> str:
-            tok = req.headers.get("authorization", "").removeprefix("Bearer ").strip()
-            return tok or req.query_params.get("token", "").strip()
-
-        def _auth(req: Request) -> bool:
-            tok = _token_of(req)
-            return bool(tok) and tok in self._tokens
-
-        app.add_middleware(RequestGuard, signed_in=_auth)
-
         no_store = {"Cache-Control": "no-store"}
 
-        @app.get("/static/crypto.js")
-        async def serve_crypto():
-            if _CRYPTOJS_FILE.exists():
-                return FileResponse(str(_CRYPTOJS_FILE), media_type="application/javascript")
-            return RedirectResponse(_CRYPTOJS_CDN)
+        def token_of(req: Request) -> str:
+            scheme, _, token = req.headers.get("authorization", "").partition(" ")
+            token = token.strip() if scheme.lower() == "bearer" else ""
+            return token or req.query_params.get("token", "").strip()
 
-        @app.get("/health")
-        async def health():
-            return JSONResponse({"ok": True, "app": "AURON"}, headers=no_store)
+        def signed_in(req: Request) -> bool:
+            return token_of(req) in self._sessions
 
-        @app.get("/favicon.ico")
-        async def favicon():
-            icon = STATIC_DIR / "favicon.svg"
-            if icon.exists():
-                return FileResponse(str(icon), media_type="image/svg+xml")
-            return JSONResponse({}, status_code=404)
+        def reply(status: int = 200, **content) -> JSONResponse:
+            return JSONResponse(content, status_code=status, headers=no_store)
 
-        @app.get("/login", response_class=HTMLResponse)
+        def page(name: str) -> HTMLResponse:
+            return HTMLResponse(self._pages[name], headers=no_store)
+
+        app.add_middleware(RequestGuard, signed_in=signed_in)
+
+        # Pages and files
+
+        @app.get("/")
+        async def home():
+            html = self._pages["app"].replace("__IP__", self._ip).replace("__PORT__", str(self.port))
+            return HTMLResponse(html, headers=no_store)
+
+        @app.get("/login")
         async def login_page():
-            return HTMLResponse(self._login_html, headers=no_store)
+            return page("login")
 
-        @app.get("/auto-login", response_class=HTMLResponse)
+        @app.get("/auto-login")
         async def auto_login_page():
             # The key is read by the page's JavaScript and posted to /login, so
             # a QR app or chat app that previews the link can't use it up.
-            return HTMLResponse(self._auto_html, headers=no_store)
+            return page("auto-login")
 
-        @app.get("/", response_class=HTMLResponse)
-        async def index():
-            html = (self._app_html
-                    .replace("__IP__", self._ip)
-                    .replace("__PORT__", str(self.port)))
-            return HTMLResponse(html, headers=no_store)
-
-        @app.get("/trust", response_class=HTMLResponse)
+        @app.get("/trust")
         async def trust_page():
-            return HTMLResponse(_read("trust.html"), headers=no_store)
+            return page("trust")
+
+        @app.get("/health")
+        async def health():
+            return reply(ok=True, app="AURON")
+
+        @app.get("/static/crypto.js")
+        async def crypto_js():
+            return FileResponse(str(STATIC_DIR / "crypto-js.min.js"), media_type="application/javascript")
+
+        @app.get("/favicon.ico")
+        async def favicon():
+            return FileResponse(str(STATIC_DIR / "favicon.svg"), media_type="image/svg+xml")
 
         @app.get("/auron-remote.crt")
         async def ca_certificate():
@@ -826,71 +830,56 @@ class DashboardServer:
             return Response(self._ca_cert.public_bytes(Encoding.DER),
                             media_type="application/x-x509-ca-cert", headers=no_store)
 
+        # Signing in
+
         @app.post("/login")
         async def login(req: Request):
             body = await _json_body(req)
-            # No awaits from here on, so parallel guesses can't slip past the limit.
-            ip   = req.client.host if req.client else "unknown"
+            # No awaits until the key is used up, so parallel guesses can't slip past the limit.
+            ip = req.client.host if req.client else "unknown"
             wait = self._login_limiter.retry_after(ip)
             if wait:
-                return JSONResponse(
-                    {"ok": False, "error": f"Too many wrong keys. Try again in {wait} seconds.",
-                     "retry_after": wait},
-                    status_code=429, headers={**no_store, "Retry-After": str(wait)})
-            entered = str(body.get("pin", "")).strip().upper()
-            now     = time.time()
-            if entered in self._pending_keys and self._pending_keys[entered] > now:
-                del self._pending_keys[entered]          # one-time use
-                self._login_limiter.reset(ip)
-                tok = self._issue_token(entered)
-                device_token = secrets.token_urlsafe(32)
-                self._device_sessions[self._device_id(device_token)] = {
-                    "key": entered, "paired": now, "seen": now}
-                self._save_devices()
-                self._connected()
-                asyncio.create_task(self.broadcast(
-                    {"type": "sys", "text": "Remote connection established."}
-                ))
-                return JSONResponse({"ok": True, "token": tok, "key": entered,
-                                     "device_token": device_token}, headers=no_store)
-            self._login_limiter.record_failure(ip)
-            return JSONResponse({"ok": False, "error": "Invalid or expired key"},
-                                status_code=401, headers=no_store)
+                refused = reply(429, ok=False, retry_after=wait,
+                                error=f"Too many wrong keys. Try again in {wait} seconds.")
+                refused.headers["Retry-After"] = str(wait)
+                return refused
+            session = self._pair(str(body.get("pin", "")).strip().upper())
+            if session is None:
+                self._login_limiter.record_failure(ip)
+                return reply(401, ok=False, error="Invalid or expired key")
+            self._login_limiter.reset(ip)
+            self._notify(self._on_connect)
+            await self.broadcast({"type": "sys", "text": "Remote connection established."})
+            return reply(ok=True, **session)
 
         @app.post("/api/device-login")
         async def device_login(req: Request):
-            body = await _json_body(req)
-            dev = str(body.get("device_token", "")).strip()
-            now  = time.time()
-            sess = self._device_sessions.get(self._device_id(dev)) if dev else None
-            if sess and self._idle(sess, now):
-                del self._device_sessions[self._device_id(dev)]
-                self._save_devices()
-                sess = None
-            if not sess:
-                return JSONResponse({"ok": False, "error": "Phone not paired"},
-                                    status_code=401, headers=no_store)
-            sess["seen"] = now
-            self._save_devices()
-            tok = self._issue_token(sess["key"])
-            self._connected()
-            return JSONResponse({"ok": True, "token": tok, "key": sess["key"]},
-                                headers=no_store)
+            device = str((await _json_body(req)).get("device_token", "")).strip()
+            session = self._reconnect(device) if device else None
+            if session is None:
+                return reply(401, ok=False, error="Phone not paired")
+            self._notify(self._on_connect)
+            return reply(ok=True, **session)
+
+        # Everything below needs a signed-in phone
 
         @app.post("/api/command")
         async def command(req: Request):
-            if not _auth(req):
-                return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            body = await _json_body(req)
-            enc = body.get("enc", "")
-            if enc:
-                text = self._decrypt(_token_of(req), str(enc))
-                if text is None:
-                    return JSONResponse({"error": "Decryption failed"}, status_code=400)
-            else:
-                text = str(body.get("text") or "").strip()
+            if not signed_in(req):
+                return reply(401, error="Unauthorized")
+            text = self._command_text(token_of(req), await _json_body(req))
+            if text is None:
+                return reply(400, error="Decryption failed")
             await self._queue_command(text)
-            return JSONResponse({"ok": True})
+            return reply(ok=True)
+
+        @app.post("/api/wake")
+        async def wake(req: Request):
+            if not signed_in(req):
+                return reply(401, error="Unauthorized")
+            self._notify(self._on_wake)
+            await self.broadcast({"type": "status", "state": "active"})
+            return reply(ok=True)
 
         @app.get("/api/events")
         async def events(req: Request, after: int = -1):
@@ -900,30 +889,17 @@ class DashboardServer:
             the user accepts the page itself. Without `after`, returns the same
             recent history that /ws starts with.
             """
-            if not _auth(req):
-                return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            unseen = 50 if after < 0 else max(0, self._event_count - after)
-            return JSONResponse({"events": self._history[-unseen:] if unseen else [],
-                                 "next": self._event_count}, headers=no_store)
-
-        @app.post("/api/wake")
-        async def wake(req: Request):
-            if not _auth(req):
-                return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            if self._wake_callback:
-                try:
-                    self._wake_callback()
-                except Exception:
-                    pass
-            await self.broadcast({"type": "status", "state": "active"})
-            return JSONResponse({"ok": True})
+            if not signed_in(req):
+                return reply(401, error="Unauthorized")
+            unseen = HISTORY_SENT if after < 0 else max(0, self._event_count - after)
+            return reply(events=self._history[-unseen:] if unseen else [], next=self._event_count)
 
         if _UPLOAD_OK:
             from fastapi import UploadFile, File as FastAPIFile
 
             @app.post("/api/upload")
             async def upload(req: Request, file: UploadFile = FastAPIFile(...)):
-                if not _auth(req):
+                if not signed_in(req):
                     return JSONResponse({"error": "Unauthorized"}, status_code=401)
                 name = _safe_filename(file.filename)
                 dest = self._uploads_dir / name
@@ -957,7 +933,7 @@ class DashboardServer:
 
         @app.get("/uploads/{name}")
         async def download(name: str, req: Request):
-            if not _auth(req):
+            if not signed_in(req):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
             path = (self._uploads_dir / _safe_filename(name)).resolve()
             if path.parent != self._uploads_dir.resolve() or not path.is_file():
@@ -965,37 +941,32 @@ class DashboardServer:
             return FileResponse(str(path), filename=path.name)
 
         @app.websocket("/ws")
-        async def ws_ep(websocket: WebSocket, token: str = ""):
-            tok = token.strip()
+        async def live(websocket: WebSocket, token: str = ""):
             await websocket.accept()
-            if not tok or tok not in self._tokens:
+            token = token.strip()
+            if token not in self._sessions:
                 # Accept first so the phone sees code 4001 and signs in again.
                 await websocket.close(code=4001)
                 return
             self._clients.add(websocket)
-            for entry in self._history[-50:]:
-                try:
-                    await websocket.send_json(entry)
-                except Exception:
-                    break
             try:
+                for event in self._history[-HISTORY_SENT:]:
+                    await websocket.send_json(event)
                 while True:
                     data = await websocket.receive_json()
-                    if tok not in self._tokens:      # unpaired meanwhile
+                    if token not in self._sessions:      # unpaired meanwhile
                         await websocket.close(code=4001)
                         break
                     if not isinstance(data, dict):
                         continue
-                    if data.get("type") == "command":
-                        enc = data.get("enc", "")
-                        t   = self._decrypt(tok, str(enc)) if enc else str(data.get("text") or "")
-                        await self._queue_command(t or "")
-                    elif data.get("type") == "ping":
+                    if data.get("type") == "ping":
                         await websocket.send_json({"type": "pong"})
+                    elif data.get("type") == "command":
+                        await self._queue_command(self._command_text(token, data) or "")
             except (WebSocketDisconnect, RuntimeError):
                 pass
-            except Exception:
-                pass
+            except Exception as e:
+                print(f"[Dashboard] A phone's connection ended: {e}")
             finally:
                 self._clients.discard(websocket)
 
@@ -1023,15 +994,3 @@ class DashboardServer:
             print(f"[Dashboard] {self.error}")
         finally:
             self.running = False
-
-
-def ensure_firewall_rule_async(on_done=None) -> None:
-    """Run ensure_firewall_rule() off the UI thread."""
-    def _work():
-        result = ensure_firewall_rule()
-        if on_done:
-            try:
-                on_done(result)
-            except Exception:
-                pass
-    threading.Thread(target=_work, daemon=True, name="AURON-Firewall").start()

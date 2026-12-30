@@ -27,7 +27,8 @@ def get_user_data_dir() -> Path:
     return d
 
 
-def _base_dir() -> Path:
+def app_dir() -> Path:
+    """The Application folder, or the folder of the installed app."""
     if getattr(sys, "frozen", False):
         return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
@@ -35,7 +36,7 @@ def _base_dir() -> Path:
 
 def _cfg() -> dict:
     from core.safe_store import read_json
-    return read_json(_base_dir() / "core" / "config" / "api_keys.json")
+    return read_json(app_dir() / "core" / "config" / "api_keys.json")
 
 
 def desktop_dir() -> Path:

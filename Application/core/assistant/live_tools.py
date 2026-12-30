@@ -59,7 +59,7 @@ from core import outcome
 from core.assistant.context import API_CONFIG_PATH, BASE_DIR
 from core.assistant.tool_declarations import (
     TOOL_DECLARATIONS, _GLOBE_TOOL, _HANDLER_TOOLS, _LEARNED_RULES_TOOL, _LIVE_INFO_TOOL,
-    _NASA_WALLPAPER_TOOL, _WORKSPACE_SNAPSHOT_TOOL,
+    _NASA_WALLPAPER_TOOL, _WORKSPACE_SNAPSHOT_TOOL, PLUGINS,
 )
 from core.memory.memory_tool import memory_tool, session_search_tool
 from core.self_repair import auto_heal
@@ -415,11 +415,11 @@ def _build_project(app, args):
 
 @tool("gemini_code")
 def _gemini_code(app, args):
-    from core.agent.executor import _run_generated_code
+    from core.generated_code import run_generated_code
     description = str(args.get("description", ""))
     return app._request_user_confirmation(
         "Run generated code?", "Execute code automation", description[:4000],
-        run=lambda: _run_generated_code(description, speak=app.speak) or "Code automation completed.")
+        run=lambda: run_generated_code(description, speak=app.speak) or "Code automation completed.")
 
 
 @tool("word_document")
@@ -456,15 +456,15 @@ def _website_builder(app, args):
 def _meeting_assistant(app, args):
     action, meeting = args.get("action", "status"), app._meeting_assistant
     if action == "start":
-        from actions.meeting_assistant import NO_SOUND_ON_MAC, MeetingAssistant
+        from actions.meeting_assistant import MeetingAssistant
         if not meeting:
             meeting = app._meeting_assistant = MeetingAssistant(
                 on_update=lambda d: app.ui.write_log(f"MEETING: {d.get('summary', '')}"),
                 on_state=lambda s: app.ui.set_state(s))
         meeting.start(title=args.get("title", "Meeting"), context=args.get("context", ""))
-        if sys.platform == "darwin" and not meeting._audio_source:
-            app.ui.write_log(f"SYS: {NO_SOUND_ON_MAC}")
-            return "Meeting assistant started. I'm watching the screen. " + NO_SOUND_ON_MAC
+        if meeting.sound_problem:
+            app.ui.write_log(f"SYS: {meeting.sound_problem}")
+            return f"Meeting assistant started. I'm watching the screen. {meeting.sound_problem}"
         return "Meeting assistant started. I'm watching and listening."
     if action == "stop":
         if not meeting:
@@ -547,16 +547,6 @@ async def _feature_ingest(app, args):
     return await app._run_feature_ingest(args)
 
 
-@tool("trigger_heartbeat")
-async def _heartbeat(app, args):
-    done = await app._bg_tasks.trigger_heartbeat()
-    if done.get("updated"):
-        return "Heartbeat complete. Memory has been updated with new facts from our conversation."
-    if done.get("skipped"):
-        return f"Heartbeat skipped: {done.get('reason', 'not enough activity yet')}"
-    return "Heartbeat check complete. Memory is already up to date."
-
-
 @tool("trigger_eval")
 async def _eval(app, args):
     done = await app._bg_tasks.trigger_eval()
@@ -637,6 +627,9 @@ class LiveTools:
         """Tools can be adopted while AURON runs, so they are added on first use."""
         declaration = next((d for d in TOOL_DECLARATIONS if d["name"] == name), None)
         run = HANDLERS.get(name)
+        if run is None and PLUGINS.has(name):
+            def run(app, args):
+                return PLUGINS.run(name, args, player=app.ui, speak=app.speak)
         if run is None:
             from actions import ingested
             adopted = ingested.registry().get(name)

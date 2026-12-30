@@ -21,7 +21,7 @@ from random import randint
 import requests
 from PIL import Image
 
-from core.config import get_config, is_windows, is_mac, is_linux
+from core.config_manager import load_api_keys
 
 
 def _get_base_dir() -> Path:
@@ -39,13 +39,13 @@ API_URL = "https://api-inference.huggingface.co/models/stabilityai/stable-diffus
 
 def _get_hf_api_key() -> str | None:
     """Read HuggingFace API key from config."""
-    cfg = get_config()
+    cfg = load_api_keys()
     return cfg.get("huggingface_api_key") or None
 
 
 def _get_gemini_api_key() -> str | None:
     """Read Gemini API key from config (used as the image-gen fallback)."""
-    cfg = get_config()
+    cfg = load_api_keys()
     return cfg.get("gemini_api_key") or None
 
 
@@ -127,11 +127,11 @@ def _generate_single(prompt: str, seed: int, api_key: str) -> bytes | None:
 def _open_image(path: Path) -> None:
     """Open an image file with the default system viewer."""
     try:
-        if is_windows():
+        if sys.platform == "win32":
             os.startfile(str(path))
-        elif is_mac():
+        elif sys.platform == "darwin":
             subprocess.Popen(["open", str(path)])
-        elif is_linux():
+        else:
             subprocess.Popen(["xdg-open", str(path)])
     except Exception as e:
         print(f"[ImageGen] Could not open image: {e}")

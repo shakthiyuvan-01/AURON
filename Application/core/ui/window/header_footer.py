@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from datetime import timedelta
 
 import psutil
 from PyQt6.QtCore import Qt
@@ -12,7 +13,7 @@ from core import telemetry
 from core.ui.buttons import _IconButton
 from core.ui.drawing import _font
 from core.ui.icons import icon_pm
-from core.ui.metrics import _metrics
+from core.ui.metrics import sampler
 from core.ui.status_cards import _HeaderCard, _StatusPill
 from core.ui.theme import C
 
@@ -24,32 +25,14 @@ class HeaderFooter:
     """
 
     def _update_metrics(self):
-        snap = _metrics.snapshot()
-
-        cpu = snap["cpu"]
-
-        gpu = snap["gpu"]
-
-        # uptime
-        try:
-            boot_t  = psutil.boot_time()
-            elapsed = time.time() - boot_t
-            h = int(elapsed // 3600)
-            m = int((elapsed % 3600) // 60)
-            up_text = f"{h:02d}:{m:02d}"
-            up_pct  = (elapsed % 86400) / 86400
-        except Exception:
-            up_text, up_pct = "--:--", 0.0
-
-        # process count
-        try:
-            proc_count = len(psutil.pids())
-        except Exception:
-            proc_count = 0
-
+        now = sampler.latest()
+        running = timedelta(seconds=int(time.time() - psutil.boot_time()))
+        minutes = running.seconds // 60
         self._sys_card.update_data({
-            "cpu": cpu, "gpu": gpu, "batt": snap["batt"], "stor": snap["stor"],
-            "proc": f"{proc_count}", "up_text": up_text, "up_pct": up_pct,
+            "cpu": now.cpu, "gpu": now.gpu, "batt": now.battery, "stor": now.disk,
+            "proc": str(len(psutil.pids())),
+            "up_text": f"{running.days * 24 + minutes // 60:02d}:{minutes % 60:02d}",
+            "up_pct": minutes / (24 * 60),       # how much of the current day has passed
         })
 
         reply, memory = telemetry.last_reply(), telemetry.memory_mb()

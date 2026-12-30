@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from core.memory.memory_manager import CHAT_LOG_PATH
 from core.safe_store import ensure_healthy_db
 
 logger = logging.getLogger(__name__)
@@ -36,16 +37,6 @@ def _get_base_dir() -> Path:
 
 
 BASE_DIR = _get_base_dir()
-
-# Chat history path (same as memory/memory_manager.py uses)
-_CHAT_HISTORY_DIR_CANDIDATE = Path("D:/AURON_Memory")
-try:
-    from core.legacy_name import adopt_legacy_dir
-    _CHAT_HISTORY_DIR_CANDIDATE = adopt_legacy_dir(_CHAT_HISTORY_DIR_CANDIDATE)
-except ImportError:
-    pass
-CHAT_HISTORY_DIR = _CHAT_HISTORY_DIR_CANDIDATE if _CHAT_HISTORY_DIR_CANDIDATE.exists() else BASE_DIR / "core" / "memory"
-CHAT_LOG_PATH = CHAT_HISTORY_DIR / "chat_history.jsonl"
 
 # SQLite DB for FTS index
 DB_PATH = BASE_DIR / "core" / "data" / "session_search.db"

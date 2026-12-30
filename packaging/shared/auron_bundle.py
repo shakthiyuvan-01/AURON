@@ -18,7 +18,7 @@ APP = ROOT / "Application"
 # Folders that hold AURON's Python code. Everything under them is imported as a
 # hidden import (so PyInstaller finds their dependencies) and copied as data.
 CODE_DIRS = ["core", "actions", "agents", "plugins", "smart_home",
-             "memory", "dashboard"]
+             "dashboard"]
 TOP_LEVEL_MODULES = ["smart_home_page"]
 
 # Never ship these (secrets, per-user data, dev-only or unrelated sub-projects).

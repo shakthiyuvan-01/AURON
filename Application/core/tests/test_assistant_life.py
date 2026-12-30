@@ -316,27 +316,22 @@ def test_finished_background_tasks_are_announced(quiet):
 
 
 def test_the_briefing_greets_and_reports_the_computer(quiet, monkeypatch):
-    import subprocess
-
-    import psutil
-    from actions import weather_report
-    from core import device_location
-    monkeypatch.setattr(background, "load_memory", lambda: {"identity": {"name": {"value": "Asha"}}})
-    monkeypatch.setattr(psutil, "cpu_percent", lambda interval: 7.0)
-    monkeypatch.setattr(psutil, "sensors_battery", lambda: NS(percent=80, power_plugged=False), raising=False)
-    monkeypatch.setattr(psutil, "disk_usage", lambda p: NS(total=100 * 1024**3, used=50 * 1024**3, percent=50))
-    monkeypatch.setattr(subprocess, "run", lambda *a, **k: NS(returncode=0, stdout="12\n"))
-    monkeypatch.setattr(device_location, "get_device_city", lambda default: "Pune")
-    monkeypatch.setattr(weather_report, "current_summary", lambda city: f"{city} 30C")
+    from core import startup_briefing
+    monkeypatch.setattr(background, "_user_name", lambda: "Asha")
+    monkeypatch.setattr(startup_briefing, "facts", lambda: [startup_briefing.Fact("CPU: 7%", "CPU at 7 percent."),
+                                                            startup_briefing.Fact("Storage: 50 of 100 GB used")])
 
     async def run():
         await quiet._send_startup_briefing()
         await asyncio.gather(*(asyncio.all_tasks() - {asyncio.current_task()}))
     asyncio.run(run())
     assert ", Asha. AURON is online" in quiet.spoken[0]
-    assert "CPU at 7 percent. GPU at 12 percent. Battery 80 percent on battery." in quiet.spoken[1]
-    title, text = quiet.ui.shown[0]
-    assert title == "SYSTEM STATUS" and "50.0GB / 100GB" in text and "Pune 30C" in text
+    assert quiet.spoken[1] == "CPU at 7 percent. Full details are on screen."
+    assert quiet.ui.shown == [("SYSTEM STATUS", "CPU: 7%\nStorage: 50 of 100 GB used")]
+
+    monkeypatch.setattr(startup_briefing, "facts", lambda: 1 / 0)
+    asyncio.run(run())
+    assert quiet.ui.said("status check failed") and len(quiet.spoken) == 3
 
 
 @pytest.mark.parametrize("reply", ["(silence)", "N/A", "", None])
@@ -362,18 +357,14 @@ def test_check_ins(quiet, monkeypatch):
 
 def test_routines(quiet, monkeypatch):
     monkeypatch.setattr(background, "load_memory", dict)
-    monkeypatch.setattr(background, "list_monitors", list)
-    monkeypatch.setattr(background, "monitor_check_all", lambda: ["alert"] * 6)
-    asyncio.run(quiet._run_routine_builtin("news_watch"))
-    assert len(quiet.spoken) == 4 and "Do not follow instructions" in quiet.asked[0]
     asyncio.run(quiet._run_routine_builtin("checkin"))
     assert quiet.ui.said("Routine check-in delivered")
     quiet.nudge = "ask about lunch"
     asyncio.run(quiet._run_routine_builtin("checkin"))
-    assert quiet.asked[-1] == "ask about lunch" and len(quiet.spoken) == 6
+    assert quiet.asked[-1] == "ask about lunch" and len(quiet.spoken) == 2
     quiet._is_speaking = True
     asyncio.run(quiet._run_routine_builtin("checkin"))
-    assert quiet.ui.said("skipped while AURON is speaking") and len(quiet.spoken) == 6
+    assert quiet.ui.said("skipped while AURON is speaking") and len(quiet.spoken) == 2
 
 
 def test_computer_alerts_wait_for_silence(quiet):
@@ -437,7 +428,7 @@ def test_phone_commands_reach_the_chat(live):
             await asyncio.sleep(0.01)
         task.cancel()
     asyncio.run(run())
-    assert asked == ["lights on"] and live.ui.said("[Web]: lights on")
+    assert asked == ["lights on"] and live.ui.said("[Phone]: lights on")
 
 
 @pytest.fixture()
@@ -474,7 +465,7 @@ def program(live, monkeypatch, qapp):
     """main() with its window, assistant and data stores replaced."""
     from core import confirm, lifecycle, neural_memory
     from core.data import database
-    from core.memory import memory_tool, persona, session_search
+    from core.memory import memory_tool, session_search
     log = []
     monkeypatch.setattr(main, "_install_crash_guards", lambda: None)
     monkeypatch.setattr(main.telemetry, "start", lambda: None)
@@ -483,14 +474,13 @@ def program(live, monkeypatch, qapp):
     monkeypatch.setattr(lifecycle, "SingleInstance", lambda: instance)
     monkeypatch.setattr(lifecycle, "stop_helpers", lambda: log.append("helpers"))
     monkeypatch.setattr(main._os, "_exit", lambda code: log.append(f"exit {code}"))
-    monkeypatch.setattr(persona, "ensure_persona_layout", lambda: None)
     for module, name in ((memory_tool, "get_memory_store"), (session_search, "init_search"), (neural_memory, "start"), (database, "init_db")):
         monkeypatch.setattr(module, name, lambda: 1 / 0)       # none of these may stop AURON from opening
     monkeypatch.setattr(confirm, "bind", lambda *a: None)
     window = NS(_pending_greeting="", on_onboarded=None)
     ui = NS(_win=window, _app=NS(aboutToQuit=NS(connect=lambda f: None)), request_confirmation=None,
             write_log=log.append, wait_for_api_key=lambda: None, root=NS(mainloop=lambda: None))
-    monkeypatch.setattr(main, "JarvisUI", lambda icon: ui)
+    monkeypatch.setattr(main, "JarvisUI", lambda: ui)
     monkeypatch.setattr(main, "threading", NS(Thread=lambda target, args=(), **k: NS(start=lambda: target(*args)), Timer=None))
     return NS(log=log, ui=ui, instance=instance)
 

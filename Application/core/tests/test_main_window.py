@@ -24,7 +24,7 @@ def open_window(app, qapp):
     made = []
 
     def make():
-        win = ui.MainWindow("")
+        win = ui.MainWindow()
         made.append(win)
         win.lines = []
         win._log_sig.disconnect()
@@ -111,9 +111,9 @@ def test_mute_button_and_state(win):
 def test_clipboard_text_offers_actions(win):
     asked = []
     win.on_text_command = asked.append
-    win._show_clipboard_panel("bonjour")
+    win._clipboard_panel.offer("bonjour")
     assert not win._clipboard_panel.isHidden()
-    win._clipboard_panel._trigger("Translate this text to English: {text}")
+    win._clipboard_panel._buttons["Translate"].click()
     assert asked == ["Translate this text to English: bonjour"]
 
 
@@ -178,7 +178,7 @@ def test_a_chosen_file_is_announced(win, tmp_path):
     win.on_text_command = asked.append
     file = tmp_path / "plan.pdf"
     file.write_bytes(b"x" * 2048)
-    win._drop_zone._set_file(str(file))
+    win._drop_zone.choose(str(file))
     assert "plan.pdf" in win._file_hint.text() and "2.0 KB" in asked[0]
     win._on_file_selected(str(tmp_path / "gone.txt"))
     assert "--" in win._file_hint.text()
@@ -260,10 +260,10 @@ def test_confirmation_returns_what_the_person_chose(win, monkeypatch, answer):
 
 def test_remote_needs_the_phone_server(win):
     win._open_remote()
-    assert said(win, "remote unavailable") and win._remote_overlay is None
+    assert said(win, "phone remote is not running") and win._remote_overlay is None
     win.on_remote_clicked = lambda: None
     win._open_remote()
-    assert said(win, "Could not generate remote key")
+    assert said(win, "no pairing code")
 
 
 def test_remote_opens_once_and_shows_a_connected_phone(win):
@@ -271,33 +271,30 @@ def test_remote_opens_once_and_shows_a_connected_phone(win):
     win._open_remote()
     win._open_remote()
     card = win._remote_overlay
-    assert card._key_lbl.text() == "ABC123" and not card.isHidden()
+    assert card._code.text() == "ABC123" and not card.isHidden()
     win.notify_phone_connected()
-    assert card._key_lbl.text() == "CONNECTED"
+    assert card._code.text() == "CONNECTED"
     win.resize(1300, 900)
-    card._do_close()
+    card.dismiss()
     assert win._remote_overlay is None
 
 
 # ── other pages ──
 
-class Page(QWidget):
-    closed = ui.pyqtSignal()
-    _OW, _OH = 300, 200
+class Page(ui.GlassDialog):
+    user = ""
 
-    def __init__(self, parent=None, user=""):
+
+class PageFor(Page):
+    def __init__(self, user, parent=None):
         super().__init__(parent)
         self.user = user
-
-    def _do_close(self):
-        self.closed.emit()
-        self.close()
 
 
 def test_smart_home_and_hand_control_pages(win, monkeypatch):
     from core import settings_store
     ui.replace(monkeypatch, "SmartHomeOverlay", Page)
-    ui.replace(monkeypatch, "HandControlOverlay", Page)
+    ui.replace(monkeypatch, "HandControlOverlay", PageFor)
     win._open_smart_home()
     first = win._smart_home_overlay
     win._open_smart_home()
@@ -456,7 +453,7 @@ def test_auto_start_on_a_mac(win, monkeypatch):
 
 def test_the_rest_of_auron_drives_the_window_through_jarvisui(app, qapp, wait_for):
     window_kit.set_up(app)
-    face = ui.JarvisUI("")
+    face = ui.JarvisUI()
     try:
         win = face._win
         for name in ("on_text_command", "on_remote_clicked", "on_forget_phones", "on_screen_captured",
@@ -485,7 +482,6 @@ def test_the_rest_of_auron_drives_the_window_through_jarvisui(app, qapp, wait_fo
         assert face._updates.service.calls == ["start", ("check", True)]
         face.notes_changed()
         face.notify_phone_connected()
-        face.root.protocol("WM_DELETE_WINDOW", None)
         assert face.current_file is None
     finally:
         face._win.hud._tmr.stop()

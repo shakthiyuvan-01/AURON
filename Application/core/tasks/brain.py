@@ -1,193 +1,171 @@
-"""core/tasks/brain.py — one round of a tool-calling model.
+"""One turn of a tool-using model, whichever provider the user has set up.
 
-The engine drives the loop; this answers one question: given the conversation
-so far and the tools on offer, what does the model say or call next?
-
-It walks the same Gemini ladder and cooldowns as core/gemini.py, with one
-difference. gemini.call() leads with a Live rung and can fall to a provider
-through a path that passes no tools — right for one-shot calls, wrong here,
-where a turn landing on either would come back as prose describing a call.
-So this uses the ladder's REST models, and makes the configured provider a
-real tool-calling rung.
-
-Turns are stored vendor-neutral, so a task that began on Gemini can continue on
-a fallback provider, and survives a restart:
-
-    {"role": "user",  "text"}
-    {"role": "model", "text", "calls": [{id, name, args, sig}]}
-    {"role": "tool",  "results": [{id, name, result}]}
-
-Gemini 3 attaches a thought signature to every function call and rejects the
-next request without it, so signatures are kept with the history; a model that
-rejects another model's signatures after a fallback is asked again without them.
+A conversation is a list of turns, the same for every provider and safe to save:
+    {"role": "user", "text": ...}
+    {"role": "model", "text": ..., "calls": [{"id", "name", "args"}]}
+    {"role": "tool", "results": [{"id", "name", "result"}]}
 """
 from __future__ import annotations
 
-import base64
 import json
-import time
+import uuid
+
+import requests
+
+_GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
+_MAX_TOKENS = 8000
+_TIMEOUT = (10, 180)
 
 
 class NoModel(RuntimeError):
-    """Nothing answered. `transient` means waiting is likely to help: quota,
-    an overloaded model, a dropped connection — as opposed to no key at all."""
+    """No provider could answer. ``transient``: it is worth trying again later."""
 
     def __init__(self, message: str, transient: bool):
         super().__init__(message)
         self.transient = transient
 
 
-_NETWORK_HINTS = ("connecterror", "connection", "timed out", "timeout", "getaddrinfo",
-                  "temporarily", "network", "unreachable", "reset by peer")
+def _is_transient(error: Exception) -> bool:
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    if status is not None:
+        return status in (408, 409, 429) or status >= 500
+    # No status: a lost connection, or an answer that was cut off or empty.
+    return isinstance(error, (requests.RequestException, OSError, ValueError))
 
 
-def _is_network(msg: str) -> bool:
-    low = msg.lower()
-    return any(h in low for h in _NETWORK_HINTS)
+def _call(name: str, args, call_id: str = "", **extra) -> dict:
+    if isinstance(args, str):
+        try:
+            args = json.loads(args or "{}")
+        except ValueError:
+            args = {}
+    return {"id": call_id or f"call_{uuid.uuid4().hex[:8]}", "name": name,
+            "args": args if isinstance(args, dict) else {}, **extra}
 
 
-def to_gemini(turns: list, signatures: bool = True) -> list:
-    from google.genai import types
+# ── Gemini ───────────────────────────────────────────────────────────────────
 
-    out = []
-    for t in turns:
-        if t["role"] == "user":
-            out.append(types.Content(role="user", parts=[types.Part(text=t.get("text") or "")]))
-        elif t["role"] == "model":
-            parts = [types.Part(text=t["text"])] if t.get("text") else []
-            for c in t.get("calls") or []:
-                kw = {"function_call": types.FunctionCall(name=c["name"], args=c.get("args") or {})}
-                if signatures and c.get("sig"):
-                    kw["thought_signature"] = base64.b64decode(c["sig"])
-                parts.append(types.Part(**kw))
-            if parts:
-                out.append(types.Content(role="model", parts=parts))
-        elif t["role"] == "tool":
-            out.append(types.Content(role="user", parts=[
-                types.Part.from_function_response(name=r["name"], response={"result": r["result"]})
-                for r in t["results"]]))
-    return out
+def to_gemini(turns: list) -> list:
+    contents = []
+    for turn in turns:
+        if turn["role"] == "tool":
+            parts = [{"functionResponse": {"name": r["name"], "response": {"result": r["result"]}}}
+                     for r in turn["results"]]
+        else:
+            parts = [{"text": turn["text"]}] if turn.get("text") else []
+            for call in turn.get("calls") or []:
+                part = {"functionCall": {"name": call["name"], "args": call["args"]}}
+                if call.get("signature"):       # Gemini 3 wants its own marks back
+                    part["thoughtSignature"] = call["signature"]
+                parts.append(part)
+        role = "model" if turn["role"] == "model" else "user"
+        parts = parts or [{"text": "(nothing)"}]
+        if contents and contents[-1]["role"] == role:
+            contents[-1]["parts"] += parts
+        else:
+            contents.append({"role": role, "parts": parts})
+    return contents
 
+
+def _ask_gemini(system: str, turns: list, decls) -> dict:
+    from actions.web_search import gemini_key_list
+    from core.providers.manager import get_provider
+    body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": to_gemini(turns),
+            "generationConfig": {"maxOutputTokens": _MAX_TOKENS, "temperature": 0.3}}
+    if decls:
+        body["tools"] = [{"functionDeclarations": [
+            {key: d[key] for key in ("name", "description", "parameters")
+             if key != "parameters" or (d.get(key) or {}).get("properties")} for d in decls]}]
+    problem: Exception = ValueError("Gemini has no key")
+    for key in gemini_key_list():
+        reply = requests.post(_GEMINI.format(get_provider("gemini").default_model), json=body,
+                              headers={"x-goog-api-key": key}, timeout=_TIMEOUT)
+        try:
+            reply.raise_for_status()
+            break
+        except requests.HTTPError as error:
+            problem = error
+            if reply.status_code not in (401, 403, 429):
+                raise
+    else:
+        raise problem                           # every key was refused or is out of quota
+    parts = ((reply.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+    text, calls = "", []
+    for part in parts:
+        if "functionCall" in part:
+            mark = {"signature": part["thoughtSignature"]} if part.get("thoughtSignature") else {}
+            calls.append(_call(part["functionCall"]["name"], part["functionCall"].get("args") or {}, **mark))
+        elif not part.get("thought"):
+            text += part.get("text", "")
+    return {"text": text, "calls": calls}
+
+
+# ── Providers with an OpenAI-style interface ─────────────────────────────────
 
 def to_openai(turns: list, system: str) -> list:
-    msgs = [{"role": "system", "content": system}]
-    for t in turns:
-        if t["role"] == "user":
-            msgs.append({"role": "user", "content": t.get("text") or ""})
-        elif t["role"] == "model":
-            m = {"role": "assistant", "content": t.get("text") or None}
-            if t.get("calls"):
-                m["tool_calls"] = [{"id": c["id"], "type": "function", "function": {
-                    "name": c["name"], "arguments": json.dumps(c.get("args") or {})}}
-                    for c in t["calls"]]
-            msgs.append(m)
-        elif t["role"] == "tool":
-            msgs += [{"role": "tool", "tool_call_id": r["id"], "name": r["name"],
-                      "content": str(r["result"])} for r in t["results"]]
-    return msgs
-
-
-def _ask_gemini(model: str, system: str, turns: list, decls) -> dict:
-    from google.genai import types
-
-    from core.providers.gemini import GeminiProvider
-    if not GeminiProvider().available():
-        raise RuntimeError("GEMINI_API_KEY is not configured")
-    import os
-    from google import genai
-
-    cfg = {"system_instruction": system,
-           "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True)}
-    if decls:
-        cfg["tools"] = [{"function_declarations": decls}]
-    client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"),
-                          http_options=types.HttpOptions(timeout=120_000))
-    model = model or os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
-    try:
-        resp = client.models.generate_content(model=model, contents=to_gemini(turns),
-                                              config=types.GenerateContentConfig(**cfg))
-    except Exception as e:
-        if "signature" not in str(e).lower():
-            raise
-        resp = client.models.generate_content(model=model, contents=to_gemini(turns, signatures=False),
-                                              config=types.GenerateContentConfig(**cfg))
-    cand = (resp.candidates or [None])[0]
-    text, calls = [], []
-    for part in (getattr(getattr(cand, "content", None), "parts", None) or []):
-        if getattr(part, "thought", False):
+    messages = [{"role": "system", "content": system}]
+    for turn in turns:
+        if turn["role"] == "tool":
+            messages += [{"role": "tool", "tool_call_id": r["id"], "name": r["name"], "content": r["result"]}
+                         for r in turn["results"]]
             continue
-        fc = getattr(part, "function_call", None)
-        if fc is not None and fc.name:
-            sig = getattr(part, "thought_signature", None)
-            calls.append({"id": fc.id or f"call_{len(calls)}_{int(time.time() * 1000)}",
-                          "name": fc.name, "args": dict(fc.args or {}),
-                          "sig": base64.b64encode(sig).decode("ascii") if sig else ""})
-        elif getattr(part, "text", None):
-            text.append(part.text)
-    if not text and not calls:
-        raise RuntimeError(f"empty answer ({getattr(cand, 'finish_reason', 'no candidate')})")
-    return {"text": "".join(text).strip(), "calls": calls}
+        message = {"role": "assistant" if turn["role"] == "model" else "user", "content": turn.get("text") or ""}
+        if turn.get("calls"):
+            message["tool_calls"] = [
+                {"id": c["id"], "type": "function",
+                 "function": {"name": c["name"], "arguments": json.dumps(c["args"], ensure_ascii=False)}}
+                for c in turn["calls"]]
+        messages.append(message)
+    return messages
 
 
-def _ask_provider(model: str, system: str, turns: list, decls) -> dict:
-    from core.providers.manager import get_provider
+def _plain_schema(value):
+    """AURON writes schema types in capitals ("OBJECT"); these providers want "object"."""
+    if isinstance(value, list):
+        return [_plain_schema(item) for item in value]
+    if isinstance(value, dict):
+        return {k: v.lower() if k == "type" and isinstance(v, str) else _plain_schema(v) for k, v in value.items()}
+    return value
 
-    provider = get_provider(model)
-    if provider is None or not hasattr(provider, "chat_with_tools"):
-        raise RuntimeError(f"{model} cannot run tool calls")
-    if not provider.available():
-        raise RuntimeError(f"{model} is not configured for background tool calls")
 
-    def lower_schema(value):
-        if isinstance(value, list):
-            return [lower_schema(item) for item in value]
-        if not isinstance(value, dict):
-            return value
-        return {key: (item.lower() if key == "type" and isinstance(item, str)
-                      else lower_schema(item)) for key, item in value.items()}
-
-    tools = [{"type": "function", "function": {
-        "name": d["name"], "description": d.get("description", ""),
-        "parameters": lower_schema(d.get("parameters", {"type": "OBJECT", "properties": {}})),
-    }} for d in (decls or [])]
-    response = provider.chat_with_tools(
-        to_openai(turns, system), tools, model=None, max_tokens=2200, temperature=0.25
-    )
-    text = response.get("content") or ""
-    calls = []
-    for index, call in enumerate(response.get("tool_calls") or []):
-        function = call.get("function") or {}
-        raw = function.get("arguments") or {}
-        if isinstance(raw, str):
-            raw = json.loads(raw)
-        calls.append({"id": call.get("id") or f"call_{index}",
-                      "name": function.get("name", ""), "args": dict(raw), "sig": ""})
-    return {"text": text.strip() if isinstance(text, str) else str(text), "calls": calls}
+def _ask_openai_style(provider, system: str, turns: list, decls) -> dict:
+    messages = to_openai(turns, system)
+    if not decls:
+        return {"text": provider.chat(messages, max_tokens=_MAX_TOKENS, temperature=0.3), "calls": []}
+    tools = [{"type": "function", "function": {"name": d["name"], "description": d["description"],
+                                               "parameters": _plain_schema(d["parameters"])}} for d in decls]
+    message = provider.chat_with_tools(messages, tools, max_tokens=_MAX_TOKENS, temperature=0.3)
+    calls = [_call(c["function"]["name"], c["function"].get("arguments"), c.get("id") or "")
+             for c in message.get("tool_calls") or []]
+    return {"text": message.get("content") or "", "calls": calls}
 
 
 def ask(system: str, turns: list, decls: list | None) -> dict:
-    """One model turn: {"text": str, "calls": [...]}. Raises NoModel."""
-    import os
-    if decls:
-        decls = [{key: value for key, value in item.items()
-                  if key in ("name", "description", "parameters")}
-                 for item in decls]
-    from core.providers.manager import provider_order
-    rungs = [name for name in provider_order()
-             if name in {"gemini", "aimlapi", "xkiro", "openrouter", "ollama", "local_gguf"}]
-    if not rungs:
-        raise NoModel("no tool-capable provider is configured", transient=False)
-
-    errors, transient = [], False
-    for provider in rungs:
+    """{"text", "calls"} from the first provider in the user's order that answers."""
+    from core.providers.manager import cooldown_provider, get_provider, is_cooling_down, provider_order
+    problems, transient = [], False
+    for name in provider_order():
+        provider = get_provider(name)
+        if not provider.available() or (name != "gemini" and not hasattr(provider, "chat_with_tools")):
+            continue
+        if is_cooling_down(name):
+            problems.append(f"{name} is out of quota or was failing a moment ago")
+            transient = True
+            continue
         try:
-            if provider == "gemini":
-                return _ask_gemini(os.getenv("GEMINI_MODEL", "gemini-2.5-flash"), system, turns, decls)
-            return _ask_provider(provider, system, turns, decls)
-        except Exception as e:
-            msg = str(e)
-            errors.append(f"{provider}: {msg[:120]}")
-            if any(token in msg.lower() for token in ("429", "quota", "rate limit", "503", "504")) or _is_network(msg):
-                transient = True
-            print(f"[Tasks] {provider} failed: {msg[:160]}")
-    raise NoModel("no model answered — " + "; ".join(errors[-3:]), transient=transient)
+            answer = _ask_gemini(system, turns, decls) if name == "gemini" else \
+                _ask_openai_style(provider, system, turns, decls)
+            answer["text"] = answer["text"].strip()
+            if not answer["text"] and not answer["calls"]:
+                raise ValueError("an empty answer")
+            return answer
+        except Exception as error:
+            status = getattr(getattr(error, "response", None), "status_code", None)
+            # Not the error's own text: a request error can hold the address with the key.
+            problems.append(f"{name}: {f'error {status}' if status else type(error).__name__}")
+            transient = transient or _is_transient(error)
+            if status == 429:
+                cooldown_provider(name, 60)
+    if not problems:
+        raise NoModel("no tool-capable provider is configured. Add a key in Settings > AI providers", False)
+    raise NoModel("; ".join(problems), transient)

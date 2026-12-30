@@ -240,14 +240,13 @@ def sample_value(kind: str) -> str:
 
 def saved_detail(field: str) -> str:
     """A detail the person told AURON about themselves (from long-term memory)."""
-    path = Path(__file__).resolve().parent.parent / "memory" / "long_term.json"
-    try:
-        identity = json.loads(path.read_text(encoding="utf-8")).get("identity", {})
-    except (OSError, ValueError):
-        identity = {}
-    entry = identity.get(field.strip().lower())
+    from core.memory.memory_manager import load_memory
+    from core.memory.memory_tool import get_memory_store
+
+    wanted = field.strip().lower()
+    entry = load_memory().get("identity", {}).get(wanted)
     value = entry.get("value") if isinstance(entry, dict) else entry
-    return str(value or "")
+    return str(get_memory_store().get_user_identity().get(wanted) or value or "")
 
 
 # ── Dispatch ─────────────────────────────────────────────────────────────────

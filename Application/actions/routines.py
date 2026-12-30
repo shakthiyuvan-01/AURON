@@ -14,7 +14,7 @@ def _trigger(args):
         return {"type": "idle", "minutes": int(args.get("idle_minutes") or 15),
                 "cooldown": int(args.get("cooldown_minutes") or 20)}
     if any(args.get(key) for key in ("at", "time", "monthly_day", "every_minutes")):
-        return {"type": "time", "rule": rules.rule_from_args(args, datetime.now().astimezone().tzinfo)}
+        return {"type": "time", "rule": rules.from_args(args)}
     return None
 
 
@@ -109,7 +109,7 @@ TOOL = {
         "that AURON handles at the scheduled time (prompt), or a background job (task). Triggers: at "
         "a date/time, recurring time plus days, monthly_day, every_minutes, startup, or idle. "
         "Use quiet_hours with HH:MM-HH:MM to silence unprompted routines. Built-ins: briefing, "
-        "checkin, news_watch. Actions: add, list, update, remove, run_now, quiet_hours."),
+        "checkin. Days are 1 (Monday) to 7 (Sunday). Actions: add, list, update, remove, run_now, quiet_hours."),
     "parameters": {
         "type": "OBJECT",
         "properties": {

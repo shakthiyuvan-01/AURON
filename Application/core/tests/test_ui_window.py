@@ -44,7 +44,7 @@ def window(app, tmp_path, monkeypatch):
         "gemini_api_key": "AIza-test", "gemini_model": "gemini-2.5-pro",
         "gemini_backup_keys": ["backup-1"], "xkiro_model": "cohere/command-a"})
     monkeypatch.setattr(settings_store, "load_profile", lambda: {"name": "Asha", "city": "Chennai"})
-    win = ui.MainWindow("")
+    win = ui.MainWindow()
     win.show()
     yield win
     for timer in (win._clock_tmr, win._metric_tmr, win.hud._tmr):
@@ -271,3 +271,76 @@ def test_the_player_api_is_safe_from_a_worker_thread(app, window):
     wait_for(app, lambda: player.muted)
     assert lines == ["AURON: hello"] and window.hud.muted
     assert not window._content_panel.isHidden()
+
+
+# ── dialogs over the window ─────────────────────────────────────────────────
+
+def test_the_phone_remote_opens_moves_with_the_window_and_is_replaced(window):
+    lines = log_of(window)
+    window._open_remote()
+    assert "not running" in lines[-1] and window._remote_overlay is None
+    window.on_remote_clicked = lambda: None
+    window._open_remote()
+    assert "no pairing code" in lines[-1] and window._remote_overlay is None
+    window.on_remote_clicked = lambda: ("https://a", "K1", "https://a/auto", "https://a", "ok")
+    window._open_remote()
+    first = window._remote_overlay
+    window.notify_phone_connected()
+    assert first._code.text() == "CONNECTED"
+    window._open_remote()
+    assert window._remote_overlay is not first and first.isHidden()
+    window.resize(1000, 700)
+    middle = window.centralWidget().rect().center()
+    assert window._remote_overlay.geometry().center() == middle
+    window._remote_overlay.dismiss()
+    assert window._remote_overlay is None
+
+
+def test_smart_home_opens_and_closes(window):
+    window._open_smart_home()
+    assert window._smart_home_overlay.isVisible()
+    window._smart_home_overlay.dismiss()
+    assert window._smart_home_overlay is None
+
+
+def test_a_missing_key_is_asked_for_and_saved(window, tmp_path, monkeypatch):
+    from core.safe_store import read_json
+    from core.ui.window import first_run
+    monkeypatch.setattr(first_run, "CONFIG_DIR", tmp_path / "config")
+    monkeypatch.setattr(first_run, "API_FILE", tmp_path / "config" / "api_keys.json")
+    window._ready = False
+    window._show_setup()
+    window._overlay._key.setText("AIza-new")
+    window._overlay._save()
+    assert window._ready and window._overlay is None
+    assert read_json(first_run.API_FILE)["gemini_api_key"] == "AIza-new"
+
+
+def test_a_picked_file_is_described_to_the_model(app, window, tmp_path):
+    got = []
+    window.on_text_command = got.append
+    report = tmp_path / "report.pdf"
+    report.write_bytes(b"x" * 2048)
+    window._drop_zone.choose(str(report))
+    wait_for(app, lambda: got)
+    assert f"path={report}" in got[0] and "type=pdf" in got[0] and "2.0 KB" in got[0]
+    assert "report.pdf" in window._file_hint.text()
+
+
+def test_copied_text_reaches_the_panel_and_its_request_the_model(app, window):
+    got = []
+    window.on_text_command = got.append
+    app.clipboard().setText("bonjour")
+    app.processEvents()
+    assert window._clipboard_panel._copied == "bonjour"
+    window._clipboard_panel._buttons["Translate"].click()
+    wait_for(app, lambda: got)
+    assert got == ["Translate this text to English: bonjour"]
+
+
+def test_long_answers_show_in_the_panel_under_the_hud(window):
+    assert window._content_panel.isHidden()
+    window._show_content("news", "line\n" * 100)
+    assert not window._content_panel.isHidden()
+    assert window._content_title_lbl.text() == "NEWS"
+    assert window._content_display.verticalScrollBar().value() == 0
