@@ -2,7 +2,7 @@
 
 Users install AURON with **AURON-Setup.exe**. No Python, pip or Git needed.
 
-Download: https://github.com/shakthiyuvan01-create/AURON/releases/latest/download/AURON-Setup.exe
+Download: https://github.com/shakthiyuvan-01/AURON/releases/latest/download/AURON-Setup.exe
 
 ## How it's built
 

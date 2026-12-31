@@ -1,6 +1,6 @@
 # Credits and third-party notices
 
-**AURON (Autonomous Unified Reasoning Operating Network) was created by Yuvan** ([shakthiyuvan01-create](https://github.com/shakthiyuvan01-create)).
+**AURON (Autonomous Unified Reasoning Operating Network) was created by Yuvan** ([shakthiyuvan-01](https://github.com/shakthiyuvan-01)).
 Copyright 2026 Yuvan. AURON's own code is licensed under the [Apache License 2.0](LICENSE). Versions published before
 this licence was adopted keep the terms that came with them.
 
