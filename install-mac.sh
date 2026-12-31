@@ -1,7 +1,7 @@
 #!/bin/bash
 # Install AURON on a Mac in one step (no admin needed). Paste into Terminal:
 #
-#     curl -fsSL https://raw.githubusercontent.com/shakthiyuvan01-create/AURON/main/install-mac.sh | bash
+#     curl -fsSL https://raw.githubusercontent.com/shakthiyuvan-01/AURON/main/install-mac.sh | bash
 #
 # What it does (safe to run again; it keeps your settings):
 #   1. finds Python 3.11 or 3.12, installing it with Homebrew when that is available
@@ -15,7 +15,7 @@
 #   AURON_BRANCH  which branch to download (default: main)
 set -euo pipefail
 
-REPO="shakthiyuvan01-create/AURON"
+REPO="shakthiyuvan-01/AURON"
 BRANCH="${AURON_BRANCH:-main}"
 TARGET="${AURON_DIR:-$HOME/AURON}"
 # AURON used to be called AURON: keep using an existing ~/AURON install.

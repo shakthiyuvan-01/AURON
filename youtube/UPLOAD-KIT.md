@@ -18,7 +18,7 @@ AURON is my personal AI assistant for Windows. It talks with me, sees through my
 
 AURON is a desktop app that runs on your own Windows PC. The website is only the install guide.
 Install guide: https://auron.shakthiyuvan01.workers.dev
-Code: https://github.com/shakthiyuvan01-create/auron
+Code: https://github.com/shakthiyuvan-01/auron
 
 0:00 Meet AURON
 0:20 Who I am and how it was made
@@ -32,14 +32,14 @@ Code: https://github.com/shakthiyuvan01-create/auron
 8:00 3D globe
 8:50 How to install
 
-Created by Yuvan: https://github.com/shakthiyuvan01-create
+Created by Yuvan: https://github.com/shakthiyuvan-01
 
 CREDITS
 AURON is my project. It began with code from these projects, which has since been replaced:
 - Mark-LVII / Mark-LIII by FatihMakes: https://www.youtube.com/@FatihMakes
 - Brahma Echo, Brahma Sol and Brahma AI Lite by titechprabhasolutions
 These authors do not endorse AURON.
-Full list: https://github.com/shakthiyuvan01-create/auron/blob/main/NOTICE.md
+Full list: https://github.com/shakthiyuvan-01/auron/blob/main/NOTICE.md
 Built with the help of AI coding tools.
 Voice: Kokoro (Apache-2.0). Maps: (c) OpenStreetMap contributors.
 AURON is open source under the Apache License 2.0.
@@ -60,7 +60,7 @@ AURON, AURON AI, AI assistant, personal AI assistant, voice assistant, desktop A
 
 ```text
 Install guide (AURON itself runs on your PC, not on this website): https://auron.shakthiyuvan01.workers.dev
-AURON builds on Mark-LVII by FatihMakes and the Brahma projects. Credits: https://github.com/shakthiyuvan01-create/auron/blob/main/NOTICE.md
+AURON builds on Mark-LVII by FatihMakes and the Brahma projects. Credits: https://github.com/shakthiyuvan-01/auron/blob/main/NOTICE.md
 Which feature should I improve next?
 ```
 

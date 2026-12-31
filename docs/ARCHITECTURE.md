@@ -33,6 +33,7 @@ AURON is a desktop program on the user's Windows PC. It has no server of its own
 | `core/tool_arguments.py` | Fits what the AI sends to the types a tool declares, or refuses it |
 | `core/routines/` | Things that happen at a time or an event |
 | `core/task_agent.py`, `core/screenact.py` | Doing a list of steps on screen: look, act, look again |
+| `core/screen_sight.py`, `core/vision.py` | "What is on my screen?": the picture, what is known about the front window, and the vision models tried in order |
 | `core/self_improve/`, `core/services/` | Proposing changes to AURON's own code, and periodic self-checks |
 | `core/whatsapp/` | WhatsApp calls: one order of steps, and a driver each for the Windows app, the Mac app and WhatsApp Web |
 | `core/confirm.py` | The approval the AI cannot give itself |

@@ -7,7 +7,7 @@ Bug reports, fixes and ideas are welcome. For a larger change, open an issue fir
 You need **Python 3.11**. Windows is the system that counts; most tests also run on Linux and macOS.
 
 ```
-git clone https://github.com/shakthiyuvan01-create/AURON.git
+git clone https://github.com/shakthiyuvan-01/AURON.git
 cd AURON
 py -3.11 -m venv Runtime\.venv
 Runtime\.venv\Scripts\activate
