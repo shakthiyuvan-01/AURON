@@ -1,0 +1,51 @@
+# Runs install.ps1 on Windows the way people do (Windows PowerShell 5.1, through iex)
+# and installs the latest published release.
+name: Install script
+
+on:
+  pull_request:
+    paths:
+      - install.ps1
+      - .github/workflows/install-script.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install script (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: A download with the wrong checksum is never run
+        run: |
+          function Get-FileHash { [pscustomobject]@{ Hash = 'bad' } }
+          function Start-Process { throw 'The installer was started' }
+          $out = (Get-Content install.ps1 -Raw | Invoke-Expression) 6>&1 | Out-String
+          $out
+          if ($out -notmatch 'does not match') { throw 'The wrong checksum was accepted' }
+          if (Test-Path "$env:TEMP\AURON-Setup.exe") { throw 'The bad download was left behind' }
+
+      - name: Smart App Control gets the source install
+        run: |
+          function Get-ItemProperty { [pscustomobject]@{ VerifiedAndReputablePolicyState = 1 } }
+          function Invoke-RestMethod($Uri) { "Write-Host 'ran $Uri'" }
+          $out = (Get-Content install.ps1 -Raw | Invoke-Expression) 6>&1 | Out-String
+          $out
+          if ($out -notmatch 'ran \S+/Install-AURON\.ps1') { throw 'Install-AURON.ps1 was not used' }
+          if ($out -match '\[1/4\]') { throw 'It went on to the normal installer' }
+
+      - name: Install the latest release
+        run: |
+          Get-Content install.ps1 -Raw | Invoke-Expression
+          $exe = "$env:LOCALAPPDATA\Programs\AURON\AURON.exe"
+          if (-not (Test-Path $exe)) { throw "$exe is missing" }
+          $p = Start-Process $exe -ArgumentList '--selftest', "$env:TEMP\selftest.txt" -Wait -PassThru
+          Get-Content "$env:TEMP\selftest.txt"
+          if ($p.ExitCode -ne 0) { throw "The installed app's self-test failed" }
