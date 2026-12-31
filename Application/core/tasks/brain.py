@@ -30,7 +30,9 @@ def _is_transient(error: Exception) -> bool:
     if status is not None:
         return status in (408, 409, 429) or status >= 500
     # No status: a lost connection, or an answer that was cut off or empty.
-    return isinstance(error, (requests.RequestException, OSError, ValueError))
+    # Ollama reports a tool call that was cut off as an error 500 in words.
+    return isinstance(error, (requests.RequestException, OSError, ValueError)) or \
+        "invalid tool call" in str(error)
 
 
 def _call(name: str, args, call_id: str = "", **extra) -> dict:
@@ -134,7 +136,10 @@ def _ask_openai_style(provider, system: str, turns: list, decls) -> dict:
         return {"text": provider.chat(messages, max_tokens=_MAX_TOKENS, temperature=0.3), "calls": []}
     tools = [{"type": "function", "function": {"name": d["name"], "description": d["description"],
                                                "parameters": _plain_schema(d["parameters"])}} for d in decls]
-    message = provider.chat_with_tools(messages, tools, max_tokens=_MAX_TOKENS, temperature=0.3)
+    limit = _MAX_TOKENS
+    if getattr(provider, "name", "") == "ollama":      # elsewhere the limit would count hidden reasoning too
+        limit = min(d.get("local_limit", _MAX_TOKENS) for d in decls)
+    message = provider.chat_with_tools(messages, tools, max_tokens=limit, temperature=0.3)
     calls = [_call(c["function"]["name"], c["function"].get("arguments"), c.get("id") or "")
              for c in message.get("tool_calls") or []]
     return {"text": message.get("content") or "", "calls": calls}

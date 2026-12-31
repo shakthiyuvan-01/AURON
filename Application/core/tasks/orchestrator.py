@@ -49,6 +49,7 @@ import json
 import queue
 import re
 import threading
+import uuid
 
 from core import outcome
 from core.tasks import data, evidence
@@ -67,6 +68,7 @@ STEP_ROUNDS = 14              # model turns one agent gets for one attempt
 CHECK_ROUNDS = 12
 _CONTEXT = 6_000              # characters of another agent's work shown to an agent
 _MIN_QUOTE = 4
+_TALK = 600                   # characters kept of what a checker says instead of giving its verdict
 _SHOWN = 8_000                # characters of a saved file shown to its checker
 _CODE = (".py", ".js", ".ts", ".html", ".css", ".xml", ".yaml", ".yml", ".sql", ".ics")  # sizes and settings, not findings
 _NOT_YET = "[NOT READY TO BE CHECKED]"
@@ -95,7 +97,27 @@ VERDICT_DECL = {
             "required": ["found", "should_be"]}},
         "problems": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "anything else that is wrong"}},
         "required": ["verdict", "reason"]},
+    # A verdict takes a few hundred tokens. A small local model can argue with itself in circles,
+    # and without a limit it goes on until the request times out.
+    "local_limit": 800,
 }
+
+
+def _written_verdict(text: str) -> list[dict]:
+    """The verdict of a model that wrote the call out as text, as the call it meant: [] when there is
+    none. It is judged like any other, so this saves a round but accepts nothing on its own."""
+    name = VERDICT_DECL["name"]
+    match = re.match(rf"\W*(?:json\W*)?(?:{name}\W*)?(?=\{{)", text)
+    if not match:
+        return []
+    try:
+        args, _ = json.JSONDecoder(strict=False).raw_decode(text, match.end())
+    except ValueError:
+        return []
+    args = args.get("arguments", args) if isinstance(args, dict) else None
+    if not isinstance(args, dict) or "verdict" not in args:
+        return []
+    return [{"id": f"call_{uuid.uuid4().hex[:8]}", "name": name, "args": args}]
 
 
 def _figures(stray: dict[str, list[str]]) -> str:
@@ -694,8 +716,10 @@ corrections: the passage of the result that is wrong, copied exactly, and what b
             self._check_budget()
             last = n >= CHECK_ROUNDS - 1
             reply = self._call(system, turns, [VERDICT_DECL] if last else decls)
-            calls = reply.get("calls") or []
-            turns.append({"role": "model", "text": reply.get("text") or "", "calls": calls})
+            calls = reply.get("calls") or _written_verdict(reply.get("text") or "")
+            # Seen live: a model that reads its own long argument again only continues it.
+            text = "" if calls and not reply.get("calls") else (reply.get("text") or "")[:_TALK]
+            turns.append({"role": "model", "text": text, "calls": calls})
             if not calls:
                 if _FAIL_RE.match(reply.get("text") or "") and any(
                         t["role"] == "user" and t["text"].startswith("Give your verdict") for t in turns):

@@ -549,6 +549,62 @@ def test_a_checker_that_insists_still_fails_the_work(team):
     assert task["status"] == "failed" and "Not convincing." in " ".join(e["text"] for e in task["events"])
 
 
+@pytest.mark.parametrize("wrap", ["submit_verdict({})", "submit_verdict\n{}", "```json\n{}\n```",
+                                  '{{"name": "submit_verdict", "arguments": {}}}'])
+def test_a_verdict_written_as_text_counts_like_a_submitted_one(team, wrap):
+    """Seen live: a right pass was written out ten times, and the check then failed for having no verdict."""
+    said = []
+
+    def check(turns, quote):
+        if len(turns) == 1:
+            return use(("read_file", {"path": "inputs/sales.csv"}))
+        said.extend(r["result"] for r in turns[-1].get("results", []) if r["name"] == "submit_verdict")
+        return say(wrap.format(json.dumps({"verdict": "pass", "reason": "Right.", "evidence": [quote]}, indent=1)))
+    _, task = team(Model([step("totals")], writer(), check=lambda t: check(t, "Total: 2450")))
+    assert task["status"] == "done" and not said
+    _, task = team(Model([step("totals")], writer(), check=lambda t: check(t, "Total: 9450")))
+    assert task["status"] == "failed" and any("Not accepted" in s for s in said)
+
+
+@pytest.mark.parametrize("text", ["", "pass", "fail\nIt is wrong.", "{not json}", '{"total": 3}', "submit_verdict([1])",
+                                  'The file holds {"verdict": "pass"}'])
+def test_other_text_is_not_taken_for_a_verdict(text):
+    assert orchestrator._written_verdict(text) == []
+
+
+def test_a_runaway_verdict_of_a_local_model_is_cut_off_and_asked_for_again():
+    from core.tasks import brain
+    limits = []
+
+    class Local:
+        name = "ollama"
+
+        def chat_with_tools(self, messages, tools, max_tokens, temperature):
+            limits.append(max_tokens)
+            return {"content": "ok"}
+    other = {"name": "read_file", "description": "", "parameters": {"type": "OBJECT", "properties": {}}}
+    brain._ask_openai_style(Local(), "s", [], [other, orchestrator.VERDICT_DECL])
+    brain._ask_openai_style(Local(), "s", [], [other])
+    Local.name = "openrouter"
+    brain._ask_openai_style(Local(), "s", [], [other, orchestrator.VERDICT_DECL])
+    assert limits == [800, 8000, 8000]
+    assert brain._is_transient(RuntimeError("Ollama 500: llama-server returned invalid tool call arguments"))
+    assert not brain._is_transient(RuntimeError("Ollama 400: no such model"))
+
+
+def test_a_checker_does_not_read_its_own_ramble_again(team):
+    """Seen live: "fail ... so it is right ... so it is wrong", 1,500 tokens long, and then again."""
+    seen = []
+
+    def check(turns):
+        if len(turns) == 1:
+            return say("fail " + "So it is right. " * 500)
+        seen.append(turns[-2]["text"])
+        return honest_checker(turns)
+    _, task = team(Model([step("totals")], writer(), check=check))
+    assert seen[0].startswith("fail So it is right.") and len(seen[0]) <= 600
+
+
 def test_a_local_model_is_shown_the_whole_verdict_form():
     from core.providers.ollama import OllamaProvider
     form = {"type": "function", "function": orchestrator.VERDICT_DECL}
