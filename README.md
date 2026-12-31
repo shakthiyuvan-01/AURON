@@ -7,12 +7,12 @@
 <p align="center">A personal AI assistant for Windows that you talk to. It answers out loud, works with your apps and files, and asks before it does anything you can't take back.</p>
 
 <p align="center">
-<a href="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/tests.yml"><img src="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/tests.yml/badge.svg?branch=main" alt="Test status"/></a>
-<a href="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/security.yml"><img src="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/security.yml/badge.svg?branch=main" alt="Security scan status"/></a>
-<a href="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/build-windows.yml"><img src="https://github.com/shakthiyuvan01-create/AURON/actions/workflows/build-windows.yml/badge.svg?branch=main" alt="Windows build status"/></a>
-<a href="https://github.com/shakthiyuvan01-create/AURON/releases/latest"><img src="https://img.shields.io/github/v/release/shakthiyuvan01-create/AURON?label=release" alt="Latest release"/></a>
+<a href="https://github.com/shakthiyuvan-01/AURON/actions/workflows/tests.yml"><img src="https://github.com/shakthiyuvan-01/AURON/actions/workflows/tests.yml/badge.svg?branch=main" alt="Test status"/></a>
+<a href="https://github.com/shakthiyuvan-01/AURON/actions/workflows/security.yml"><img src="https://github.com/shakthiyuvan-01/AURON/actions/workflows/security.yml/badge.svg?branch=main" alt="Security scan status"/></a>
+<a href="https://github.com/shakthiyuvan-01/AURON/actions/workflows/build-windows.yml"><img src="https://github.com/shakthiyuvan-01/AURON/actions/workflows/build-windows.yml/badge.svg?branch=main" alt="Windows build status"/></a>
+<a href="https://github.com/shakthiyuvan-01/AURON/releases/latest"><img src="https://img.shields.io/github/v/release/shakthiyuvan-01/AURON?label=release" alt="Latest release"/></a>
 <a href="packaging/check_coverage.py"><img src="https://img.shields.io/badge/coverage-over%2070%25-brightgreen" alt="Test coverage: over 70%, checked on every change"/></a>
-<a href="evals/README.md"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fshakthiyuvan01-create%2FAURON%2Fmain%2Fevals%2Fresults%2Fbadge.json" alt="Pass rate of the agent team in its evals"/></a>
+<a href="evals/README.md"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fshakthiyuvan-01%2FAURON%2Fmain%2Fevals%2Fresults%2Fbadge.json" alt="Pass rate of the agent team in its evals"/></a>
 <img src="https://img.shields.io/badge/python-3.11-blue" alt="Python 3.11"/>
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache%202.0-blue" alt="Licence: Apache 2.0"/></a>
 </p>
@@ -42,11 +42,11 @@ It also has a 3D globe with routes and live data, a 3D design studio you control
 
 You need Windows 10 or 11, a microphone and speakers. Choose one:
 
-- **Installer:** download `AURON-Setup.exe` from the [latest release](https://github.com/shakthiyuvan01-create/AURON/releases/latest). It isn't signed yet, so Windows may warn you or block it.
+- **Installer:** download `AURON-Setup.exe` from the [latest release](https://github.com/shakthiyuvan-01/AURON/releases/latest). It isn't signed yet, so Windows may warn you or block it.
 - **One line in PowerShell**, which also works with Smart App Control:
 
   ```powershell
-  irm https://raw.githubusercontent.com/shakthiyuvan01-create/AURON/main/Install-AURON.ps1 | iex
+  irm https://raw.githubusercontent.com/shakthiyuvan-01/AURON/main/Install-AURON.ps1 | iex
   ```
 
 The first start walks you through a free Gemini key, or Ollama if you prefer to stay offline. Every step, with pictures, is on the [installation website](https://auron.shakthiyuvan01.workers.dev) and in the [user guide](docs/USER-GUIDE.md), and so is [troubleshooting](docs/USER-GUIDE.md#8-troubleshooting).
@@ -124,7 +124,7 @@ can run them yourself.
 
 </details>
 
-Measured on 2026-12-30 at commit `f38b8ef`, in [a public run](https://github.com/shakthiyuvan01-create/AURON/actions/runs/52753341025).
+Measured on 2026-12-30 at commit `f38b8ef`, in [a public run](https://github.com/shakthiyuvan-01/AURON/actions/runs/52753341025).
 <!-- evals:end -->
 
 ## Safety and privacy
@@ -166,6 +166,6 @@ Measured on 2026-12-30 at commit `f38b8ef`, in [a public run](https://github.com
 
 ## Credits and licence
 
-AURON was created by **Yuvan** ([shakthiyuvan01-create](https://github.com/shakthiyuvan01-create)), a software and AI developer from Kothagudem, Telangana.
+AURON was created by **Yuvan** ([shakthiyuvan-01](https://github.com/shakthiyuvan-01)), a software and AI developer from Kothagudem, Telangana.
 
 AURON's code is licensed under [Apache 2.0](LICENSE): free to use, change and share, also commercially, as long as the licence and credits stay with it. The window uses PyQt6, which is GPL-3.0, so [the installed app follows the GPL as a whole](NOTICE.md#the-installed-app). AURON grew from projects by FatihMakes and titechprabhasolutions, whose code has since been replaced. [NOTICE.md](NOTICE.md) credits everyone.

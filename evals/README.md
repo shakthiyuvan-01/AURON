@@ -80,16 +80,16 @@ Each full run is 18 tasks, three tries each, with Qwen3 4B on 4 CPUs and 60 minu
 
 | Run | What changed in the team | Passed | "Done", but wrong |
 |---|---|---|---|
-| [1](https://github.com/shakthiyuvan01-create/AURON/actions/runs/52686418384) | First fixes from the smoke runs | 6 of 54 (11%) | 0 of 6 |
-| [2](https://github.com/shakthiyuvan01-create/AURON/actions/runs/52692755621) | Broken files sent back, impossible plan checks dropped | 8 of 54 (15%) | 1 of 9 |
-| [3](https://github.com/shakthiyuvan01-create/AURON/actions/runs/52721970451) | PDFs readable, one step at a time with a local model | 9 of 54 (17%) | 1 of 10 |
-| [4](https://github.com/shakthiyuvan01-create/AURON/actions/runs/52753341025) | A local model gets a small job whole before it is split up | 14 of 54 (26%) | 6 of 20 |
+| [1](https://github.com/shakthiyuvan-01/AURON/actions/runs/52686418384) | First fixes from the smoke runs | 6 of 54 (11%) | 0 of 6 |
+| [2](https://github.com/shakthiyuvan-01/AURON/actions/runs/52692755621) | Broken files sent back, impossible plan checks dropped | 8 of 54 (15%) | 1 of 9 |
+| [3](https://github.com/shakthiyuvan-01/AURON/actions/runs/52721970451) | PDFs readable, one step at a time with a local model | 9 of 54 (17%) | 1 of 10 |
+| [4](https://github.com/shakthiyuvan-01/AURON/actions/runs/52753341025) | A local model gets a small job whole before it is split up | 14 of 54 (26%) | 6 of 20 |
 
 Run 4 finishes twice as many tasks, but its "done" is wrong more often: it was right 14 times out of 20.
 Run 3 is scored with the widened check, which changed one result; its log shows 8. The others are the same
 either way. In 13 of the 34 unfinished tries the saved files were right, but the team's checker did not
 accept them before it had to stop. All four runs are from before the background tasks were rewritten in
-[#83](https://github.com/shakthiyuvan01-create/AURON/pull/83); the rules the team works by are the same.
+[#83](https://github.com/shakthiyuvan-01/AURON/pull/83); the rules the team works by are the same.
 
 The published results, with every run, are in [results/](results). `python evals/report.py` turns
 `results.jsonl` files into the tables, and with `--publish` it writes them here and in the main README.

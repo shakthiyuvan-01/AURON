@@ -53,7 +53,7 @@ You need a Windows 10 or 11 PC with a microphone and speakers, about **10 GB of 
 Open **PowerShell** (Start menu, type `PowerShell`, press Enter; no admin needed), paste this line and press Enter:
 
 ```powershell
-irm https://raw.githubusercontent.com/shakthiyuvan01-create/AURON/main/Install-AURON.ps1 | iex
+irm https://raw.githubusercontent.com/shakthiyuvan-01/AURON/main/Install-AURON.ps1 | iex
 ```
 
 It installs Python 3.11 if you don't have it, downloads AURON to `C:\Users\<you>\AURON`, removes Windows' "downloaded from the internet" mark from the files, runs the setup and puts an **AURON** icon on your Desktop. Then skip to [Step 4](#step-4-start-auron). To install somewhere else, run `$env:AURON_DIR = "D:\AURON"` first.
@@ -62,7 +62,7 @@ Prefer to do it by hand? Follow steps 1 to 3 below.
 
 ### Step 2: Download AURON
 
-1. Open <https://github.com/shakthiyuvan01-create/AURON>.
+1. Open <https://github.com/shakthiyuvan-01/AURON>.
 2. Click the green **Code** button, then **Download ZIP**.
 3. **Before extracting:** right-click the downloaded ZIP, choose **Properties**, tick **Unblock** at the bottom, and click **OK**. This stops Smart App Control from blocking `Setup AURON.bat` (see [Troubleshooting](#8-troubleshooting)). If there is no Unblock box, the file is already fine.
 4. Right-click the ZIP again, choose **Extract All…**, and extract it somewhere easy, such as `C:\AURON`.
@@ -77,7 +77,7 @@ You'll get an AURON folder with three things to double-click, plus the `Applicat
 
 After setup, everything else in the folder is hidden so only these three are left in view. Nothing is deleted: tick **View → Show → Hidden items** in File Explorer to see it again. Keep the folder together; don't move files out of it.
 
-(If you know Git: `git clone https://github.com/shakthiyuvan01-create/AURON.git`.)
+(If you know Git: `git clone https://github.com/shakthiyuvan-01/AURON.git`.)
 
 ### Step 3: Run the setup
 
