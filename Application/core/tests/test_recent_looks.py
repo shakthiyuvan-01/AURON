@@ -58,7 +58,7 @@ def live(monkeypatch, private_files):
 def test_screen_answers_are_saved_without_touching_the_facts(live, monkeypatch):
     facts = list(memory_tool.get_memory_store().memory_entries)
     live._log_seen("camera", "what am I holding", "A mug")
-    monkeypatch.setattr(vision, "describe", lambda *a: "A code editor")
+    monkeypatch.setattr(vision, "describe", lambda *a, **k: "A code editor")
     live._on_screen_captured(b"picture", "image/png")
     assert [(look["from"], look["answer"]) for look in recent_looks.looks()] == [("camera", "A mug"), ("screen", "A code editor")]
     assert memory_tool.get_memory_store().memory_entries == facts
