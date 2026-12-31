@@ -25,6 +25,8 @@ jobs:
 
       - name: A download with the wrong checksum is never run
         run: |
+          # Get-FileHash is a function of this module: loading it later would undo the fake one.
+          Import-Module Microsoft.PowerShell.Utility
           function Get-FileHash { [pscustomobject]@{ Hash = 'bad' } }
           function Start-Process { throw 'The installer was started' }
           $out = (Get-Content install.ps1 -Raw | Invoke-Expression) 6>&1 | Out-String

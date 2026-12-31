@@ -73,7 +73,7 @@
         try {
             $run = Start-Process $setup -ArgumentList '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
         } catch {
-            throw "Windows did not let the installer start: $($_.Exception.Message) Try this instead: irm $other | iex"
+            throw "Windows did not let the installer start: $($_.Exception.Message)`nTry this instead: irm $other | iex`n"
         }
         if ($run.ExitCode -ne 0) { throw "The installer stopped with code $($run.ExitCode)." }
 
