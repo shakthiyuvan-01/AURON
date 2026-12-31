@@ -161,11 +161,11 @@ def test_goodbye_waits_for_the_voice(live, qapp, monkeypatch):
 
 
 def test_captured_screens_are_described(live, monkeypatch):
-    monkeypatch.setattr(vision, "describe", lambda q, b64, mime: "A browser.")
+    monkeypatch.setattr(vision, "describe", lambda q, b64, mime, **k: "A browser.")
     live._on_screen_captured(b"x" * 2000, "image/png")
     live._on_live_screen_captured(b"x", "image/png")
     assert live.spoken == ["A browser."] * 2 and live.ui.said("(2,000 bytes)")
-    monkeypatch.setattr(vision, "describe", lambda *a: 1 / 0)
+    monkeypatch.setattr(vision, "describe", lambda *a, **k: 1 / 0)
     live._on_screen_captured(b"x", "image/png")
     live._on_live_screen_captured(b"x", "image/png")
     assert live.ui.said("ERR: Screen vision failed") and live.ui.said("ERR: Live screen vision failed")

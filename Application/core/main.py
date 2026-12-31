@@ -361,14 +361,8 @@ class JarvisLive(Speech, Listening, Chat, Background):
     def _on_screen_captured(self, image_bytes: bytes, mime_type: str):
         """Screen capture — analyzes via vision provider."""
         try:
-            import base64
-            b64 = base64.b64encode(image_bytes).decode("ascii")
-            from core import vision
-            answer = vision.describe(
-                "Describe what you see in this screen capture briefly.",
-                b64,
-                mime_type,
-            )
+            from core import screen_sight, vision
+            answer = screen_sight.explain("What is on my screen?", image_bytes, mime_type)
             self.ui.write_log(f"SYS: Vision answered by {vision.last_provider}.")
             if answer:
                 self.speak(answer)
@@ -796,14 +790,8 @@ class JarvisLive(Speech, Listening, Chat, Background):
     def _on_live_screen_captured(self, image_bytes: bytes, mime_type: str):
         """Handle a live screen capture — uses vision provider."""
         try:
-            import base64
-            b64 = base64.b64encode(image_bytes).decode("ascii")
-            from core import vision
-            answer = vision.describe(
-                "Describe what you see in this screen capture briefly.",
-                b64,
-                mime_type,
-            )
+            from core import screen_sight, vision
+            answer = screen_sight.explain("What is on my screen?", image_bytes, mime_type)
             self.ui.write_log(f"SYS: Vision answered by {vision.last_provider}.")
             if answer:
                 self.speak(answer)

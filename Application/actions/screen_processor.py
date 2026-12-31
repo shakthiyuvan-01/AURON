@@ -12,7 +12,6 @@ non-black frame is used and remembered for this run.
 """
 from __future__ import annotations
 
-import base64
 import io
 import sys
 
@@ -110,14 +109,13 @@ def _capture_camera() -> tuple[bytes, str]:
 def vision_text(angle: str = "screen", question: str = "", speak=None) -> str:
     """Look at the screen (or webcam), describe it with the vision model, and speak it."""
     angle = (angle or "screen").strip().lower()
-    question = question or "Describe what you see in this image briefly."
+    question = question or "What do you see?"
     if angle == "camera":
         from actions.camera_vision import look
         answer = look(question)
     elif angle == "screen":
-        data, mime = _capture_screen()
-        from core import vision
-        answer = vision.describe(question, base64.b64encode(data).decode("ascii"), mime)
+        from core import screen_sight
+        answer = screen_sight.look(question)
     else:
         raise ValueError("Vision angle must be 'screen' or 'camera'.")
     if speak:

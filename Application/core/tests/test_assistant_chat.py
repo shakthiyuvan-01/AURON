@@ -283,7 +283,7 @@ def test_the_phone_sees_the_reply(live, feed):
 @pytest.fixture()
 def eyes(monkeypatch):
     seen = []
-    monkeypatch.setattr(vision, "describe", lambda text, b64, mime: (seen.append((base64.b64decode(b64), mime)), "A cat.")[1])
+    monkeypatch.setattr(vision, "describe", lambda text, b64, mime, **k: (seen.append((base64.b64decode(b64), mime)), "A cat.")[1])
     monkeypatch.setattr(vision, "last_provider", "gemini", raising=False)
     return seen
 
@@ -297,7 +297,8 @@ def test_a_picture_path_goes_to_the_vision_model(live, eyes, tmp_path):
 
 def test_looking_at_the_screen_or_camera(live, eyes, monkeypatch):
     from actions import screen_processor
-    monkeypatch.setattr(screen_processor, "_capture_screen", lambda: (b"SCREEN", "image/jpeg"))
+    from core import screen_sight
+    monkeypatch.setattr(screen_sight, "_picture", lambda: (b"SCREEN", "image/jpeg"))
     monkeypatch.setattr(screen_processor, "_capture_camera", lambda: (b"CAMERA", "image/jpeg"))
     asyncio.run(live._process_text_chat("read my screen"))
     asyncio.run(live._process_text_chat("look at me"))
