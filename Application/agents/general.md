@@ -2,7 +2,7 @@
 name: general
 title: General assistant
 description: Longer work that is not mainly research, such as drafting a text, sorting out a list or preparing a file.
-tools: search_web, web_search, fetch_page, notes, write_file, read_file, list_files, file_processor
+tools: search_web, web_search, fetch_page, notes, write_file, read_file, calculate, file_processor
 minutes: 15
 rounds: 40
 ---

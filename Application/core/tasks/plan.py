@@ -46,6 +46,18 @@ def figures(text: str) -> set[str]:
     return {n.rstrip("0").rstrip(".") if "." in n else n for n in found if len(n) > 1}
 
 
+_SAVE = r"\b(?:save|write|store|export|overwrite|replace|update|put)\w*\b"
+_AT_MOST = (r"\b(?:at most|no more than|not more than|up to|under|below|within|less than|fewer than|"
+            r"max(?:imum)?(?: of)?|limit(?: of)?)\s+(?:\w+\s+)?")
+
+
+def asked_to_save(name: str, text: str) -> bool:
+    """Whether the task wants a file of this name written, as in "save the corrected module as x.py"."""
+    # A sentence ends at a full stop with a space after it: "x.py" has one too.
+    name = rf"[\"'`]?{re.escape(name)}(?![\w-])"
+    return re.search(rf"{_SAVE}(?:(?!\.\s)[^\n])*?\b(?:as|to|in|into)\s+{name}|{_SAVE}\s+{name}", text or "", re.I) is not None
+
+
 def _is_guess(check: dict, step: dict, known: str) -> bool:
     """Whether a check asks for something the planner cannot know will be there.
 
@@ -53,14 +65,18 @@ def _is_guess(check: dict, step: dict, known: str) -> bool:
     expect. Correct work would then fail for not matching a guess. So the text
     must be in the task or in what the agent was told to write, and any figure
     in it must come from the task (or from finished steps), not from the plan.
-    In the same way a file must have been asked for by name."""
+    In the same way a file must have been asked for by name, and a least number of
+    words or rows must be in the task: "at most 120 words" asks for no such thing."""
     told = flatten(" ".join((known, step["instructions"], step["expected"])))
     if "path" in check and flatten(check["path"].rsplit("/", 1)[-1]) not in told:
         return True
+    if check["kind"].startswith("min_"):
+        number = rf"(?<![\d.]){int(check['text'])}(?![\d]|\.\d)"
+        return not re.search(number, re.sub(_AT_MOST + number, " ", flatten(known)))
     if not check["kind"].endswith("_contains"):
         return False
     text = flatten(check["text"]).lstrip("#* ")
-    return text not in told or not figures(text) <= figures(known)
+    return text not in told or not set(re.findall(r"\d+", text)) <= set(re.findall(r"\d+", flatten(known)))
 
 
 def _check(raw, where: str, problems: list[str]) -> dict | None:
@@ -97,12 +113,14 @@ def _unused(sid: str, taken) -> str:
     return next(name for n in range(2, 1000) if (name := f"{sid[:20]}-{n}") not in taken)
 
 
-def parse_plan(raw, agents, finished=(), used_ids=(), known="") -> tuple[list[dict], list[str]]:
+def parse_plan(raw, agents, finished=(), used_ids=(), known="", given=()) -> tuple[list[dict], list[str]]:
     """(steps, problems). `finished` are ids a step may depend on; `used_ids` may
     not be given to a new step: one that repeats the id of an abandoned step is
     renamed, along with what depends on it. Steps are usable only when problems is empty.
     `known` is the task's own text: checks that guess beyond it are dropped,
-    and the checker agent judges that part instead."""
+    and the checker agent judges that part instead. `given` are the names of the user's
+    own files. A step that reads one does not have to save it, unless the task says so."""
+    own = {name for name in given if not asked_to_save(name, known)}
     problems: list[str] = []
     items = raw.get("steps") if isinstance(raw, dict) else None
     if not isinstance(items, list) or not items:
@@ -143,7 +161,7 @@ def parse_plan(raw, agents, finished=(), used_ids=(), known="") -> tuple[list[di
                       "depends_on": [str(d).strip().lower() for d in depends], "checks": checks,
                       "status": "pending", "attempt": 1, "result": "", "files": [], "feedback": [],
                       "verdict": {}})
-        steps[-1]["checks"] = [c for c in checks if not _is_guess(c, steps[-1], known)]
+        steps[-1]["checks"] = [c for c in checks if c.get("path") not in own and not _is_guess(c, steps[-1], known)]
     known = ids | set(finished)
     for step in steps:
         step["depends_on"] = [renamed.get(dep, dep) for dep in step["depends_on"]]
