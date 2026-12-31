@@ -39,8 +39,8 @@ def test_what_counts_as_a_source():
 def test_only_corrections_that_can_be_true_stand():
     work = "# Move\nThe date is **16 March 2027**.\nTotal: 1,500"
     kept, objection = standing([
-        {"found": "16 March 2027", "correct": "16 march 2027"}, {"found": "Total: 1500", "correct": "Total: 1600"},
-        {"found": "18,830", "correct": "18,530"}, {"correct": "the address"}, {"found": "", "correct": "Total: 1500"}, {}],
+        {"found": "16 March 2027", "should_be": "16 march 2027"}, {"found": "Total: 1500", "should_be": "Total: 1600"},
+        {"found": "18,830", "should_be": "18,530"}, {"should_be": "the address"}, {"found": "", "should_be": "Total: 1500"}, {}],
         work)
     assert kept == ["'Total: 1500' is wrong. It should be: Total: 1600", "Missing: the address"]
     assert "are the same" in objection

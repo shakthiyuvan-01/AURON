@@ -79,6 +79,8 @@ WHOLE = "(whole)"             # not a valid step id, so no step can be called th
 VERDICT_DECL = {
     "name": "submit_verdict",
     # A local model gets 240 characters of this, and 120 of each description below.
+    # Ollama sorts the fields of a nested object by name and then allows no other order. They
+    # must come in the order a model writes them, or it cannot end the text it is in.
     "description": ("Give your verdict and end the check. A pass needs evidence. A fail needs corrections, which "
                     "name what is wrong in the RESULT, not in the user's own files."),
     "parameters": {"type": "OBJECT", "properties": {
@@ -89,7 +91,8 @@ VERDICT_DECL = {
         "corrections": {"type": "ARRAY", "description": "for a fail: each wrong passage of the result", "items": {
             "type": "OBJECT", "properties": {
                 "found": {"type": "STRING", "description": "the wrong passage, copied exactly; empty if something is missing"},
-                "correct": {"type": "STRING", "description": "what belongs there instead"}}}},
+                "should_be": {"type": "STRING", "description": "what belongs there instead"}},
+            "required": ["found", "should_be"]}},
         "problems": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "anything else that is wrong"}},
         "required": ["verdict", "reason"]},
 }
@@ -829,7 +832,7 @@ corrections: the passage of the result that is wrong, copied exactly, and what b
             return None, (f"{objection or 'you did not say which passage of the result is wrong'}. This is the work "
                           f"you are checking:\n{outcome.untrusted('step', work[:_CONTEXT])}\nCompare it with the "
                           f"task once more. If it is right, pass it. If something in it is wrong, copy that passage "
-                          f"into corrections as found, and give what belongs there as correct")
+                          f"into corrections as found, and give what belongs there as should_be")
         return verdict, ""
 
     def _accept(self) -> list[str]:

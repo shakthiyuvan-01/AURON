@@ -36,7 +36,7 @@ def use(*calls):
 def verdict(answer, evidence=(), problems=(), reason="Compared with the source.", corrections=()):
     return use(("submit_verdict", {"verdict": answer, "reason": reason, "evidence": list(evidence),
                                    "problems": list(problems),
-                                   "corrections": [{"found": f, "correct": c} for f, c in corrections]}))
+                                   "corrections": [{"found": f, "should_be": c} for f, c in corrections]}))
 
 
 def step(sid, agent="analyst", needs=(), checks=(), instructions=None):
@@ -553,6 +553,23 @@ def test_a_local_model_is_shown_the_whole_verdict_form():
     from core.providers.ollama import OllamaProvider
     form = {"type": "function", "function": orchestrator.VERDICT_DECL}
     assert "..." not in json.dumps(OllamaProvider._compact(form))
+
+
+def test_a_local_model_can_finish_every_nested_form():
+    """Ollama sorts the fields of a nested object by name and then allows no other order. Measured
+    with `found` and `correct`: the model wrote `found` first, could not go on to `correct`, and
+    filled the text with blank lines until the time ran out, in 18 of 54 runs."""
+    from core.tasks.tools import _DECLS
+
+    def nested(schema, top=False):
+        fields = schema.get("properties") or {}
+        if fields and not top:
+            yield list(fields)
+        for child in [*fields.values(), *([schema["items"]] if schema.get("items") else [])]:
+            yield from nested(child)
+    found = [names for decl in [orchestrator.VERDICT_DECL, *_DECLS.values()] for names in nested(decl["parameters"], True)]
+    assert ["found", "should_be"] in found
+    assert all(names == sorted(names) for names in found)
 
 
 def test_only_corrections_that_can_be_true_reach_the_agent(team):

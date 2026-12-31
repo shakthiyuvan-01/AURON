@@ -118,7 +118,7 @@ def standing(corrections, work: str) -> tuple[list[str], str]:
     a mistake in the user's own file that the work rightly reports."""
     page, kept, objection = _tidy(work), [], ""
     for item in corrections or []:
-        found, correct = str(item.get("found") or "").strip(), str(item.get("correct") or "").strip()
+        found, correct = str(item.get("found") or "").strip(), str(item.get("should_be") or "").strip()
         if not _tidy(found):
             if _tidy(correct) and _tidy(correct) not in page:
                 kept.append(f"Missing: {correct}")
