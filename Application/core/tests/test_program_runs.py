@@ -25,7 +25,17 @@ def test_every_expression_is_shown_with_its_value(run):
 def test_what_was_expected_is_compared(run):
     lines = run("def half(n):\n    return n / 2\n", "half(4) == 2\nhalf(5) == 2\nhalf(0.6) == 0.1 * 3")["output"].splitlines()
     assert lines == ["half(4)  gives  2.0, as expected", "half(5)  gives  2.5, NOT the expected 2",
+                     "   It went through these lines only:", "   2: return n / 2",
                      "half(0.6)  gives  0.3, as expected"]
+
+
+def test_an_unexpected_result_shows_the_lines_it_went_through(run):
+    source = ("def price(n):\n    if n >= 10:\n        n = n * 0.9\n    elif n >= 50:\n        n = n * 0.8\n"
+              "    return n\n")
+    output = run(source, "price(1) == 1\nprice(50) == 40")["output"]
+    assert output.splitlines() == ["price(1)  gives  1, as expected", "price(50)  gives  45.0, NOT the expected 40",
+                                   "   It went through these lines only:", "   2: if n >= 10:", "   3: n = n * 0.9",
+                                   "   6: return n"]
 
 
 def test_an_error_names_the_line_and_the_rest_still_runs(run):

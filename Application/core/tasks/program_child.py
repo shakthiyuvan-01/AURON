@@ -57,8 +57,34 @@ def _guard() -> None:
     sys.addaudithook(hook)
 
 
+class Trail:
+    """The lines of the program that one call went through."""
+    LIMIT = 200
+
+    def __init__(self, sources: dict[str, str]):
+        self.lines = {f"{name}.py": text.splitlines() for name, text in sources.items()}
+        self.seen: dict[tuple, None] = {}
+        self.on = False
+
+    def __call__(self, frame, event, _arg):
+        where = frame.f_code.co_filename
+        if not self.on or where not in self.lines or len(self.seen) >= self.LIMIT:
+            return None
+        if event == "line":
+            self.seen[(where, frame.f_lineno)] = None
+        return self
+
+    def told(self) -> str:
+        if not 0 < len(self.seen) <= 15:
+            return ""
+        return "\n   It went through these lines only:" + "".join(
+            f"\n   {number}: {self.lines[where][number - 1].strip()}" for where, number in self.seen)
+
+
 class Runner:
     def __init__(self, sources: dict[str, str]):
+        self.trail = Trail(sources)
+        sys.settrace(self.trail)                       # not allowed any more once the guard is in
         self.sources = sources
         self.loaded: dict[str, types.ModuleType] = {}
         self.names = {k: v for k, v in vars(builtins).items() if k not in _MISSING}
@@ -94,14 +120,18 @@ class Runner:
             exec(compile(self.parse(self.sources[name], where), where, "exec"), module.__dict__)  # nosec B102  # nosemgrep: exec-detected
         return self.loaded[name]
 
-    @staticmethod
-    def compare(code: str, node: ast.Compare, space: dict) -> None:
+    def compare(self, code: str, node: ast.Compare, space: dict) -> None:
         """For a line like total(2, 50) == 80: what was given, next to what was expected."""
         sides = [node.left, node.comparators[0]]
-        got, want = (eval(compile(ast.Expression(side), "code", "eval"), space) for side in sides)  # nosec B307  # nosemgrep: eval-detected
+        self.trail.seen, self.trail.on = {}, True
+        try:
+            got = eval(compile(ast.Expression(sides[0]), "code", "eval"), space)  # nosec B307  # nosemgrep: eval-detected
+        finally:
+            self.trail.on = False
+        want = eval(compile(ast.Expression(sides[1]), "code", "eval"), space)  # nosec B307  # nosemgrep: eval-detected
         same = math.isclose(got, want) if isinstance(got, float) and isinstance(want, (int, float)) else got == want
         call, expected = (ast.get_source_segment(code, side) for side in sides)
-        print(f"{call}  gives  {got!r}, " + ("as expected" if same else f"NOT the expected {expected}"))
+        print(f"{call}  gives  {got!r}, " + ("as expected" if same else f"NOT the expected {expected}{self.trail.told()}"))
 
     def try_out(self, code: str, space: dict) -> list[str]:
         """Runs each statement by itself, shows what every expression gives, and

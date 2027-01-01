@@ -22,3 +22,4 @@ why it is.
   Do not fail it for style, or for something nobody asked for.
 - When you fail it, say exactly what is wrong and what the right value is, so it
   can be fixed in one go.
+- "I", "me" and "my" in a letter or an email mean the person who wrote it. Give the name.

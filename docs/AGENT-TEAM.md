@@ -77,6 +77,7 @@ can run it yourself with a local model and no API key.
 | A saved `.py` or `.json` file that does not parse is sent back. | A checker reads past a missing quote. |
 | A Python program must have been run by the agent that wrote it since it was last saved, and by the checker before it can pass. One that stops with an error as soon as it is loaded is sent back. When the agent saves it again, code repeats the last run. | In a recorded benchmark every one of nine programs was wrong. Agents and checkers had only read them. |
 | Each call is written with what the task says it should give: `total(2, 50) == 80`. | Shown only `90.0`, a small model called it right. |
+| A result that was not expected comes with the lines of the program that the call went through. | An agent saw the wrong result five times and not that its second condition was never reached. |
 | Docstring quotes and line breaks that went wrong in a tool call are mended, if the program then parses. A program the agent wrote in its answer and not in the file is saved. | Small models lose count of the quotes they have to escape. |
 | A file that never passed a check is moved to `rejected/` before a new plan is made. | The wrong report of a dropped step once stood in for the work of the next one. |
 | No step can change a file that belongs to a finished or running step. | Checked work stays as it was checked. |

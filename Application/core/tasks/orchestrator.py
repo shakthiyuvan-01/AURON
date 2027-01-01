@@ -76,7 +76,7 @@ _BESIDES = 700                # tokens a local model gets for an answer about a 
 _TRIES = 3                    # how often an agent is sent back to a program before its attempt ends
 _UNTRIED = ("{} has not been run since it was saved. Call run_python with its path and code: up to ten lines that cover "
             "every rule and example in the task, such as total(2, 50) == 80, with what the task says it should give. Correct "
-            "the program where it gives something else. Write a long text as 'a' * 40. "
+            "the program where it gives something else. Where a call needs a long text, write 'x' * 40 in it. "
             "Try what is easily missed: nothing at all, two of a kind in a row, exactly at a limit, one over it.")
 _SAME_RUN = ("You ran these lines before, and the program has not changed, so they give the same. Do not run them "
              "again. If the program does what the task's rules say, give your result now, and name any line you "
@@ -638,6 +638,11 @@ file names in it. Someone else will check it against the files and sources.""",
         if len(asked) > (_TRIES if runs else 1):
             return ""
         try_out = self._untried(turns) if runs else []
+        shown = _PROGRAM.findall(turns[-1].get("text") or "")
+        if try_out and shown and shown[-1].strip() in [text.strip() for text in self._shown(self._step(step["id"])).values()]:
+            try_out.append("The program in your answer is exactly the one that is saved, so nothing was corrected.")
+        if asked and self._send_on(try_out) in [turns[i]["text"] for i in asked]:
+            try_out = []                       # it looked at this and stands by its program: the checker decides
         if asked and any(c["name"] == "write_file" for t in turns[asked[0]:] if t["role"] == "model"
                          for c in t["calls"]):
             return self._send_on(try_out) if try_out else ""
