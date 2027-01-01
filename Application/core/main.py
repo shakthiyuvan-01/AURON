@@ -72,6 +72,23 @@ sys.stdout = _safe_stream(sys.stdout)
 sys.stderr = _safe_stream(sys.stderr)
 # ─────────────────────────────────────────────────────────────────────────────
 
+import argparse
+
+# ── Version handling ──────────────────────────────────────────────────────────
+def get_version():
+    """Get the version from version.json file if it exists."""
+    try:
+        # Try to read version from the version.json in the same directory as main.py
+        version_file = Path(__file__).parent / "version.json"
+        if version_file.exists():
+            with open(version_file, 'r') as f:
+                data = json.load(f)
+                return data.get('version', 'unknown')
+    except Exception:
+        pass
+    # Fallback to default version
+    return "1.0.0"
+
 import numpy as np
 import sounddevice as _sd  # used by _get_audio_device only
 from google import genai
@@ -5595,7 +5612,22 @@ def _install_crash_guards() -> None:
     threading.excepthook = _thread_hook
 
 
-def main():
+def main(argv=None):
+    """Main entry point for AURON."""
+    if argv is None:
+        argv = sys.argv[1:]
+    
+    # Parse command line arguments
+    parser = argparse.ArgumentParser(description="AURON - Autonomous AI Assistant")
+    parser.add_argument('--version', action='store_true', help='Show version and exit')
+    
+    args = parser.parse_args(argv)
+    
+    # Handle version flag
+    if args.version:
+        print(f"AURON v{get_version()}")
+        return 0
+    
     _install_crash_guards()
     try:
         from core.memory.persona import ensure_persona_layout
