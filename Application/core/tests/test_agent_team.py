@@ -476,6 +476,17 @@ def test_a_value_the_checker_got_wrong_is_worked_out_by_a_second_reader(team, re
     assert "price(100)" in asked[0] and "80" not in asked[0].split("[THE CALL]")[1] and "90" not in asked[0].split("[THE CALL]")[1]
 
 
+def test_a_program_is_not_passed_because_its_value_looks_more_likely(team):
+    """Seen live: program and checker were both wrong, and of the two values the program's looked better."""
+    class Reader(Model):
+        def __call__(self, system, turns, decls):
+            if "[PHASE: SETTLE]" in system:
+                return say("ANSWER: BOTH")
+            return say("ANSWER: 85") if "[PHASE: REWORK]" in system else super().__call__(system, turns, decls)
+    _, task = team(Reader([step("code", "coder")], saves(PRICE), check=rejects([], LINES.replace("== 80", "== 90"))))
+    assert steps_of(task)["code"]["attempt"] > 1
+
+
 @pytest.mark.parametrize("saved, lines, held", [
     (PRICE, LINES, True), (UPLOAD, LINES.replace("price(50) == 40", "price(50) == 50"), False)])
 def test_a_program_that_does_what_the_users_original_did_is_not_held_up(team, tmp_path, saved, lines, held):

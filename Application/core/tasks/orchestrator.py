@@ -1108,6 +1108,10 @@ ANSWER: the value, written as in Python"""
         sources = self._originals() or gathered
         if verdict["verdict"] != "fail" or not disputed or not sources:
             return verdict
+        if step["files"] and all(f.lower().endswith(".py") for f in step["files"]):
+            # Its runs decide, see _holds_up. Seen live: a wrong program passed because its wrong
+            # value looked more likely than the checker's, which was wrong too.
+            return verdict
         wrong = [pair for pair in disputed[:_SETTLED]
                  if not all(self._prefers(pair[0], pair[1], step, sources, first) for first in (True, False))]
         cleared = [pair for pair in disputed[:_SETTLED] if pair not in wrong]
