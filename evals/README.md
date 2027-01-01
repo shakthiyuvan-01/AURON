@@ -88,6 +88,8 @@ Each full run is 18 tasks, three tries each, with Qwen3 4B on 4 CPUs and 60 minu
 | [6](https://github.com/shakthiyuvan-01/AURON/actions/runs/52940975894) | Model stalls in the checker fixed in part | 21 of 54 (39%) | 9 of 30 |
 | [7](https://github.com/shakthiyuvan-01/AURON/actions/runs/52995288315) | Stalls fixed | 17 of 54 (31%) | 11 of 28 |
 | [8](https://github.com/shakthiyuvan-01/AURON/actions/runs/53089001297) | Table tools that compare and rank rows, disputes settled by two fresh readings | 31 of 54 (57%) | 9 of 40 |
+| [9](https://github.com/shakthiyuvan-01/AURON/actions/runs/53129295458) | Programs are run before they pass, a coding agent, rejected files set aside | 36 of 54 (67%) | 5 of 41 |
+| [10](https://github.com/shakthiyuvan-01/AURON/actions/runs/53138802602) | Same, and the agent sees which lines a wrong result went through | 37 of 54 (69%) | 5 of 42 |
 
 Run 4 finished more tasks than run 3, but its "done" is wrong more often: it was right 14 times out of 20.
 Run 3 is scored with the widened check, which changed one result; its log shows 8. The others are the same
@@ -97,6 +99,9 @@ accept them before it had to stop. Runs 1 to 4 are from before the background ta
 
 Runs 5 to 7 differ by no more than chance can explain. In run 8 the `planted-error` task got worse: a rejected
 file stayed in the folder and was taken for the work of the next plan. That is fixed since.
+
+Runs 9 and 10 differ by no more than chance can explain. Coding is still the weak spot: 1 of 9 tries passed in
+run 9 and 2 of 9 in run 10. `expense-audit` and `action-items` passed in neither.
 
 The published results, with every run, are in [results/](results). `python evals/report.py` turns
 `results.jsonl` files into the tables, and with `--publish` it writes them here and in the main README.
