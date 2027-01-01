@@ -78,6 +78,9 @@ _UNTRIED = ("{} has not been run since it was saved. Call run_python with its pa
             "every rule and example in the task, such as total(2, 50) == 80, with what the task says it should give. Correct "
             "the program where it gives something else. Write a long text as 'a' * 40. "
             "Try what is easily missed: nothing at all, two of a kind in a row, exactly at a limit, one over it.")
+_SAME_RUN = ("You ran these lines before, and the program has not changed, so they give the same. Do not run them "
+             "again. If the program does what the task's rules say, give your result now, and name any line you "
+             "could not settle.")
 _SAME_PROGRAM = ("That is the program that is already saved, so it gives the same as before. If it does what the task's "
                  "rules say, the value you expected was wrong: run it again with the right one. If it does not, "
                  "change the lines that do it.")
@@ -756,6 +759,8 @@ file names in it. Someone else will check it against the files and sources.""",
             seen[signature] = result
         elif path.lower().endswith(".py"):
             return _SAME_PROGRAM
+        elif name == "run_python":
+            return _SAME_RUN                   # seen live: the same program and the same lines, over and over
         return seen[signature]
 
     def _claim(self, sid: str, path: str) -> str:

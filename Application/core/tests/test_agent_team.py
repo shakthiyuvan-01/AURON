@@ -706,6 +706,20 @@ def test_saving_the_same_program_again_is_pointed_out(team):
     assert task["status"] == "done", task["error"]
 
 
+def test_the_same_run_over_and_over_is_ended(team):
+    wrong = ("run_python", {"path": "price.py", "code": "price(49) == 39.2"})
+
+    def work(sid, turns, attempt):
+        if len(turns) == 1:
+            return use(("write_file", {"path": "price.py", "content": PRICE}), wrong)
+        if "Do not run them again" in results(turns)[-1]:
+            return say("Saved price.py. I could not settle what 49 should cost.")
+        return use(wrong)
+    _, task = team(Model([step("code", "coder")], work, check=runs_it))
+    assert task["status"] == "done", task["error"]
+    assert steps_of(task)["code"]["attempt"] == 1
+
+
 def test_a_checker_does_not_read_its_own_ramble_again(team):
     """Seen live: "fail ... so it is right ... so it is wrong", 1,500 tokens long, and then again."""
     seen = []
