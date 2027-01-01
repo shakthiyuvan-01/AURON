@@ -68,10 +68,23 @@ Python packages are listed in `Application/requirements.txt`, each under its own
 
 ## The installed app
 
-AURON's window uses [PyQt6](https://pypi.org/project/PyQt6/), which Riverbank Computing offers under GPL-3.0 or a
-commercial licence. The installer puts PyQt6 and AURON together in one app, so that app, as a whole, is shared under
+The installer puts AURON together with these GPL-3.0 packages in one app, so that app, as a whole, is shared under
 [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html). Its source is this repository. AURON's own code stays available
-under Apache 2.0, which GPL-3.0 allows. To ship a closed-source app made from AURON, you need a commercial PyQt6 licence
-or another window toolkit.
+under Apache 2.0, which GPL-3.0 allows.
+
+| Package | What AURON uses it for | Licence |
+|---|---|---|
+| [PyQt6](https://pypi.org/project/PyQt6/) and [PyQt6-WebEngine](https://pypi.org/project/PyQt6-WebEngine/) | The window | GPL-3.0, or a commercial licence from Riverbank Computing |
+| [python-kasa](https://pypi.org/project/python-kasa/) | TP-Link smart home devices | GPL-3.0 or later |
+| [phonemizer](https://pypi.org/project/phonemizer/), with eSpeak NG | The offline voice | GPL-3.0 or later |
+| [PyMsgBox](https://pypi.org/project/PyMsgBox/) and [MouseInfo](https://pypi.org/project/MouseInfo/) | Come with PyAutoGUI, which moves the mouse and types | GPL-3.0 or later, as listed on PyPI |
+
+GPL-3.0 allows selling the app, as long as buyers get the source under the same terms. To ship a closed-source app made
+from AURON, every package in this table has to be replaced or licensed separately.
+
+## Not included: barehands
+
+The Hand Control air-board starts a separate program, barehands, if the user has installed it. AURON does not contain or
+download it. barehands is under CC BY-NC-SA 4.0, which does not allow commercial use.
 
 AURON was developed with AI coding tools (Claude Code), as the commit history shows.
