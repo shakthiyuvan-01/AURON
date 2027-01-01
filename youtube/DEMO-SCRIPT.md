@@ -46,7 +46,7 @@ Do not talk about the LATENCY and CONTEXT cards: they show fixed text, not live 
 3. ASK: "What's the weather tomorrow?" *
 4. Interrupt AURON while it is speaking.
 
-SAY: "Gemini is the main brain. If it's busy, AURON moves to a backup, and with Ollama it can answer offline, more slowly."
+SAY: "Gemini is the main brain. If it's busy, AURON moves to a backup, and there are three of them."
 
 ### 3:30 Camera vision (60 s)
 1. ASK: "AURON, what are you seeing through my camera?"

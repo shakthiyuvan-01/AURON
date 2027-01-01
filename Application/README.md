@@ -7,7 +7,7 @@ To run it from source, follow [Contributing](../CONTRIBUTING.md#set-up).
 ## Contents
 
 - [Settings](#settings)
-- [Local AI with Ollama](#local-ai-with-ollama)
+- [The third API](#the-third-api)
 - [Tools](#tools)
 - [3D Studio](#3d-studio-design-by-voice)
 - [Iris protocol](#iris-protocol-self-check-and-self-repair)
@@ -27,31 +27,25 @@ every one. Keys are encrypted on disk by `core/secret_store.py`, so read `api_ke
 
 | Setting | What it does |
 |---|---|
-| `AI_PROVIDER_ORDER` | Which AI is tried first, second and so on: `gemini`, `aimlapi`, `xkiro`, `openrouter`, `ollama`, `local_gguf` |
+| `AI_PROVIDER_ORDER` | Which AI is tried first, second and so on: `gemini`, `aimlapi`, `xkiro`, `sandbase`, `openrouter`, `local_gguf` |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Google Gemini (default `gemini-2.5-flash`). It also turns speech into text. [Get a key](https://aistudio.google.com/apikey) |
 | `XKIRO_API_KEY`, `XKIRO_MODEL` | Xkiro (default `cohere/command-a`) |
 | `AIMLAPI_API_KEY`, `AIMLAPI_MODEL` | AI/ML API |
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | OpenRouter. Name a chat model; there is no default |
-| `OLLAMA_MODEL`, `OLLAMA_URL` | Ollama on this computer (default `qwen3:4b-instruct` at `http://127.0.0.1:11434`) |
+| `SANDBASE_API_KEY` | Sandbase, model `deepseek/deepseek-v4.1-flash:free`. [Get a key](https://www.sandbase.ai) |
 | `HF_GGUF_MODEL`, `LLAMA_SERVER_PATH` | A GGUF model file served by llama.cpp |
 | `VISION_PROVIDER_ORDER` | Which service looks at the screen and photos |
 | `NASA_API_KEY` | Picture-of-the-day wallpaper. Works without one at a low limit |
 
-## Local AI with Ollama
+## The third API
 
-AURON can answer and run its tools fully offline through [Ollama](https://ollama.com).
+Sandbase (`core/providers/sandbase.py`) is the third fallback. Each user adds a key of their own, in the
+welcome setup, in Settings > xKiro, or in a dialog that older installs show first after the update
+(`core/ui/third_api_overlay.py`). The key is tried with a real question and kept only when it works; then AURON
+says so. At start-up `core/third_api.py` also puts Sandbase into an AI order saved by an older version and takes
+Ollama, which AURON no longer uses, out.
 
-1. Install Ollama, then pull a model once: `ollama pull qwen3:4b-instruct`
-   (2.5 GB; `qwen3:8b` is smarter but slower on a CPU-only PC).
-2. In `.env`, set `OLLAMA_MODEL` and put `ollama` where you want it in
-   `AI_PROVIDER_ORDER`. First means local answers by default, with the cloud
-   providers as fallback; last means Ollama is only used when the cloud is unavailable.
-3. Start AURON. It launches `ollama serve` if needed. The activity log shows
-   `Answered by ollama (model)` so you always know which provider replied.
-
-To keep a small local model fast and accurate, AURON sends it only the tools most
-relevant to each request (`OLLAMA_MAX_TOOLS`, default 8). Short commands such as
-"volume up", "play lo-fi on YouTube" or "open Notepad and type hello" skip the
+Short commands such as "volume up", "play lo-fi on YouTube" or "open Notepad and type hello" skip the
 model entirely and run instantly.
 
 ## Tools
@@ -176,7 +170,7 @@ has the steps.
 
 Who AURON is talking to lives in `core/persona/user_profile.json` (git-ignored; `user_profile.example.json` shows the format). It is loaded by `core/user_profile.py`, which feeds the system prompt (`prompt_block()`: name, location, hobbies, news interests and the chosen personality), spoken greetings and the HUD. `personalize()` swaps the original owner's name in tool descriptions and canned replies for the current user's name.
 
-When that file is missing (a fresh clone), `core/ui/` shows `core/onboarding_ui.py` after face unlock: API keys → Ollama → about you → personality → security → phone notifications → summary. The saving logic is in `core/onboarding.py` (Gemini key → `core/config/api_keys.json`; other keys and `HOME_CITY` → `.env`). Settings → Profile → **Reset onboarding** moves the profile to `user_profile.backup.json` and runs it again with answers prefilled. Set `AURON_SKIP_ONBOARDING=1` to bypass it. Tests: `core/tests/test_onboarding.py`.
+When that file is missing (a fresh clone), `core/ui/` shows `core/onboarding_ui.py` after face unlock: API keys → third API → about you → personality → security → phone notifications → summary. The saving logic is in `core/onboarding.py` (Gemini key → `core/config/api_keys.json`; other keys and `HOME_CITY` → `.env`). Settings → Profile → **Reset onboarding** moves the profile to `user_profile.backup.json` and runs it again with answers prefilled. Set `AURON_SKIP_ONBOARDING=1` to bypass it. Tests: `core/tests/test_onboarding.py`.
 
 ## Performance notes
 

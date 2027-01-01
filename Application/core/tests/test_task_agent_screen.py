@@ -78,14 +78,11 @@ def test_a_screen_that_cannot_be_read_is_explained_to_the_model(monkeypatch, vie
     assert said in obs.elements_text and obs.image_b64 == ""
 
 
-@pytest.mark.parametrize("setting, skipped", [("", ("ollama",)), ("1", ())])
-def test_the_slow_local_model_is_only_used_when_asked_for(monkeypatch, setting, skipped):
+def test_the_model_is_asked_without_thinking(monkeypatch):
     from core import vision
     seen = {}
-    monkeypatch.setenv("TASK_AGENT_ALLOW_OLLAMA", setting)
     monkeypatch.setattr(vision, "describe", lambda *a, **k: seen.update(k) or "reply")
-    assert ta.ask_model("p", "img") == "reply"
-    assert seen["skip"] == skipped and seen["fast"] is True
+    assert ta.ask_model("p", "img") == "reply" and seen["fast"] is True
 
 
 def test_locate_waits_for_a_control_and_accepts_another_role(monkeypatch):

@@ -148,8 +148,8 @@ def save_providers(updates: dict) -> dict:
 # ── Provider order (cloud first vs local first) ─────────────────────────────
 
 PROVIDER_ORDERS = {
-    "cloud": "gemini,aimlapi,xkiro,openrouter,ollama,local_gguf",
-    "local": "ollama,local_gguf,gemini,aimlapi,xkiro,openrouter",
+    "cloud": "gemini,aimlapi,xkiro,sandbase,openrouter,local_gguf",
+    "local": "local_gguf,gemini,aimlapi,xkiro,sandbase,openrouter",
 }
 
 
@@ -157,7 +157,7 @@ def provider_mode() -> str:
     """"local" when a local model leads AI_PROVIDER_ORDER, otherwise "cloud"."""
     order = os.getenv("AI_PROVIDER_ORDER", PROVIDER_ORDERS["cloud"])
     first = order.split(",", 1)[0].strip().lower()
-    return "local" if first in ("ollama", "local_gguf") else "cloud"
+    return "local" if first == "local_gguf" else "cloud"
 
 
 # ── Gemini key rotation ─────────────────────────────────────────────────────

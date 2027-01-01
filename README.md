@@ -19,7 +19,7 @@
 
 > **AURON is a desktop app. It runs on your Windows PC, not in the cloud.**
 > The [website](https://auron.shakthiyuvan01.workers.dev), also at [auron-07vg.onrender.com](https://auron-07vg.onrender.com), is only the installation guide: static pages with the steps and download links. It does not run the AI, and there is no online version of AURON.
-> The app on your PC contacts the online AI services you choose, such as Gemini, or uses Ollama on the PC itself.
+> The app on your PC contacts the online AI services you choose, such as Gemini.
 
 ![AURON's main window with a sample conversation](docs/images/auron-main.png)
 
@@ -33,7 +33,7 @@
 | **Plans bigger jobs** | A team of agents splits a task into steps, does them, and has a separate checker redo the figures before calling it done. |
 | **Works in the background** | Reminders, routines, and longer research that carries on after a restart and ends in a report with sources. |
 | **Sees when asked** | Answers questions about your screen, a photo or the webcam. |
-| **Runs offline** | With [Ollama](https://ollama.com) and the built-in Kokoro voice it can answer without any online AI service. Speech recognition still needs the internet, so you type. |
+| **Keeps answering** | When one AI is busy or out of quota the next one takes over. The built-in Kokoro voice works offline. |
 | **Goes with you** | Pair your phone with a QR code and use AURON from it over HTTPS on your own Wi-Fi. Say "notify me when it's done" and the result reaches your phone anywhere. |
 
 It also has a 3D globe with routes and live data, a 3D design studio you control by voice or hand, and a map of your notes. The [user guide](docs/USER-GUIDE.md#1-what-you-can-ask) lists what you can say.
@@ -49,7 +49,7 @@ You need Windows 10 or 11, a microphone and speakers. Choose one:
   irm https://raw.githubusercontent.com/shakthiyuvan-01/AURON/main/Install-AURON.ps1 | iex
   ```
 
-The first start walks you through a free Gemini key, or Ollama if you prefer to stay offline. Every step, with pictures, is on the [installation website](https://auron.shakthiyuvan01.workers.dev) and in the [user guide](docs/USER-GUIDE.md), and so is [troubleshooting](docs/USER-GUIDE.md#8-troubleshooting).
+The first start walks you through a free Gemini key. Every step, with pictures, is on the [installation website](https://auron.shakthiyuvan01.workers.dev) and in the [user guide](docs/USER-GUIDE.md), and so is [troubleshooting](docs/USER-GUIDE.md#8-troubleshooting).
 
 ## How it works
 
@@ -130,7 +130,7 @@ Measured on 2026-12-30 at commit `f38b8ef`, in [a public run](https://github.com
 ## Safety and privacy
 
 - **You approve risky actions.** Commands, messages and posts wait for a CONFIRM button that the AI cannot press. The exception is a chat you hand over with "take over this chat": AURON answers it without asking each time, until you take it back.
-- **Your data stays with you.** Memory, history and logs are files on your PC. What you ask goes to the AI provider you chose. With Ollama, nothing has to leave the computer. A phone notification you ask for passes through ntfy.sh.
+- **Your data stays with you.** Memory, history and logs are files on your PC. What you ask goes to the AI providers you set up. A phone notification you ask for passes through ntfy.sh.
 - **Keys are encrypted** with AES-256-GCM, and the key that opens them is kept in Windows Credential Manager.
 - **Nothing listens on the network** until you pair a phone.
 - **The last five screen and camera answers** are saved on your computer as text, never as pictures, and go to the AI service you use with your next messages. Say "forget what you saw" to delete them.

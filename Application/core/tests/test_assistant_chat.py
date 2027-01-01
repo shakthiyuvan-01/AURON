@@ -333,19 +333,3 @@ def test_code_without_vs_code_is_still_saved(live, monkeypatch):
     assert "could not be opened" in note["message"] and note["paths"][0].exists()
     assert live._save_and_show_code("no code") is None
 
-
-# ── the local model ──
-
-def test_only_a_chosen_local_model_is_warmed(live, monkeypatch):
-    from core.providers import ollama
-    monkeypatch.setattr(chat.time, "sleep", lambda s: None)
-    local = Provider({"content": "ready"})
-    order(monkeypatch, ollama=local)
-    monkeypatch.setattr(ollama, "local_model_selected", lambda: False)
-    live._prewarm_local_model()
-    assert local.asked == []
-    monkeypatch.setattr(ollama, "local_model_selected", lambda: True)
-    live._prewarm_local_model()
-    assert local.asked[0][0]["role"] == "system"
-    types = {t["function"]["parameters"]["type"] for t in live._openai_tools()}
-    assert types == {"object"}

@@ -83,7 +83,7 @@ def test_env_upsert_replaces_not_duplicates(sandbox):
 def test_validate_keys_warns_but_allows_skip(sandbox):
     assert ob.validate_keys("AIza" + "z" * 35, "k", "") == []
     warn = ob.validate_keys("", "", "")
-    assert any("Gemini" in w for w in warn) and any("Ollama" in w for w in warn)
+    assert any("Gemini" in w for w in warn) and any("third API" in w for w in warn)
     assert any("doesn't look right" in w for w in ob.validate_keys("bad", "k", ""))
 
 
@@ -124,12 +124,6 @@ def test_owner_profile_without_new_fields_still_works(sandbox):
 def test_skip_env(sandbox, monkeypatch):
     monkeypatch.setenv("AURON_SKIP_ONBOARDING", "1")
     assert not ob.needs_onboarding()
-
-
-def test_ollama_status_never_raises(sandbox, monkeypatch):
-    monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:9")
-    s = ob.ollama_status(timeout=0.3)
-    assert s["running"] is False and s["model"]
 
 
 def test_creator_stays_yuvan_for_other_users(sandbox):

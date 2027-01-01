@@ -207,13 +207,13 @@ def test_providers_are_checked(monkeypatch):
 
     def crash():
         raise RuntimeError("x")
-    ready = {"gemini": lambda: True, "ollama": lambda: False, "groq": crash}
+    ready = {"gemini": lambda: True, "xkiro": lambda: False, "groq": crash}
     monkeypatch.setattr(manager, "provider_order", lambda: list(ready))
     monkeypatch.setattr(manager, "get_provider", lambda name: NS(available=ready[name], default_model="tiny"))
     checks = {c.name: c for c in iris_protocol.check_providers()}
-    assert checks["provider gemini"].ok and checks["provider ollama"].advice.endswith("ollama pull tiny")
+    assert checks["provider gemini"].ok and "xkiro API key" in checks["provider xkiro"].advice
     assert "groq API key" in checks["provider groq"].advice
-    assert checks["provider chain"].detail == "1 of 3 providers ready (gemini > ollama > groq)"
+    assert checks["provider chain"].detail == "1 of 3 providers ready (gemini > xkiro > groq)"
 
 
 def test_one_crashing_check_does_not_stop_the_rest(monkeypatch):

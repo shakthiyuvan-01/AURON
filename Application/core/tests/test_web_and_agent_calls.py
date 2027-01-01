@@ -116,8 +116,8 @@ def test_an_agent_turn_on_a_standard_provider(monkeypatch):
         if not replies:
             raise requests.HTTPError("slow down", response=NS(status_code=429))
         return replies.pop(0)
-    monkeypatch.setenv("AI_PROVIDER_ORDER", "openrouter,ollama")
-    providers = {"ollama": NS(available=lambda: True, chat_with_tools=talk), "openrouter": NS(available=lambda: False, chat_with_tools=talk)}
+    monkeypatch.setenv("AI_PROVIDER_ORDER", "openrouter,xkiro")
+    providers = {"xkiro": NS(available=lambda: True, chat_with_tools=talk), "openrouter": NS(available=lambda: False, chat_with_tools=talk)}
     rested = []
     monkeypatch.setattr(manager, "get_provider", providers.get)
     monkeypatch.setattr(manager, "cooldown_provider", lambda name, seconds: rested.append(name))
@@ -127,10 +127,10 @@ def test_an_agent_turn_on_a_standard_provider(monkeypatch):
     assert tools[0]["function"]["parameters"] == {"type": "object", "properties": {"a": {"type": "integer"}}}
     call = brain.ask("Be exact", TURNS, TOOLS)["calls"][0]
     assert (call["name"], call["args"]) == ("sum", {"a": 1})
-    with pytest.raises(brain.NoModel, match="ollama: error 429") as failure:
+    with pytest.raises(brain.NoModel, match="xkiro: error 429") as failure:
         brain.ask("Be exact", TURNS, TOOLS)
-    assert failure.value.transient and rested == ["ollama"]                                                            # worth trying again later
-    providers["ollama"] = NS(available=lambda: True)                                          # it cannot use tools
+    assert failure.value.transient and rested == ["xkiro"]                                                            # worth trying again later
+    providers["xkiro"] = NS(available=lambda: True)                                          # it cannot use tools
     with pytest.raises(brain.NoModel, match="no tool-capable provider") as failure:
         brain.ask("Be exact", TURNS, None)
     assert not failure.value.transient

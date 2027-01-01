@@ -64,7 +64,6 @@ AURON is a desktop program on the user's Windows PC. It has no server of its own
 | An AI provider | Tries the next one, and leaves the failed one alone for a while |
 | The microphone | Notices within about 5 seconds, looks for devices again, reconnects |
 | A voice | Speaks with the next one: Edge, then the voice built into the system. Kokoro is loaded afresh after three failures |
-| A crashed Ollama server that AURON started | Starts it again and repeats the question |
 | A background job | `core/supervisor.py` starts it again, waits longer each time, and tells you once |
 | A settings file or database | Restores the last good copy where there is one, and keeps the damaged file |
 | The browser | Opens a new one |

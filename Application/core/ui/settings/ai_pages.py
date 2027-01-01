@@ -123,6 +123,11 @@ class AiPages:
         self._xk_fetch.clicked.connect(self._fetch_xkiro_models)
         bl.addLayout(self._row(self._xk_model, self._xk_fetch))
         lay.addWidget(box)
+
+        from core.ui.third_api_overlay import ThirdApiForm
+        box, bl = self._make_field("bot", "THIRD API", "Sandbase, asked when the AIs before it do not answer")
+        bl.addWidget(ThirdApiForm())
+        lay.addWidget(box)
         lay.addStretch(1)
 
     # ── key tests (run off the UI thread) ─────────────────────────────────

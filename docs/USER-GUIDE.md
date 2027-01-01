@@ -9,7 +9,7 @@ AURON (Autonomous Unified Reasoning Operating Network) is a personal AI assistan
 3. [First-run setup (what you will see)](#3-first-run-setup-what-you-will-see)
 4. [How to get a Gemini API key](#4-how-to-get-a-gemini-api-key)
 5. [How to get an Xkiro API key](#5-how-to-get-an-xkiro-api-key)
-6. [How to install Ollama](#6-how-to-install-ollama)
+6. [Which AI answers first](#6-which-ai-answers-first)
 7. [Connect Instagram and YouTube](#7-connect-instagram-and-youtube)
 8. [Troubleshooting](#8-troubleshooting)
 
@@ -41,7 +41,7 @@ AURON (Autonomous Unified Reasoning Operating Network) is a personal AI assistan
 
 AURON is a desktop app that runs on your own PC. The [installation website](https://auron.shakthiyuvan01.workers.dev) only has the steps and download links. You can't use AURON there.
 
-You need a Windows 10 or 11 PC with a microphone and speakers, about **10 GB of free disk space** (more if you install Ollama), and an internet connection for setup.
+You need a Windows 10 or 11 PC with a microphone and speakers, about **10 GB of free disk space**, and an internet connection for setup.
 
 ### Step 1: Install Python 3.11
 
@@ -143,17 +143,16 @@ Each field has a **How to get it?** link that opens the right page. You can skip
 
 ![Step 1: API keys](images/onboarding-step1.png)
 
-### Step 2: Ollama (offline brain)
+### Step 2: Third API
 
-AURON checks whether Ollama is installed and running and whether the AI model is downloaded. Use the buttons:
+Sandbase is an online AI that answers when Gemini and your other keys are busy. It needs a key of your own:
 
-- **Open Ollama download page** → install Ollama (see [Section 6](#6-how-to-install-ollama)).
-- **I've installed it · Check again** → AURON starts Ollama for you if it isn't running.
-- **Download model** → downloads `qwen3:4b-instruct` (about 2.5 GB). Or **Copy command** and paste it into Command Prompt.
+1. Click **Get a free key at Sandbase**, sign in, create an API key and copy it.
+2. Paste it into the field and click **Connect**. AURON tries the key. When it works, the window shows **The TAD API successfully generated.** and AURON says so when it starts.
 
-This step is optional. AURON works with just the online keys.
+You can skip this step and add the key later in **Settings → xKiro**. If you used AURON before it had a third API, it asks for the key when it starts after the update.
 
-![Step 2: Ollama](images/onboarding-step2.png)
+![Step 2: Third API](images/onboarding-step2.png)
 
 ### Step 3: About you
 
@@ -230,7 +229,7 @@ Gemini is Google's AI. Its key is free and powers AURON's live voice.
 
 Tips:
 - Treat the key like a password. Don't share it or post it online.
-- The free tier has a daily limit. If AURON says Gemini is busy or over quota, it switches to Xkiro or Ollama automatically and tries Gemini again later.
+- The free tier has a daily limit. If AURON says Gemini is busy or over quota, it switches to Xkiro or the third API automatically and tries Gemini again later.
 - Lost the key? Go back to the same page, where you can see, copy or delete your keys and create a new one.
 
 ---
@@ -249,50 +248,17 @@ AURON talks to Xkiro at `https://api.xkiro.com/v1`. To use a different Xkiro mod
 
 ---
 
-## 6. How to install Ollama
-
-Ollama runs a small AI model on your own computer. It's free, works offline and keeps your conversations private. It is slower than the online services on a PC without a strong graphics card (replies can take 20 to 90 seconds), so AURON uses it as a fallback.
-
-### Download and install
-
-1. Go to <https://ollama.com/download/windows> and click **Download for Windows**.
-2. Run `OllamaSetup.exe` and click **Install**. When it finishes, a llama icon appears near the clock. That means Ollama is running.
-
-### Download the AI model
-
-Open **Command Prompt** (press the Windows key, type `cmd`, press Enter) and run:
-
-```
-ollama pull qwen3:4b-instruct
-```
-
-This downloads about 2.5 GB. Wait until it says **success**. (You can also click **Download model** in AURON's welcome window.)
-
-If your PC has 16 GB of RAM or more and you want smarter answers, you can also try `ollama pull qwen3:8b` and set `OLLAMA_MODEL=qwen3:8b` in `Application\.env`.
-
-### Check that it works
-
-```
-ollama list
-```
-
-shows `qwen3:4b-instruct` in the list. Then:
-
-```
-ollama run qwen3:4b-instruct "Say hello"
-```
-
-should print a reply. You can also open <http://127.0.0.1:11434> in a browser. It should say **Ollama is running**.
-
-### Choosing which brain answers first
+## 6. Which AI answers first
 
 `AI_PROVIDER_ORDER` in `Application\.env` lists the AI services from left to right. AURON tries them in order and falls back to the next one if one fails. For example:
 
 ```
-AI_PROVIDER_ORDER=gemini,xkiro,ollama
+AI_PROVIDER_ORDER=gemini,aimlapi,xkiro,sandbase
 ```
 
-Put `ollama` first to answer offline by default. See `Application\.env.example` for every setting.
+Services without a key are skipped. See `Application\.env.example` for every setting.
+
+**If you used Ollama:** AURON no longer uses it. The first start after the update takes it out of this list and adds `sandbase`. You can uninstall Ollama if nothing else on your PC needs it. Without the internet, AURON can answer only through a GGUF model file you run with llama.cpp (`local_gguf`).
 
 ---
 
@@ -422,15 +388,7 @@ Run **`Application\tools\Launch AURON (debug).bat`** and read the error in the b
 
 - Re-copy the key: no spaces before or after it. Gemini keys start with `AQ.` (or `AIza` for older keys).
 - Fix keys in **Settings → Providers**, or re-run **Settings → Profile → Reset onboarding**.
-- "Quota exceeded" or "429" means the free daily limit was reached. AURON switches to the next provider in `AI_PROVIDER_ORDER`. Add an Xkiro key or install Ollama so it always has a fallback.
-</details>
-
-<details>
-<summary><b>Ollama: "not running" or "model not found"</b></summary>
-
-- Start Ollama from the Start menu (the llama icon appears near the clock), then click **Check again** in AURON.
-- Run `ollama list`. If `qwen3:4b-instruct` is missing, run `ollama pull qwen3:4b-instruct`.
-- Replies are slow on a PC without a graphics card. That's normal for local AI.
+- "Quota exceeded" or "429" means the free daily limit was reached. AURON switches to the next provider in `AI_PROVIDER_ORDER`. Add an Xkiro key to have one more fallback.
 </details>
 
 <details>

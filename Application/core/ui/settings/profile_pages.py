@@ -68,7 +68,7 @@ class ProfilePages:
         bl.addWidget(self._autostart_btn)
         lay.addWidget(box)
 
-        # Re-run first-time setup (keys, Ollama, name, hobbies, personality).
+        # Re-run first-time setup (keys, third API, name, hobbies, personality).
         self._reset_onb_btn = QPushButton("RESET ONBOARDING")
         self._reset_onb_btn.setFixedHeight(30)
         self._reset_onb_btn.setFont(_font(11, QFont.Weight.Bold))
@@ -81,7 +81,7 @@ class ProfilePages:
         self._reset_onb_btn.clicked.connect(self._on_reset_onboarding)
         box, bl = self._make_field(
             "user", "FIRST-TIME SETUP",
-            "Run the welcome setup again: API keys, Ollama, your name, hobbies, "
+            "Run the welcome setup again: API keys, the third API, your name, hobbies, "
             "news and AURON's personality. Your current answers are pre-filled.")
         bl.addWidget(self._reset_onb_btn)
         lay.addWidget(box)
