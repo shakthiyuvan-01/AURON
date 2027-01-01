@@ -56,7 +56,7 @@ def test_social_and_call_shortcuts(live, monkeypatch):
     assert dispatch(live, "read my youtube comments") == "youtube_account comments"
     monkeypatch.setattr(task_agent, "start", lambda text, log, finished: (finished(NS(message="Called Raju.")), f"started {text}")[1])
     monkeypatch.setattr(call_intents, "match", lambda c: {"who": "Raju", "app": "phone"} if c.startswith("call") else None)
-    monkeypatch.setattr(call_intents, "handle", lambda command, log, start_task: (seen.append(command), start_task("call him"))[1])
+    monkeypatch.setattr(call_intents, "handle", lambda command, start_task, **_: (seen.append(command), start_task("call him"))[1])
     assert dispatch(live, "call Raju") == "started call him"
     assert live.spoken == ["Called Raju."] and live.chat_log == [("AURON", "Called Raju.")] and seen[0]["who"] == "Raju"
 
@@ -161,11 +161,11 @@ def test_goodbye_waits_for_the_voice(live, qapp, monkeypatch):
 
 
 def test_captured_screens_are_described(live, monkeypatch):
-    monkeypatch.setattr(vision, "describe", lambda q, b64, mime: "A browser.")
+    monkeypatch.setattr(vision, "describe", lambda q, b64, mime, **k: "A browser.")
     live._on_screen_captured(b"x" * 2000, "image/png")
     live._on_live_screen_captured(b"x", "image/png")
     assert live.spoken == ["A browser."] * 2 and live.ui.said("(2,000 bytes)")
-    monkeypatch.setattr(vision, "describe", lambda *a: 1 / 0)
+    monkeypatch.setattr(vision, "describe", lambda *a, **k: 1 / 0)
     live._on_screen_captured(b"x", "image/png")
     live._on_live_screen_captured(b"x", "image/png")
     assert live.ui.said("ERR: Screen vision failed") and live.ui.said("ERR: Live screen vision failed")

@@ -12,6 +12,7 @@ from actions.app_control import TOOL as _APP_CONTROL_TOOL
 from actions.auron_performance import TOOL as _AURON_PERFORMANCE_TOOL
 from actions.auron_plugins import TOOL as _AURON_PLUGINS_TOOL
 from actions.background_tasks import TOOL as _BACKGROUND_TASKS_TOOL
+from actions.chat_takeover import TOOL as _CHAT_TAKEOVER_TOOL
 from actions.design_3d import TOOL as _DESIGN_3D_TOOL
 from actions.folder_organizer import TOOL as _FOLDER_ORGANIZER_TOOL
 from actions.food_nutrition import TOOL as _FOOD_NUTRITION_TOOL
@@ -26,6 +27,7 @@ from actions.quick_notes import TOOL as _QUICK_NOTES_TOOL
 from actions.routines import TOOL as _ROUTINES_TOOL
 from actions.screen_agent import TOOL as _SCREEN_AGENT_TOOL
 from actions.video_player import TOOL as _VIDEO_PLAYER_TOOL
+from actions.whatsapp_call import TOOL as _WHATSAPP_CALL_TOOL
 from core.tool_schemas import SCHEMAS
 from core.action_loader import discover_actions
 from core.feature_ingest import TOOL as _FEATURE_INGEST_TOOL
@@ -922,7 +924,8 @@ _SYSTEM_DIAGNOSTICS_TOOL = {
 _HANDLER_TOOLS = {t["name"]: t for t in (_SCREEN_AGENT_TOOL, _APP_CONTROL_TOOL, _PROJECT_CHECK_TOOL,
                                          _DESIGN_3D_TOOL, _FOOD_NUTRITION_TOOL, _FOLDER_ORGANIZER_TOOL,
                                          _KNOWLEDGE_GALAXY_TOOL, _PRONUNCIATION_TOOL,
-                                         _VIDEO_PLAYER_TOOL, _QUICK_NOTES_TOOL, _AURON_PERFORMANCE_TOOL)}
+                                         _VIDEO_PLAYER_TOOL, _QUICK_NOTES_TOOL, _AURON_PERFORMANCE_TOOL,
+                                         _WHATSAPP_CALL_TOOL, _CHAT_TAKEOVER_TOOL)}
 
 # AURON's everyday tools: globe, music, PC health, live info, snapshots, rules.
 for _extra_tool in (_NASA_WALLPAPER_TOOL, _LIVE_INFO_TOOL, _GLOBE_TOOL,

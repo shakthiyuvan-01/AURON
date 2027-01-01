@@ -480,6 +480,7 @@ class Chat:
         """
         import time as _time  # for monotonic timing
         self._last_user_speech = _time.monotonic()
+        self.last_request = text
         try:
             from core.companion import get_companion
             get_companion().observe_user(text)
@@ -573,33 +574,37 @@ class Chat:
 
             # 2. Check for explicit screen/camera visual request keywords
             lower_text = text.lower()
+            from core import screen_sight
             vision_keywords = [
                 "look at my screen", "what's on my screen", "what is on my screen",
                 "see my screen", "read my screen", "analyze my screen",
                 "look at the camera", "what do you see in the camera", "look at me",
                 "describe this image", "analyze this image", "what is this picture"
             ]
-            if any(k in lower_text for k in vision_keywords):
+            if any(k in lower_text for k in vision_keywords) or screen_sight.is_question(text):
                 is_image = True
                 if not image_b64:
                     try:
-                        from actions.screen_processor import _capture_screen, _capture_camera
                         if "camera" in lower_text or "look at me" in lower_text:
+                            from actions.screen_processor import _capture_camera
                             img_bytes, mime_type = _capture_camera()
+                            import base64
+                            image_b64 = base64.b64encode(img_bytes).decode("ascii")
+                            looked_through = "camera"
                         else:
-                            img_bytes, mime_type = _capture_screen()
-                        import base64
-                        image_b64 = base64.b64encode(img_bytes).decode("ascii")
-                        looked_through = "camera" if "camera" in lower_text or "look at me" in lower_text else "screen"
+                            looked_through = "screen"
                     except Exception as e:
                         print(f"[Vision Capture Error] {e}")
                         self.ui.write_log(f"ERR: Could not capture the requested view: {e}")
 
-            if is_image and image_b64:
+            if is_image and (image_b64 or looked_through == "screen"):
                 # Image questions go to the vision providers, with fallback.
                 self.ui.write_log("SYS: Routing image question to a vision model...")
                 from core import vision
-                response_text = await asyncio.to_thread(vision.describe, text, image_b64, mime_type)
+                if looked_through == "screen":
+                    response_text = await asyncio.to_thread(screen_sight.look, text)
+                else:
+                    response_text = await asyncio.to_thread(vision.describe, text, image_b64, mime_type)
                 if response_text:
                     self.ui.set_ai_provider(vision.last_provider)
                     self.ui.write_log(f"SYS: Answered by {vision.last_provider} (vision).")

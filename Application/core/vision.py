@@ -69,9 +69,10 @@ def _openai_compatible(base_url: str, key: str, model: str, prompt: str,
     return str(content).strip()
 
 
-def _gemini(prompt, image_b64, mime):
+def _gemini(prompt, image_b64, mime, think=True):
     from core.providers.gemini import GeminiProvider
-    return GeminiProvider().vision(prompt, image_b64, mime)
+    model = os.getenv("GEMINI_VISION_MODEL", "").strip()
+    return GeminiProvider().vision(prompt, image_b64, mime, model=model, think=think)
 
 
 def _gemini_fast(prompt, image_b64, mime):
@@ -129,14 +130,16 @@ _PROVIDERS = {"gemini": _gemini, "openrouter": _openrouter, "groq": _groq,
 
 
 def describe(prompt: str, image_b64: str, mime: str = "image/jpeg", *,
-             skip: tuple[str, ...] = (), fast: bool = False) -> str:
+             skip: tuple[str, ...] = (), fast: bool = False, max_side: int = 1280,
+             think: bool = True) -> str:
     """Answer a question about an image; raises RuntimeError listing every failure.
 
     skip: providers not to try (the computer-control agent skips the local Ollama
     model, which takes minutes per screenshot on a CPU). fast: Gemini answers
-    without "thinking" and in JSON, for quick action planning."""
+    without "thinking" and in JSON, for quick action planning. think=False: Gemini
+    answers in words without "thinking" first. max_side: the longest side sent."""
     global last_provider
-    image_b64, mime = _shrink(image_b64, mime)
+    image_b64, mime = _shrink(image_b64, mime, max_side)
     order = [n.strip().lower() for n in os.getenv("VISION_PROVIDER_ORDER", DEFAULT_ORDER).split(",")
              if n.strip().lower() in _PROVIDERS and n.strip().lower() not in skip]
     errors = []
@@ -147,6 +150,8 @@ def describe(prompt: str, image_b64: str, mime: str = "image/jpeg", *,
         try:
             if name == "gemini" and fast:
                 answer = _gemini_fast(prompt, image_b64, mime)
+            elif name == "gemini":
+                answer = _gemini(prompt or "Describe this image.", image_b64, mime, think)
             else:
                 answer = _PROVIDERS[name](prompt or "Describe this image.", image_b64, mime)
             last_provider = name

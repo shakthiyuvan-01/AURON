@@ -13,8 +13,8 @@ After each release, the **winget** workflow installs, starts and uninstalls it w
 It submits only once the `WINGET_TOKEN` secret exists:
 
 1. Create a [classic token with only `public_repo`](https://github.com/settings/tokens/new?scopes=public_repo&description=AURON%20winget). Microsoft's tool doesn't accept fine-grained tokens. This token can write to all your public repositories, so give it an expiry date and renew it then.
-2. Save it as `WINGET_TOKEN` under [Settings → Secrets and variables → Actions](https://github.com/shakthiyuvan01-create/AURON/settings/secrets/actions/new).
-3. Actions → [winget](https://github.com/shakthiyuvan01-create/AURON/actions/workflows/winget.yml) → Run workflow, tick **Submit**. Or wait for the next release.
+2. Save it as `WINGET_TOKEN` under [Settings → Secrets and variables → Actions](https://github.com/shakthiyuvan-01/AURON/settings/secrets/actions/new).
+3. Actions → [winget](https://github.com/shakthiyuvan-01/AURON/actions/workflows/winget.yml) → Run workflow, tick **Submit**. Or wait for the next release.
 4. On the first pull request, Microsoft's bot asks you to accept its contributor agreement. Reply to it from your account.
 
 The package is described in `packaging/winget/templates`. Never change its ID, `Yuvan.AURON`: installed copies are matched by it.
@@ -30,12 +30,12 @@ What is not guaranteed: two builds of one commit are not byte-for-byte identical
 Compare the file's SHA-256 with `SHA256SUMS.txt` in the release, or ask GitHub to prove which commit and workflow built it:
 
 ```
-gh attestation verify AURON-Setup.exe --repo shakthiyuvan01-create/AURON
+gh attestation verify AURON-Setup.exe --repo shakthiyuvan-01/AURON
 ```
 
 ## Turn on signing
 
-Add secrets under [Settings → Secrets and variables → Actions](https://github.com/shakthiyuvan01-create/AURON/settings/secrets/actions). Signing starts with the next release. Pull requests are never signed. This has not run with a real certificate yet, so test first: Actions → Build Windows app → Run workflow makes a signed build without publishing it.
+Add secrets under [Settings → Secrets and variables → Actions](https://github.com/shakthiyuvan-01/AURON/settings/secrets/actions). Signing starts with the next release. Pull requests are never signed. This has not run with a real certificate yet, so test first: Actions → Build Windows app → Run workflow makes a signed build without publishing it.
 
 Since June 2023 certificate authorities must keep signing keys on a hardware token or in their cloud, so a `.pfx` file in a GitHub secret is no longer something you can buy. Checked in December 2026 ([Microsoft's comparison](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options)):
 

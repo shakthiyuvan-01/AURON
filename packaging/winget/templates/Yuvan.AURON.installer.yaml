@@ -19,7 +19,7 @@ ProductCode: "{642360FA-4EFE-4BAE-954E-A6B46BBC9EBA}_is1"
 ReleaseDate: "@DATE@"
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/shakthiyuvan01-create/AURON/releases/download/@TAG@/AURON-Setup.exe
+  InstallerUrl: https://github.com/shakthiyuvan-01/AURON/releases/download/@TAG@/AURON-Setup.exe
   InstallerSha256: "@SHA256@"
 ManifestType: installer
 ManifestVersion: 1.10.0

@@ -1,5 +1,13 @@
 # Render Blueprint for the AURON install guide (a plain static site, no build step).
-# Only files in install-site/ are published. Nothing else in the repo is served.
+#
+# This hosts the INSTALLATION GUIDE only: the HTML, CSS and JavaScript in install-site/.
+# It does not run AURON. AURON is a desktop app that runs on the user's Windows PC,
+# so this service being live is not evidence that the AI runs in the cloud.
+# Nothing else in this repository is published. "runtime: static" means Render only
+# hands out files; no Python, AI model or API key is involved.
+#
+# The public guide (auron-07vg.onrender.com) is published from a separate repository,
+# shakthiyuvan-01/auron-install-site, which has its own render.yaml.
 services:
   - type: web
     runtime: static

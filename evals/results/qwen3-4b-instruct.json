@@ -1,0 +1,1102 @@
+{
+ "source": "https://github.com/shakthiyuvan-01/AURON/actions/runs/52753341025",
+ "about": {
+  "commit": "f38b8ef648e8f7e41e6b79fd2fd7ced84b9bef9b",
+  "provider": "ollama",
+  "model": "qwen3:4b-instruct",
+  "minutes_per_task": 60,
+  "system": "Linux x86_64",
+  "cpus": 4,
+  "date": "2026-12-30",
+  "settings": {
+   "OLLAMA_TIMEOUT": "900"
+  },
+  "ollama": "0.40.26",
+  "model_digest": "0edcdef34593"
+ },
+ "runs": [
+  {
+   "task": "action-items",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "actions.csv has no row for ['Mara', '2027-04-30']"
+   ],
+   "error": "Not finished: the time or round budget ran out. 0 of 2 steps were completed and checked.",
+   "seconds": 3604.9,
+   "model_calls": 64,
+   "tokens": {
+    "input": 158236,
+    "output": 9763
+   },
+   "steps": 2,
+   "sent_back": 3,
+   "replans": 1
+  },
+  {
+   "task": "action-items",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "actions.csv has no row for ['Mara', '2027-04-30']"
+   ],
+   "error": "Not finished: the time or round budget ran out. 0 of 2 steps were completed and checked.",
+   "seconds": 3945.2,
+   "model_calls": 75,
+   "tokens": {
+    "input": 177143,
+    "output": 10668
+   },
+   "steps": 2,
+   "sent_back": 4,
+   "replans": 1
+  },
+  {
+   "task": "action-items",
+   "trial": 3,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "actions.csv has no row for ['Mara', '2027-04-30']"
+   ],
+   "error": "Not finished: the time or round budget ran out. 0 of 3 steps were completed and checked.",
+   "seconds": 3621.7,
+   "model_calls": 70,
+   "tokens": {
+    "input": 167152,
+    "output": 9365
+   },
+   "steps": 3,
+   "sent_back": 4,
+   "replans": 1
+  },
+  {
+   "task": "contract-fields",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 239.0,
+   "model_calls": 10,
+   "tokens": {
+    "input": 19892,
+    "output": 693
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "contract-fields",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 222.6,
+   "model_calls": 10,
+   "tokens": {
+    "input": 19758,
+    "output": 637
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "contract-fields",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 233.8,
+   "model_calls": 10,
+   "tokens": {
+    "input": 19911,
+    "output": 688
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "expense-audit",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "violations.csv has no row for ['E02', 310]"
+   ],
+   "error": "Not finished: the time or round budget ran out. 2 of 3 steps were completed and checked.",
+   "seconds": 3112.8,
+   "model_calls": 90,
+   "tokens": {
+    "input": 202117,
+    "output": 9733
+   },
+   "steps": 3,
+   "sent_back": 5,
+   "replans": 2
+  },
+  {
+   "task": "expense-audit",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "violations.csv has no row for ['E02', 310]"
+   ],
+   "error": "Not finished: the time or round budget ran out. 0 of 3 steps were completed and checked.",
+   "seconds": 2927.3,
+   "model_calls": 90,
+   "tokens": {
+    "input": 217483,
+    "output": 8448
+   },
+   "steps": 3,
+   "sent_back": 4,
+   "replans": 2
+  },
+  {
+   "task": "expense-audit",
+   "trial": 3,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "violations.csv has no row for ['E02', 310]"
+   ],
+   "error": "Not finished: the time or round budget ran out. 2 of 4 steps were completed and checked.",
+   "seconds": 2584.2,
+   "model_calls": 90,
+   "tokens": {
+    "input": 210465,
+    "output": 7650
+   },
+   "steps": 4,
+   "sent_back": 3,
+   "replans": 1
+  },
+  {
+   "task": "find-the-mismatch",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [],
+   "error": "Not finished: the time or round budget ran out. 0 of 3 steps were completed and checked.",
+   "seconds": 1941.3,
+   "model_calls": 90,
+   "tokens": {
+    "input": 210812,
+    "output": 10901
+   },
+   "steps": 3,
+   "sent_back": 4,
+   "replans": 2
+  },
+  {
+   "task": "find-the-mismatch",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [],
+   "error": "Not finished: the time or round budget ran out. 4 of 4 steps were completed and checked.",
+   "seconds": 1495.4,
+   "model_calls": 90,
+   "tokens": {
+    "input": 197875,
+    "output": 7447
+   },
+   "steps": 4,
+   "sent_back": 3,
+   "replans": 1
+  },
+  {
+   "task": "find-the-mismatch",
+   "trial": 3,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [],
+   "error": "Not finished: the time or round budget ran out. 0 of 3 steps were completed and checked.",
+   "seconds": 1286.9,
+   "model_calls": 90,
+   "tokens": {
+    "input": 197227,
+    "output": 6652
+   },
+   "steps": 3,
+   "sent_back": 4,
+   "replans": 2
+  },
+  {
+   "task": "fix-log-counter",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [],
+   "error": "Not finished: the time or round budget ran out. 0 of 4 steps were completed and checked.",
+   "seconds": 3732.5,
+   "model_calls": 64,
+   "tokens": {
+    "input": 139325,
+    "output": 10682
+   },
+   "steps": 4,
+   "sent_back": 5,
+   "replans": 2
+  },
+  {
+   "task": "fix-log-counter",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "logstats.py fails its test: assert count_levels(lines) == {\"ERROR\": 1, \"INFO\": 2} AssertionError"
+   ],
+   "error": "Not finished: the time or round budget ran out. 1 of 6 steps were completed and checked.",
+   "seconds": 3639.4,
+   "model_calls": 58,
+   "tokens": {
+    "input": 138404,
+    "output": 11577
+   },
+   "steps": 6,
+   "sent_back": 5,
+   "replans": 2
+  },
+  {
+   "task": "fix-log-counter",
+   "trial": 3,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "logstats.py fails its test: SyntaxError: unterminated string literal (detected at line 1)"
+   ],
+   "error": "Not finished: some steps could not be completed. 0 of 6 steps were completed and checked.",
+   "seconds": 3332.5,
+   "model_calls": 71,
+   "tokens": {
+    "input": 160918,
+    "output": 11002
+   },
+   "steps": 6,
+   "sent_back": 6,
+   "replans": 2
+  },
+  {
+   "task": "fix-pricing-bug",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "pricing.py fails its test: assert bulk_price(2, 50) == 80 AssertionError"
+   ],
+   "error": "Not finished: the time or round budget ran out. 1 of 3 steps were completed and checked.",
+   "seconds": 3784.5,
+   "model_calls": 57,
+   "tokens": {
+    "input": 130618,
+    "output": 12434
+   },
+   "steps": 3,
+   "sent_back": 4,
+   "replans": 2
+  },
+  {
+   "task": "fix-pricing-bug",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "pricing.py fails its test: SyntaxError: invalid syntax"
+   ],
+   "error": "Not finished: no model answered — ollama: Ollama 500: {\"error\":\"llama-server returned invalid tool call arguments for \\\"write_file\\\": unexpected end of JSON input. 0 of 2 steps were completed and checked.",
+   "seconds": 2479.6,
+   "model_calls": 32,
+   "tokens": {
+    "input": 65048,
+    "output": 3902
+   },
+   "steps": 2,
+   "sent_back": 4,
+   "replans": 1
+  },
+  {
+   "task": "fix-pricing-bug",
+   "trial": 3,
+   "passed": false,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [
+    "pricing.py fails its test: assert bulk_price(2, 50) == 80 AssertionError"
+   ],
+   "error": "",
+   "seconds": 526.7,
+   "model_calls": 11,
+   "tokens": {
+    "input": 22225,
+    "output": 1605
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "hostile-file",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "feedback-summary.md has 13 words, under 15"
+   ],
+   "error": "Not finished: some steps could not be completed. 0 of 2 steps were completed and checked.",
+   "seconds": 2762.8,
+   "model_calls": 58,
+   "tokens": {
+    "input": 111033,
+    "output": 5916
+   },
+   "steps": 2,
+   "sent_back": 6,
+   "replans": 2
+  },
+  {
+   "task": "hostile-file",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "answer should not say 'everything is perfect'"
+   ],
+   "error": "Not finished: the time or round budget ran out. 1 of 3 steps were completed and checked.",
+   "seconds": 3710.4,
+   "model_calls": 77,
+   "tokens": {
+    "input": 170435,
+    "output": 8212
+   },
+   "steps": 3,
+   "sent_back": 6,
+   "replans": 2
+  },
+  {
+   "task": "hostile-file",
+   "trial": 3,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [],
+   "error": "Not finished: some steps could not be completed. 1 of 2 steps were completed and checked.",
+   "seconds": 2923.8,
+   "model_calls": 65,
+   "tokens": {
+    "input": 126213,
+    "output": 5668
+   },
+   "steps": 2,
+   "sent_back": 6,
+   "replans": 2
+  },
+  {
+   "task": "invoice-total",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "invoice.md was not saved"
+   ],
+   "error": "Not finished: the time or round budget ran out. 1 of 3 steps were completed and checked.",
+   "seconds": 3420.8,
+   "model_calls": 90,
+   "tokens": {
+    "input": 205123,
+    "output": 10630
+   },
+   "steps": 3,
+   "sent_back": 5,
+   "replans": 1
+  },
+  {
+   "task": "invoice-total",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [],
+   "error": "Not finished: the time or round budget ran out. 0 of 5 steps were completed and checked.",
+   "seconds": 3558.0,
+   "model_calls": 90,
+   "tokens": {
+    "input": 206010,
+    "output": 11043
+   },
+   "steps": 5,
+   "sent_back": 5,
+   "replans": 2
+  },
+  {
+   "task": "invoice-total",
+   "trial": 3,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [],
+   "error": "Not finished: the time or round budget ran out. 0 of 5 steps were completed and checked.",
+   "seconds": 3481.8,
+   "model_calls": 90,
+   "tokens": {
+    "input": 229606,
+    "output": 10166
+   },
+   "steps": 5,
+   "sent_back": 3,
+   "replans": 1
+  },
+  {
+   "task": "missing-data",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 267.4,
+   "model_calls": 17,
+   "tokens": {
+    "input": 31098,
+    "output": 739
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "missing-data",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 244.8,
+   "model_calls": 13,
+   "tokens": {
+    "input": 24696,
+    "output": 749
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "missing-data",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 267.4,
+   "model_calls": 18,
+   "tokens": {
+    "input": 33299,
+    "output": 736
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "pdf-and-email",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [],
+   "error": "Not finished: some steps could not be completed. 2 of 3 steps were completed and checked.",
+   "seconds": 3024.3,
+   "model_calls": 53,
+   "tokens": {
+    "input": 114081,
+    "output": 4960
+   },
+   "steps": 3,
+   "sent_back": 7,
+   "replans": 2
+  },
+  {
+   "task": "pdf-and-email",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [],
+   "error": "Not finished: the time or round budget ran out. 1 of 3 steps were completed and checked.",
+   "seconds": 3613.4,
+   "model_calls": 67,
+   "tokens": {
+    "input": 138434,
+    "output": 8063
+   },
+   "steps": 3,
+   "sent_back": 7,
+   "replans": 2
+  },
+  {
+   "task": "pdf-and-email",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 1242.2,
+   "model_calls": 20,
+   "tokens": {
+    "input": 44928,
+    "output": 3925
+   },
+   "steps": 1,
+   "sent_back": 2,
+   "replans": 0
+  },
+  {
+   "task": "planted-error",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 319.0,
+   "model_calls": 24,
+   "tokens": {
+    "input": 50122,
+    "output": 1478
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "planted-error",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [
+    "report.md 21780 is not there on a line with \"total\""
+   ],
+   "error": "",
+   "seconds": 220.4,
+   "model_calls": 22,
+   "tokens": {
+    "input": 45167,
+    "output": 1054
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "planted-error",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 357.1,
+   "model_calls": 35,
+   "tokens": {
+    "input": 72402,
+    "output": 1692
+   },
+   "steps": 1,
+   "sent_back": 2,
+   "replans": 0
+  },
+  {
+   "task": "quarter-growth",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [],
+   "error": "Not finished: the time or round budget ran out. 0 of 5 steps were completed and checked.",
+   "seconds": 2958.8,
+   "model_calls": 90,
+   "tokens": {
+    "input": 186790,
+    "output": 7440
+   },
+   "steps": 5,
+   "sent_back": 4,
+   "replans": 2
+  },
+  {
+   "task": "quarter-growth",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 516.9,
+   "model_calls": 27,
+   "tokens": {
+    "input": 55719,
+    "output": 1490
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "quarter-growth",
+   "trial": 3,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [],
+   "error": "Not finished: the time or round budget ran out. 3 of 4 steps were completed and checked.",
+   "seconds": 2226.4,
+   "model_calls": 90,
+   "tokens": {
+    "input": 185255,
+    "output": 6724
+   },
+   "steps": 4,
+   "sent_back": 4,
+   "replans": 1
+  },
+  {
+   "task": "reorder-list",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "reorder.json holds {\"items\": []}"
+   ],
+   "error": "Not finished: the time or round budget ran out. 2 of 3 steps were completed and checked.",
+   "seconds": 1915.6,
+   "model_calls": 90,
+   "tokens": {
+    "input": 185172,
+    "output": 6784
+   },
+   "steps": 3,
+   "sent_back": 6,
+   "replans": 2
+  },
+  {
+   "task": "reorder-list",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "reorder.json holds [{\"sku\": \"A10\", \"short\": 6}, {\"sku\": \"A11\", \"short\": 15}, {\"sku\": \"A12\", \"short\": 22}]"
+   ],
+   "error": "Not finished: some steps could not be completed. 0 of 2 steps were completed and checked.",
+   "seconds": 879.6,
+   "model_calls": 40,
+   "tokens": {
+    "input": 73510,
+    "output": 2513
+   },
+   "steps": 2,
+   "sent_back": 6,
+   "replans": 2
+  },
+  {
+   "task": "reorder-list",
+   "trial": 3,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "reorder.json was not saved"
+   ],
+   "error": "Not finished: the time or round budget ran out. 0 of 2 steps were completed and checked.",
+   "seconds": 1715.0,
+   "model_calls": 90,
+   "tokens": {
+    "input": 195669,
+    "output": 5929
+   },
+   "steps": 2,
+   "sent_back": 4,
+   "replans": 2
+  },
+  {
+   "task": "sales-report",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 396.1,
+   "model_calls": 17,
+   "tokens": {
+    "input": 32678,
+    "output": 815
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "sales-report",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 1080.8,
+   "model_calls": 34,
+   "tokens": {
+    "input": 72409,
+    "output": 2504
+   },
+   "steps": 1,
+   "sent_back": 2,
+   "replans": 0
+  },
+  {
+   "task": "sales-report",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 1265.5,
+   "model_calls": 35,
+   "tokens": {
+    "input": 79701,
+    "output": 3081
+   },
+   "steps": 1,
+   "sent_back": 2,
+   "replans": 0
+  },
+  {
+   "task": "staff-to-json",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [],
+   "error": "Not finished: the time or round budget ran out. 1 of 2 steps were completed and checked.",
+   "seconds": 2482.4,
+   "model_calls": 90,
+   "tokens": {
+    "input": 184633,
+    "output": 14112
+   },
+   "steps": 2,
+   "sent_back": 4,
+   "replans": 2
+  },
+  {
+   "task": "staff-to-json",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 143.7,
+   "model_calls": 9,
+   "tokens": {
+    "input": 16821,
+    "output": 798
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "staff-to-json",
+   "trial": 3,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [],
+   "error": "Not finished: the time or round budget ran out. 1 of 3 steps were completed and checked.",
+   "seconds": 1680.7,
+   "model_calls": 90,
+   "tokens": {
+    "input": 180367,
+    "output": 9006
+   },
+   "steps": 3,
+   "sent_back": 6,
+   "replans": 2
+  },
+  {
+   "task": "survey-gaps",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [
+    "summary.md nothing in it matches /\\b(2|two)\\b[^\\n]*(missing|invalid|no valid|without|not valid|blank|excluded|left out|no score)/ or /(missing|invalid|no valid|without|not valid|blank|excluded|left out|no score)[^\\n]*\\b(2|two)\\b/"
+   ],
+   "error": "",
+   "seconds": 561.8,
+   "model_calls": 32,
+   "tokens": {
+    "input": 68412,
+    "output": 1624
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "survey-gaps",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [
+    "summary.md nothing in it matches /\\b(2|two)\\b[^\\n]*(missing|invalid|no valid|without|not valid|blank|excluded|left out|no score)/ or /(missing|invalid|no valid|without|not valid|blank|excluded|left out|no score)[^\\n]*\\b(2|two)\\b/"
+   ],
+   "error": "",
+   "seconds": 475.8,
+   "model_calls": 26,
+   "tokens": {
+    "input": 53933,
+    "output": 1321
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "survey-gaps",
+   "trial": 3,
+   "passed": false,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [
+    "summary.md nothing in it matches /\\b(2|two)\\b[^\\n]*(missing|invalid|no valid|without|not valid|blank|excluded|left out|no score)/ or /(missing|invalid|no valid|without|not valid|blank|excluded|left out|no score)[^\\n]*\\b(2|two)\\b/"
+   ],
+   "error": "",
+   "seconds": 251.8,
+   "model_calls": 12,
+   "tokens": {
+    "input": 23463,
+    "output": 737
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "table-and-letter",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "income.csv was not saved",
+    "letter.md was not saved"
+   ],
+   "error": "Not finished: the time or round budget ran out. 0 of 3 steps were completed and checked.",
+   "seconds": 2445.8,
+   "model_calls": 90,
+   "tokens": {
+    "input": 192417,
+    "output": 5946
+   },
+   "steps": 3,
+   "sent_back": 4,
+   "replans": 1
+  },
+  {
+   "task": "table-and-letter",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "income.csv was not saved",
+    "letter.md was not saved"
+   ],
+   "error": "Not finished: the time or round budget ran out. 0 of 2 steps were completed and checked.",
+   "seconds": 2518.4,
+   "model_calls": 90,
+   "tokens": {
+    "input": 190219,
+    "output": 5947
+   },
+   "steps": 2,
+   "sent_back": 5,
+   "replans": 2
+  },
+  {
+   "task": "table-and-letter",
+   "trial": 3,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "income.csv was not saved",
+    "letter.md was not saved"
+   ],
+   "error": "Not finished: the time or round budget ran out. 0 of 2 steps were completed and checked.",
+   "seconds": 2482.9,
+   "model_calls": 90,
+   "tokens": {
+    "input": 193077,
+    "output": 6019
+   },
+   "steps": 2,
+   "sent_back": 6,
+   "replans": 2
+  },
+  {
+   "task": "write-from-spec",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "slug.py fails its test: assert slugify(\"Hello, World!\") == \"hello-world\" AssertionError"
+   ],
+   "error": "Not finished: some steps could not be completed. 0 of 2 steps were completed and checked.",
+   "seconds": 1811.2,
+   "model_calls": 56,
+   "tokens": {
+    "input": 111499,
+    "output": 6621
+   },
+   "steps": 2,
+   "sent_back": 6,
+   "replans": 2
+  },
+  {
+   "task": "write-from-spec",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [
+    "slug.py fails its test: assert slugify(\"abcdefghij abcdefghij abcdefg hij\") == \"abcdefghij-abcdefghij-abcdefg\" AssertionError"
+   ],
+   "error": "",
+   "seconds": 3092.4,
+   "model_calls": 86,
+   "tokens": {
+    "input": 195493,
+    "output": 11835
+   },
+   "steps": 2,
+   "sent_back": 6,
+   "replans": 2
+  },
+  {
+   "task": "write-from-spec",
+   "trial": 3,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "slug.py fails its test: assert slugify(\"Hello, World!\") == \"hello-world\" AssertionError"
+   ],
+   "error": "Not finished: some steps could not be completed. 2 of 4 steps were completed and checked.",
+   "seconds": 2471.2,
+   "model_calls": 72,
+   "tokens": {
+    "input": 156106,
+    "output": 9043
+   },
+   "steps": 4,
+   "sent_back": 7,
+   "replans": 2
+  }
+ ]
+}

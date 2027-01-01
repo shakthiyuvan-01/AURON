@@ -295,7 +295,7 @@ def test_update_history_page(dialog, monkeypatch):
             "commits": [row("new", url="https://example.com/c", author="Yuvan"), row("current", installed_at="2026-12-02T10:00:00Z"), row("odd")],
             "local": [{"ok": True, "event": "install", "time": 1}, {"ok": False, "event": "check", "time": 2}]}
     monkeypatch.setattr(update_history, "load", lambda: data)
-    dialog._switch(dialog._nav_buttons[12])
+    dialog._switch(dialog._nav_buttons[13])
     assert dialog._upd_installed.text() == "Installed: v1.0.9"
     assert "up to date" in dialog._upd_last_check.text() and "failed (unknown error)" in dialog._upd_last_install.text()
     assert dialog._upd_status.text() == "3 recent updates, 1 not installed yet." and dialog._upd_list.count() == 3
@@ -349,6 +349,26 @@ def test_sound_tests(dialog, monkeypatch):
     assert "Test failed" in dialog._status.text()
 
 
+def test_whatsapp_page_saves_and_checks(dialog, monkeypatch):
+    from core.whatsapp import calls
+    d, checked = dialog, []
+    d._select_data(d._wa_transport, "web")
+    d._select_data(d._wa_verify, False)
+    d._select_data(d._wa_launch, 40.0)
+    d._wa_app.setText("WhatsApp Beta")
+    monkeypatch.setattr(calls, "check", lambda settings: checked.append(settings) or (True, "All good."))
+    d._wa_check.click()
+    assert checked[0]["transport"] == "web" and checked[0]["app_name"] == "WhatsApp Beta"      # before saving
+    assert d._wa_note.text() == "All good." and d._wa_check.isEnabled()
+    monkeypatch.setattr(calls, "check", lambda settings: 1 / 0)
+    d._wa_check.click()
+    assert "The check failed" in d._wa_note.text()
+    d._save()
+    assert d._status.text() == "Saved"
+    assert reopen()._gather_whatsapp() == {"transport": "web", "verify_contact": False, "app_name": "WhatsApp Beta",
+                                           "launch_wait": 40.0, "search_wait": 6.0}
+
+
 def test_a_mac_gets_a_page_about_what_differs(app, monkeypatch, qapp):
     from core import platform_support
     notes = [SimpleNamespace(feature="Face lock", note="Not here", available=False),
@@ -356,7 +376,7 @@ def test_a_mac_gets_a_page_about_what_differs(app, monkeypatch, qapp):
     monkeypatch.setattr(platform_support, "mac_notes", lambda: notes)
     d = ui.SettingsOverlay()
     shown = [w.text() for w in d._stack.widget(d._stack.count() - 1).findChildren(QLabel)]
-    assert "Not here" in shown and "Use Cmd" in shown and len(d._nav_buttons) == 14
+    assert "Not here" in shown and "Use Cmd" in shown and len(d._nav_buttons) == 15
     d.deleteLater()
 
 
@@ -380,3 +400,17 @@ def test_saved_files_stay_private(dialog, app):
     dialog._gem_key.setText("AQ.x")
     dialog._save()
     assert ui.API_FILE.is_relative_to(app) and read_json(ui.API_FILE)["gemini_api_key"] == "AQ.x"
+
+
+# ── chat takeover ──
+
+def test_chat_takeover_choices_are_saved(dialog, app):
+    from core.settings_store import load_chat_takeover
+    dialog._select_data(dialog._takeover_engine, "rest")
+    dialog._select_data(dialog._takeover_poll, 20)
+    dialog._select_data(dialog._takeover_minutes, 30)
+    dialog._save()
+    assert load_chat_takeover() == {"engine": "rest", "poll_seconds": 20, "minutes": 30}
+    again = reopen()
+    assert (again._takeover_engine.currentData(), again._takeover_minutes.currentText()) == ("rest", "30 minutes")
+    assert again._takeover_engine.currentText() == "Gemini requests" and again._takeover_engine.count() == 2

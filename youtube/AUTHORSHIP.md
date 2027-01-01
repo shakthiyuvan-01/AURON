@@ -20,13 +20,13 @@ look dishonest.
 
 | Proof | Where |
 |---|---|
-| The project is on your account | [github.com/shakthiyuvan01-create/auron](https://github.com/shakthiyuvan01-create/auron), created 29 November 2026 |
-| Dated history of the work | The repo's [commits](https://github.com/shakthiyuvan01-create/auron/commits/main) and pull requests |
+| The project is on your account | [github.com/shakthiyuvan-01/auron](https://github.com/shakthiyuvan-01/auron), created 29 November 2026 |
+| Dated history of the work | The repo's [commits](https://github.com/shakthiyuvan-01/auron/commits/main) and pull requests |
 | Your copyright and the credits | [LICENSE](../LICENSE) and [NOTICE.md](../NOTICE.md) |
 | Your name in the app | "Made by Yuvan" at the top left of the HUD |
 | AURON's own answer | Ask it "Who created you?" |
 
-The best proof is a quick live clip: sign in to GitHub as `shakthiyuvan01-create` and open the repo. The app's text and
+The best proof is a quick live clip: sign in to GitHub as `shakthiyuvan-01` and open the repo. The app's text and
 AURON's answer are nice to show, but anyone could edit those.
 
 ## If someone challenges you

@@ -2,6 +2,12 @@
 
 How AURON (Autonomous Unified Reasoning Operating Network) is put together, for someone about to change it. Paths are relative to `Application/`.
 
+## Where it runs
+
+AURON is a desktop program on the user's Windows PC. It has no server of its own in the cloud. From that PC it calls the AI providers in `AI_PROVIDER_ORDER`, or a local model, and any accounts the user connects.
+
+[`render.yaml`](../render.yaml) and [`install-site/`](../install-site) are unrelated to the running app: they publish the installation guide as static pages. A live [website](https://auron-07vg.onrender.com) shows that the guide is up, not that the AI is.
+
 ## The path of one request
 
 1. **Listening** (`core/assistant/listening.py`) streams the microphone to Gemini and gets text back. It drops AURON's own voice and, with English-only listening on, speech in other languages. Typed text and the phone remote skip this step.
@@ -27,9 +33,12 @@ How AURON (Autonomous Unified Reasoning Operating Network) is put together, for 
 | `core/tool_arguments.py` | Fits what the AI sends to the types a tool declares, or refuses it |
 | `core/routines/` | Things that happen at a time or an event |
 | `core/task_agent.py`, `core/screenact.py` | Doing a list of steps on screen: look, act, look again |
+| `core/screen_sight.py`, `core/vision.py` | "What is on my screen?": the picture, what is known about the front window, and the vision models tried in order |
 | `core/self_improve/`, `core/services/` | Proposing changes to AURON's own code, and periodic self-checks |
+| `core/whatsapp/` | WhatsApp calls: one order of steps, and a driver each for the Windows app, the Mac app and WhatsApp Web |
 | `core/confirm.py` | The approval the AI cannot give itself |
 | `core/phone_notify.py` | "Notify me when it's done": finds the wish in a request and sends the result to the ntfy app |
+| `core/chat_takeover.py`, `core/chat_reader.py` | Answering the chat on screen for the user: where an answer may go, and reading the chat with Gemini |
 | `core/safe_store.py`, `core/secret_store.py` | Files that survive a crash; encrypted keys |
 | `core/lifecycle.py`, `core/supervisor.py`, `core/telemetry.py` | One copy at a time, restarting what fails, measuring |
 | `core/updater.py`, `core/update_apply.py` | Downloading, checking and installing updates |
