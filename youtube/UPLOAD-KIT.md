@@ -53,7 +53,7 @@ For the short version, use: 0:00 Meet AURON, 0:15 HUD, 0:25 Voice, 0:45 Camera v
 ## Tags
 
 ```text
-AURON, AURON AI, AI assistant, personal AI assistant, voice assistant, desktop AI assistant, Python AI assistant, Gemini AI, Ollama, local AI, AI for Windows, computer vision, hand gesture control, AI memory, 3D studio, phone remote, PyQt6, Yuvan, made in India
+AURON, AURON AI, AI assistant, personal AI assistant, voice assistant, desktop AI assistant, Python AI assistant, Gemini AI, DeepSeek, AI for Windows, computer vision, hand gesture control, AI memory, 3D studio, phone remote, PyQt6, Yuvan, made in India
 ```
 
 ## Pinned comment

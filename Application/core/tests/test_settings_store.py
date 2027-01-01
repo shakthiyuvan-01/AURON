@@ -63,7 +63,7 @@ def test_rotate_without_backups_does_nothing(store):
 def test_provider_mode_writes_order(store):
     assert ss.provider_mode() == "cloud"
     ss.save_providers({"provider_mode": "local"})
-    assert os.environ["AI_PROVIDER_ORDER"].startswith("ollama")
+    assert os.environ["AI_PROVIDER_ORDER"].startswith("local_gguf")
     assert ss.provider_mode() == "local"
 
 

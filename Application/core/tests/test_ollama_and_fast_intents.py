@@ -115,9 +115,9 @@ class OllamaHelperTests(unittest.TestCase):
 
 class ProviderOrderTests(unittest.TestCase):
     def test_order_follows_env_and_skips_unknown(self):
-        with mock.patch.dict(os.environ, {"AI_PROVIDER_ORDER": "ollama, bogus ,gemini"}):
-            self.assertEqual(manager.provider_order(), ["ollama", "gemini"])
-        self.assertIsInstance(manager.get_provider("ollama"), OllamaProvider)
+        with mock.patch.dict(os.environ, {"AI_PROVIDER_ORDER": "ollama, bogus ,xkiro,gemini"}):
+            self.assertEqual(manager.provider_order(), ["xkiro", "gemini"])
+        self.assertIsNone(manager.get_provider("ollama"))
 
 
 if __name__ == "__main__":

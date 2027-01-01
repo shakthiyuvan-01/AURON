@@ -533,7 +533,7 @@ def test_main_runs_the_assistant_and_leaves_nothing_behind(program, monkeypatch)
     async def run():
         program.log.append("running")
         program.ui._win.on_onboarded("Welcome")
-    monkeypatch.setattr(main, "JarvisLive", lambda ui: NS(run=run, speak=program.log.append, _closing=False, shutdown=lambda: program.log.append("shutdown")))
+    monkeypatch.setattr(main, "JarvisLive", lambda ui: NS(run=run, speak=program.log.append, _announce_third_api=lambda: None, _closing=False, shutdown=lambda: program.log.append("shutdown")))
     main.main()
     assert program.log == ["listen", "running", "Welcome", "closing", "shutdown", "helpers", "exit 0"]
 

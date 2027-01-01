@@ -12,14 +12,13 @@ LicenseUrl: https://github.com/shakthiyuvan-01/AURON/blob/main/LICENSE
 ShortDescription: A voice assistant for Windows that talks with you and works on your PC.
 Description: |-
   AURON listens, answers out loud and does things on your computer: it opens apps, finds and tidies files, fills in web pages and answers questions about your screen when asked. It keeps its memory on your PC.
-  It needs a free Gemini API key, or Ollama to answer without an online AI service.
+  It needs the internet, and a free Gemini API key for live voice.
 Moniker: auron
 Tags:
 - ai
 - assistant
 - automation
 - gemini
-- ollama
 - voice-assistant
 ReleaseNotesUrl: https://github.com/shakthiyuvan-01/AURON/releases/tag/@TAG@
 InstallationNotes: |-

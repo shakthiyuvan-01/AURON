@@ -4,7 +4,7 @@ core/onboarding_ui.py — AURON's first-run onboarding, shown on a new device.
 Seven steps, styled like the Settings panel (dark glass, blue accent):
 
   1. API keys      Gemini, Xkiro and one other provider, each with "How to get it?"
-  2. Ollama        detects install / running / model, with download + pull buttons
+  2. Third API     the user's own Sandbase key, tried before it is kept
   3. About you     name (required), location, hobbies, news interests
   4. Personality   "Smart & concise" or "Conversational"
   5. Security      optional start-up lock: password or face
@@ -20,8 +20,8 @@ from __future__ import annotations
 
 import threading
 
-from PyQt6.QtCore import Qt, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QDesktopServices, QFont, QGuiApplication
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
     QProgressBar, QPushButton, QScrollArea, QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
@@ -30,7 +30,9 @@ from PyQt6.QtWidgets import (
 from core import face_lock
 from core import kokoro_setup
 from core import onboarding as ob
+from core import third_api
 from core import user_profile as up
+from core.ui.third_api_overlay import ThirdApiForm
 from core.ui import C, PhoneAlerts, SettingsOverlay, _add_glass_shadow, _font
 
 NEWS_TOPICS = [
@@ -127,13 +129,11 @@ class OnboardingOverlay(QWidget):
     """Multi-step first-run setup. Emits finished(profile_dict) on ENTER."""
 
     finished = pyqtSignal(dict)
-    _pull_line = pyqtSignal(str)
-    _pull_done = pyqtSignal(bool)
     _voice_progress = pyqtSignal(object)
     _voice_done = pyqtSignal(bool)
 
     _OW, _OH = 760, 660
-    STEPS = ["API keys", "Ollama", "About you", "Personality", "Security", "Phone", "Enter"]
+    STEPS = ["API keys", "Third API", "About you", "Personality", "Security", "Phone", "Enter"]
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -148,7 +148,6 @@ class OnboardingOverlay(QWidget):
         """)
         _add_glass_shadow(self, blur=48, alpha=170)
         self._prev = up.previous_profile()
-        self._pulling = False
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -159,7 +158,7 @@ class OnboardingOverlay(QWidget):
         self._stack = QStackedWidget()
         self._stack.setStyleSheet("QStackedWidget { background: transparent; }")
         self._build_keys_page()
-        self._build_ollama_page()
+        self._build_third_api_page()
         self._build_about_page()
         self._build_personality_page()
         self._build_security_page()
@@ -168,8 +167,6 @@ class OnboardingOverlay(QWidget):
         root.addWidget(self._stack, stretch=1)
         root.addLayout(self._build_footer())
 
-        self._pull_line.connect(self._on_pull_line)
-        self._pull_done.connect(self._on_pull_done)
         self._voice_progress.connect(self._on_voice_progress)
         self._voice_done.connect(self._on_voice_done)
         self._go(0)
@@ -428,88 +425,18 @@ class OnboardingOverlay(QWidget):
         for e in (self._k_gem, self._k_xk, self._k_other):
             e.setEchoMode(mode)
 
-    # ── step 2: ollama ────────────────────────────────────────────────────
+    # ── step 2: the third API ─────────────────────────────────────────────
 
-    def _build_ollama_page(self):
+    def _build_third_api_page(self):
         lay = self._page(
-            "2 · Install Ollama (offline brain)",
-            "Ollama runs a small AI model on your own computer, so AURON still "
-            "answers when the internet or your keys stop working. It's free. "
-            "The model download is about 2.5 GB.")
-        self._ol_state = _label("Checking…", 13, C.TEXT, bold=True)
-        lay.addWidget(self._ol_state)
-        steps = _label(
-            "<b>1.</b> Click <i>Open Ollama download page</i> and install it like any app.<br>"
-            "<b>2.</b> Click <i>Check again</i>. AURON starts Ollama for you if it isn't running.<br>"
-            f"<b>3.</b> Click <i>Download model</i>, or type <code>{ob.ollama_pull_command()}</code> "
-            "in a Command Prompt.", 11, C.TEXT_MED)
-        lay.addWidget(steps)
-
-        g = QGridLayout()
-        g.setSpacing(8)
-        b_dl = _button("OPEN OLLAMA DOWNLOAD PAGE", primary=True)
-        b_dl.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(ob.OLLAMA_DOWNLOAD_URL)))
-        b_chk = _button("I'VE INSTALLED IT · CHECK AGAIN")
-        b_chk.clicked.connect(lambda: self._check_ollama(start=True))
-        self._b_pull = _button("DOWNLOAD MODEL")
-        self._b_pull.clicked.connect(self._pull)
-        b_copy = _button("COPY COMMAND")
-        b_copy.clicked.connect(self._copy_cmd)
-        g.addWidget(b_dl, 0, 0)
-        g.addWidget(b_chk, 0, 1)
-        g.addWidget(self._b_pull, 1, 0)
-        g.addWidget(b_copy, 1, 1)
-        lay.addLayout(g)
-
-        self._ol_log = _label("", 10, C.MUTED)
-        lay.addWidget(self._ol_log)
-        lay.addWidget(_label("You can skip this step: AURON works with just the online keys.",
+            "2 · Third API",
+            "Sandbase answers when Gemini and your other keys are busy. Use a free key of your "
+            "own: sign in at Sandbase, create an API key, copy it and paste it here.")
+        self._api = ThirdApiForm()
+        lay.addWidget(self._api)
+        lay.addWidget(_label("You can skip this step and add the key later in Settings > xKiro.",
                              10, C.MUTED))
         lay.addStretch(1)
-
-    def _copy_cmd(self):
-        QGuiApplication.clipboard().setText(ob.ollama_pull_command())
-        self._ol_log.setText("Copied. Paste it into Command Prompt and press Enter.")
-
-    def _check_ollama(self, start: bool = False):
-        s = ob.ollama_status()
-        if start and s["installed"] and not s["running"]:
-            ob.start_ollama()
-            self._ol_state.setText("Starting Ollama…")
-            QTimer.singleShot(3000, self._check_ollama)
-            return
-        model = s["model"]
-        if not s["installed"]:
-            text, color = "✗  Ollama is not installed yet", C.WARN
-        elif not s["running"]:
-            text, color = "!  Ollama is installed but not running. Click Check again.", C.WARN
-        elif not s["has_model"]:
-            text, color = f"!  Ollama is running. Now download the model {model}.", C.WARN
-        else:
-            text, color = f"✓  Ollama is running and {model} is ready.", C.GREEN
-        self._ol_state.setText(text)
-        self._ol_state.setStyleSheet(f"color: {color}; background: transparent;")
-        self._b_pull.setEnabled(bool(s["running"]) and not s["has_model"] and not self._pulling)
-        self._ollama_ok = bool(s["has_model"])
-
-    def _pull(self):
-        if self._pulling:
-            return
-        self._pulling = True
-        self._b_pull.setEnabled(False)
-        self._ol_log.setText("Downloading… you can keep going; it continues in the background.")
-        threading.Thread(
-            target=lambda: self._pull_done.emit(ob.pull_model(self._pull_line.emit)),
-            daemon=True, name="AURON-OllamaPull",
-        ).start()
-
-    def _on_pull_line(self, line: str):
-        self._ol_log.setText(line[:120])
-
-    def _on_pull_done(self, ok: bool):
-        self._pulling = False
-        self._ol_log.setText("Model downloaded." if ok else "Download did not finish. Try again.")
-        self._check_ollama()
 
     # ── step 3: about you ─────────────────────────────────────────────────
 
@@ -717,8 +644,8 @@ class OnboardingOverlay(QWidget):
         self._sum_rows[0].setText(
             f"<b>API keys</b><br>Gemini: {mark(self._k_gem.text())} · "
             f"Xkiro: {mark(self._k_xk.text())} · {other}: {mark(self._k_other.text())}")
-        ol = "ready" if getattr(self, "_ollama_ok", False) else "not set up (optional)"
-        self._sum_rows[1].setText(f"<b>Ollama</b><br>{ol}")
+        self._sum_rows[1].setText("<b>Third API</b><br>"
+                                  + ("connected" if third_api.has_key() else "skipped (optional)"))
         loc = ", ".join(w.text().strip() for w in (self._f_city, self._f_state, self._f_country)
                         if w.text().strip()) or "not given"
         hob = self._f_hobbies.toPlainText().strip() or "none"
@@ -751,8 +678,6 @@ class OnboardingOverlay(QWidget):
         self._back.setVisible(idx > 0)
         self._next.setText("ENTER AURON" if idx == self._stack.count() - 1 else "NEXT")
         self._status.setText("")
-        if idx == 1:
-            self._check_ollama()
         self._sync_voice_strip()
         if idx == self._stack.count() - 1:
             self._refresh_summary()
@@ -767,6 +692,10 @@ class OnboardingOverlay(QWidget):
                 self._keys_warned = True
                 self._status.setText(warn[0] + "  Press NEXT again to continue anyway.")
                 return
+        if idx == 1 and self._api.has_untried_key():
+            self._api.connect_key()
+            self._status.setText("Checking the key. Press NEXT again to go on.")
+            return
         if idx == 2 and not self._f_name.text().strip():
             self._status.setText("Please enter your name: AURON will call you by it.")
             self._f_name.setFocus()
@@ -797,6 +726,8 @@ class OnboardingOverlay(QWidget):
                 face_lock.set_lock(self._lock_combo.currentData(), self._lock_pw.text(),
                                    self._lock_pw2.text())
             ob.finish(profile)
+            if not third_api.has_key():
+                third_api.stop_asking()          # skipped here, so not asked again at every start
         except Exception as e:
             self._status.setText(f"Could not save: {e}")
             return

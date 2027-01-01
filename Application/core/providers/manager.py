@@ -1,7 +1,7 @@
 """providers/manager.py — ordered provider chain with fallback.
 
 Key features:
-  1. Try providers in AI_PROVIDER_ORDER (cloud and local Ollama alike)
+  1. Try providers in AI_PROVIDER_ORDER (cloud and local alike)
   2. Remember which provider (and model) answered last
   3. Skip a failing provider briefly after errors
 
@@ -24,7 +24,7 @@ from .aimlapi import AimlapiProvider
 from .xkiro import XkiroProvider
 from .openrouter import OpenRouterProvider
 from .local_gguf import LocalGGUFProvider
-from .ollama import OllamaProvider
+from .sandbase import SandbaseProvider
 
 log = logging.getLogger("providers.manager")
 
@@ -70,14 +70,14 @@ def _cache_success(model: Optional[str], provider: str):
 
 
 # ── Known providers; AI_PROVIDER_ORDER picks and orders them ─────────────
-DEFAULT_ORDER = "gemini,aimlapi,xkiro,openrouter,ollama,local_gguf"
+DEFAULT_ORDER = "gemini,aimlapi,xkiro,sandbase,openrouter,local_gguf"
 
 _ALL = {
     "gemini": GeminiProvider(),
     "aimlapi": AimlapiProvider(),
     "xkiro": XkiroProvider(),
+    "sandbase": SandbaseProvider(),
     "openrouter": OpenRouterProvider(),
-    "ollama": OllamaProvider(),
     "local_gguf": LocalGGUFProvider(),
 }
 

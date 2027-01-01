@@ -33,6 +33,9 @@ load_dotenv(_env_path)
 from core import secret_store as _secret_store
 _secret_store.open_environment()
 _secret_store.protect_saved_keys(Path(__file__).resolve().parent / "config", _env_path)
+# Before anything reads the AI order: old installs get the third API here.
+from core import third_api as _third_api
+_third_api.apply_order()
 # Also merge existing api_keys.json values into os.environ
 try:
     _api_config = Path(__file__).resolve().parent / "config" / "api_keys.json"
@@ -246,11 +249,6 @@ class JarvisLive(Speech, Listening, Chat, Background):
             target=self._prewarm_configured_tts,
             daemon=True,
             name="AURON-TTS-Warmup",
-        ).start()
-        threading.Thread(
-            target=self._prewarm_local_model,
-            daemon=True,
-            name="AURON-Ollama-Warmup",
         ).start()
 
     def _make_remote_key(self):
@@ -992,12 +990,12 @@ class JarvisLive(Speech, Listening, Chat, Background):
         except Exception as exc:
             print(f"[Tasks] background tasks are off: {exc}")
         try:
-            from core.routines.auron_adapter import attach as attach_routines, session_started
+            from core.routines.auron_adapter import attach as attach_routines
             self._routine_engine = attach_routines(self)
             self._routine_ready = True
-            session_started(awake=True)
         except Exception as exc:
             print(f"[Routines] routines are off: {exc}")
+        self._opening = asyncio.create_task(self._open_session())
         try:
             ptt_note = push_to_talk.start()
             if ptt_note:
@@ -1146,6 +1144,7 @@ def main():
             threading.Thread(target=jarvis.speak, args=(text,), daemon=True,
                              name="AURON-Greeting").start()
         ui._win.on_onboarded = _greet
+        _third_api.on_connected = jarvis._announce_third_api
         if ui._win._pending_greeting:
             first = ui._win._pending_greeting
             ui._win._pending_greeting = ""

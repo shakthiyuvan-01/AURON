@@ -161,8 +161,8 @@ class MainWindow(
         self._unlocked = lock == "off"
         if not self._unlocked:
             self._show_face_lock(lock)
-        elif not self._ready:
-            self._show_setup()
+        else:
+            self._show_setup_if_needed()
 
     def _toggle_fullscreen(self):
         if self.isFullScreen():

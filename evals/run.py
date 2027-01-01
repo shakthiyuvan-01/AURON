@@ -187,7 +187,10 @@ def main() -> int:
     os.environ["AI_PROVIDER_ORDER"] = args.provider        # no falling back to another model halfway
     if args.model:
         os.environ["OLLAMA_MODEL"] = args.model
+    from core.providers import manager
     from core.providers.manager import get_provider
+    from core.providers.ollama import OllamaProvider
+    manager._ALL["ollama"] = OllamaProvider()              # the app itself no longer uses Ollama
     provider = get_provider(args.provider)
     if provider is None or not provider.available():
         parser.error(f"{args.provider} is not ready. For Ollama: start it, then run "

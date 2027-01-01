@@ -70,6 +70,7 @@ def isolate(private_files, monkeypatch):
     for key in ("GEMINI_API_KEY", "GEMINI_MODEL", "XKIRO_API_KEY", "XKIRO_MODEL", "GROQ_API_KEY",
                 "AI_PROVIDER_ORDER", "HOME_CITY", "AURON_SKIP_ONBOARDING"):
         monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("SANDBASE_API_KEY", "sb-test")       # without one, a ready window asks for it first
     monkeypatch.setattr(quick_notes, "_path_override", app / "notes.json")
     monkeypatch.setattr(memory_tool, "_memory_store", MemoryStore(memory_dir=app / "memory"))
     monkeypatch.setattr(updater, "UpdateService", FakeUpdateService)
