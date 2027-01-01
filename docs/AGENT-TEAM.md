@@ -66,13 +66,19 @@ can run it yourself with a local model and no API key.
 | Rule | Why |
 |---|---|
 | A plan must name real agents and have no circular steps. Checks code cannot run are left out. | A model's plan is a proposal. |
-| A plan's check may not ask for a figure or phrase that is not in the task or the step's instructions. | A lead tends to guess the answer, and correct work would fail. |
+| A plan's check may not ask for a figure, phrase or length that is not in the task, or for your own file to be saved again. | A lead tends to guess the answer, and correct work would fail. |
+| A step that ends with a file missing, or a figure from nowhere, is told so at once. | The agent still has everything in front of it, so this costs far less than a new attempt. |
+| Every amount, percentage, decimal and number from 100 must be in your files or follow from a calculation. | A model that adds up in its head can be wrong, and so can the checker reading it. |
 | A pass needs a quote, and the quote must be found in what the checker itself opened. | A checker can also be careless. |
-| Every file a step saved must have been opened before that step passes. | A sum can be right and the file wrong. |
+| A pass that quotes a figure the work does not have is looked at again. | A checker sees what it expects: "Total: 21780" in a report that says 22780. |
+| A fail must name the wrong passage and what belongs there. If the passage is not in the work, or both are the same, the checker looks once more. | In a recorded benchmark, half of the checker's fails were given to work that was right. |
+| A passage the checker calls wrong is compared with its correction in two fresh readings of the data, which are not told whose text is whose. It is cleared only if it holds up in both, with the two texts in either order. Work with nothing else against it then passes. | In recorded runs the checker rejected right work for its wording, or because it misread a figure. |
+| The checker is shown every file a step saved, and must open the ones too long to show. | A sum can be right and the file wrong. |
 | A saved `.py` or `.json` file that does not parse is sent back. | A checker reads past a missing quote. |
 | No step can change a file that belongs to a finished or running step. | Checked work stays as it was checked. |
 | A summary with a figure that is in none of the checked results is rejected. | Models slip when they rewrite. |
-| Sums come from `table_query` and `calculate`, never from the model. | Models are poor at arithmetic. |
+| Sums come from `table_query` and `calculate`, never from the model. So do the rows that meet a condition, and which group is highest. | Models are poor at arithmetic, and miss rows when they compare them by eye. |
+| An agent works a correction out again before it follows it. Mistakes that code found are not open to question. | The checker can be wrong: one had a right report changed to name the wrong region. |
 | Running out of time, tries or plans ends the task as **failed**. | Unfinished work is never called done. |
 
 Limits: 6 steps in a plan, 3 tries for each step, 2 replans, 20 minutes and 90 AI calls for each task.
@@ -85,7 +91,7 @@ Each agent is a Markdown file in `Application/agents/`: a short header, then ins
 |---|---|---|
 | `team` | Plans, replans and writes the final answer | None while planning |
 | `analyst` | Works from your files | Read, query tables, calculate, notes, save |
-| `general` | Drafts, organises, prepares files | Web, read, notes, save |
+| `general` | Drafts, organises, prepares files | Web, read, calculate, notes, save |
 | `researcher` | Reads sources on the web | Web, files |
 | `verifier` | Checks the others | Read, query tables, calculate. It cannot write. |
 
@@ -129,12 +135,16 @@ and then continues.
 |---|---|
 | `core/tasks/orchestrator.py` | The team: plan, do, check, repair, report |
 | `core/tasks/plan.py` | Plan validation and the checks code runs |
+| `core/tasks/evidence.py` | Where a figure came from, and which objections can be true |
 | `core/tasks/engine.py` | Scheduling, budgets, saving and resuming, for every background task |
 | `core/tasks/tools.py`, `core/tasks/data.py` | The agents' tools, and exact arithmetic on tables |
 | `core/tests/test_agent_team.py` | End-to-end tests; only the AI model is replaced |
+| `core/tests/test_evidence.py` | Which figures have a source, and which corrections stand |
 | `core/tests/test_tool_registry.py` | Arguments, permissions, timeouts, logging |
 
 ## Limits today
 
 - The checker is an AI model too. It can miss mistakes that neither the code checks nor a sum reveals.
+- A figure with a source can still be the wrong one, such as January's total on February's line. Small whole
+  numbers are not traced, and neither are figures in program files or in a text drafted without any data.
 - A team makes more AI calls than a single agent, so it uses more of your quota.

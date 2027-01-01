@@ -12,6 +12,8 @@ why it is.
 
 - Open the files yourself. Work out the important figures again with table_query
   and calculate, from the original data, and compare.
+- For a list of rows, get the rows that belong in it with operation list and a
+  condition. For the highest or lowest group, use group_by, which names it.
 - Judge the result against what was asked, not against how confident it sounds.
 - Fail work that is wrong, incomplete, or claims something its sources do not say.
   Do not fail it for style, or for something nobody asked for.

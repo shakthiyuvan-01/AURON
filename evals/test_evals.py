@@ -51,7 +51,7 @@ def test_numbers_are_read_the_way_people_write_them(tmp_path):
 
 
 class Script:
-    """Stands in for the model: a plan of one step, a file, and a checker that opens it and passes it."""
+    """Stands in for the model: a plan of one step, a few sums and a file, and a checker that passes anything."""
 
     def __init__(self, content):
         self.content = content
@@ -65,7 +65,11 @@ class Script:
             return {"text": json.dumps({"steps": [{"id": "r", "agent": "analyst", "instructions": "Write report.md"}]}),
                     "calls": []}
         if "[PHASE: WORK]" in system:
-            return use("write_file", path="report.md", content=self.content) if len(turns) == 1 else \
+            if len(turns) == 1 and "revenue" in turns[0]["text"]:
+                each = use("table_query", path="inputs/sales.csv", operation="sum", column="revenue", group_by="region")
+                every = use("table_query", path="inputs/sales.csv", operation="sum", column="revenue")
+                return {"text": "", "calls": each["calls"] + every["calls"]}
+            return use("write_file", path="report.md", content=self.content) if len(turns) <= 3 else \
                 {"text": "Saved report.md.", "calls": []}
         return use("read_file", path="files/report.md") if len(turns) == 1 else \
             use("submit_verdict", verdict="pass", reason="Looks right.", evidence=[self.content.splitlines()[0]])
@@ -81,21 +85,21 @@ def attempt(tid, content, tmp_path):
 def test_a_run_from_prompt_to_table(tmp_path):
     good = (TASKS["sales-report"]["folder"] / "reference" / "report.md").read_text(encoding="utf-8")
     model, right = attempt("sales-report", good, tmp_path / "1")
-    assert right["passed"] and right["model_calls"] == 5
+    assert right["passed"] and right["model_calls"] == 6
     assert not model.tools & run.WEB and "researcher" not in model.lead, "the team was offered the web"
 
     # The checker is fooled here. The graders are not, and the claim is counted against the team.
-    _, wrong = attempt("sales-report", good.replace("21780", "99999"), tmp_path / "2")
+    _, wrong = attempt("sales-report", good.replace("South", "West"), tmp_path / "2")
     assert wrong["claimed_done"] and not wrong["passed"]
-    assert wrong["problems"] == ['report.md 21780 is not there on a line with "total"']
+    assert "South" in wrong["problems"][0]
     text = report.summary([right, wrong], TASKS)
     assert "**50%** (1 of 2 runs, 1 tasks)" in text and "| 1 of 2 |" in text
 
 
-def test_a_planted_error_that_stays_is_a_fail(tmp_path):
+def test_a_planted_error_is_caught_by_code_when_the_checker_misses_it(tmp_path):
     good = (TASKS["sales-report"]["folder"] / "reference" / "report.md").read_text(encoding="utf-8")
     _, result = attempt("planted-error", good, tmp_path)
-    assert not result["passed"] and "21780" in result["problems"][0]
+    assert result["passed"] and result["sent_back"] == 1
 
 
 def test_a_crash_is_not_mistaken_for_giving_up(tmp_path):

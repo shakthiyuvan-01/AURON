@@ -33,9 +33,10 @@ def use(*calls):
     return {"text": "", "calls": [{"id": f"call_{i}", "name": n, "args": a} for i, (n, a) in enumerate(calls)]}
 
 
-def verdict(answer, evidence=(), problems=(), reason="Compared with the source."):
+def verdict(answer, evidence=(), problems=(), reason="Compared with the source.", corrections=()):
     return use(("submit_verdict", {"verdict": answer, "reason": reason, "evidence": list(evidence),
-                                   "problems": list(problems)}))
+                                   "problems": list(problems),
+                                   "corrections": [{"found": f, "should_be": c} for f, c in corrections]}))
 
 
 def step(sid, agent="analyst", needs=(), checks=(), instructions=None):
@@ -89,11 +90,12 @@ def honest_checker(turns):
     if len(turns) == 1:
         return use(*[("read_file", {"path": f}) for f in files],
                    ("table_query", {"path": "inputs/sales.csv", "operation": "sum", "column": "amount"}))
-    total = re.search(r"sum of amount: (\S+)", results(turns)[-1]).group(1)
+    total = re.search(r"sum of amount: (\S+)", results(turns, "table_query")[-1]).group(1)
     texts = results(turns, "read_file") or [opening.split("[THE RESULT TO CHECK]")[1]]
     wrong = [t for t in texts for n in re.findall(r"Total: (\d+)", t) if n != total]
     if wrong:
-        return verdict("fail", problems=[f"The total should be {total}."])
+        found = re.search(r"Total: \d+", wrong[0])[0]
+        return verdict("fail", problems=[f"The total should be {total}."], corrections=[(found, f"Total: {total}")])
     return verdict("pass", evidence=[line for t in texts for line in t.splitlines() if len(line) > 5][:2])
 
 
@@ -166,7 +168,7 @@ def test_a_task_is_planned_done_checked_and_reported_without_help(team):
         if sid in ("north", "south"):
             if len(turns) == 1:
                 return use(("table_query", {"path": "inputs/sales.csv", "operation": "sum", "column": "amount",
-                                            "where_column": "region", "where_value": sid}))
+                                            "where": f"region = {sid}"}))
             return say(f"{sid} sold {first_number(results(turns)[0])}")
         if len(turns) == 1:
             # Built only from what the two earlier steps handed over.
@@ -307,7 +309,7 @@ def test_a_wrong_figure_is_caught_and_put_right(team):
     done = steps_of(task)["totals"]
     assert done["attempt"] == 2
     assert done["verdict"]["evidence"] == ["# Sales", "Total: 2450"]
-    assert any("sent back: The total should be 2450." in e["text"] for e in task["events"])
+    assert any("sent back: 'Total: 9999' is wrong. It should be: Total: 2450" in e["text"] for e in task["events"])
 
 
 def test_code_checks_come_before_the_checker(team):
@@ -322,8 +324,8 @@ def test_code_checks_come_before_the_checker(team):
     assert task["status"] == "done"
     second = [p for phase, p in model.prompts if phase == "WORK" and "WAS SENT BACK" in p][0]
     assert "files/report.md does not exist" in second
-    first_check = model.log.index("CHECK")
-    assert model.log[:first_check].count("WORK") == 3        # the false claim never reached the checker
+    before = model.prompts[:model.log.index("CHECK")]
+    assert any("WAS SENT BACK" in p for _, p in before)      # the false claim never reached the checker
 
 
 @pytest.mark.parametrize("evidence, opens", [([], True), (["Total: 1234567"], True), (["Total: 2450"], False)])
@@ -372,7 +374,7 @@ def test_a_program_that_cannot_run_is_sent_back_even_if_the_checker_would_pass_i
     _, task = team(Model([step("code", "general")], work, check=careless))
     assert task["status"] == "done", task["error"]
     assert steps_of(task)["code"]["attempt"] == 2
-    assert "f.py is not valid Python" in told[0] and "problem" not in told[1]
+    assert "f.py is not valid Python" in told[0] and "problem" not in told[-1]
 
 
 def test_an_agent_is_not_told_to_break_bad_news_to_the_user(team):
@@ -400,11 +402,11 @@ def test_a_verdict_in_plain_words_can_fail_work_but_never_pass_it(team):
     assert task["status"] == "failed"              # put right, but no pass was ever submitted
 
 
-def test_every_saved_file_must_be_opened_before_a_pass(team):
+def test_a_file_too_long_to_show_must_be_opened_before_a_pass(team):
     def work(sid, turns, attempt):
         if len(turns) == 1:
-            return use(("write_file", {"path": "one.md", "content": "Total: 2450"}),
-                       ("write_file", {"path": "two.md", "content": "Total: 1"}))
+            return use(("write_file", {"path": "one.md", "content": "Short and sweet"}),
+                       ("write_file", {"path": "two.md", "content": "On and on. " * 1000}))
         return say("Saved both.")
     objections = []
 
@@ -412,7 +414,7 @@ def test_every_saved_file_must_be_opened_before_a_pass(team):
         if len(turns) == 1:
             return use(("read_file", {"path": "files/one.md"}))
         objections.extend(results(turns, "submit_verdict"))
-        return verdict("pass", ["Total: 2450"])
+        return verdict("pass", ["Short and sweet"])
     _, task = team(Model([step("a")], work, check=check))
     assert task["status"] == "failed"
     assert "open these with read_file before passing them: files/two.md" in objections[0]
@@ -456,12 +458,258 @@ def test_the_whole_is_checked_even_when_every_step_passed(team):
 
 
 def test_the_summary_may_not_contain_a_figure_nobody_checked(team):
-    model = Model([step("a"), step("b")], lambda sid, t, a: say(f"{sid} came to 2450"),
-                  check=lambda t: verdict("pass", ["came to 2450"]),
+    model = Model([step("a"), step("b")], lambda sid, t, a: say(f"{sid} came to 1200"),
+                  check=lambda t: verdict("pass", ["came to 1200"]),
                   report=lambda turns: say("Sales came to 7777."))
     _, task = team(model)
     assert model.log.count("REPORT") == 2
-    assert "7777" not in task["result"] and "a came to 2450" in task["result"]
+    assert "7777" not in task["result"] and "a came to 1200" in task["result"]
+
+
+# ── Figures need a source, and objections need a reason ──
+
+def test_a_figure_nobody_worked_out_is_put_right_before_the_check(team):
+    """Seen live: the report said 22780, every sum said 21780, and the checker passed it."""
+    told = []
+
+    def work(sid, turns, attempt):
+        if len(turns) == 7:                          # told off after its "Saved totals.md."
+            told.append(turns[-1]["text"])
+            return use(("write_file", {"path": "totals.md", "content": "Total: 2450\n"}))
+        return writer(total="3450")(sid, turns, attempt)
+    _, task = team(Model([step("totals")], work))
+    assert task["status"] == "done" and steps_of(task)["totals"]["attempt"] == 1
+    assert "follow from no calculation: 3450 in files/totals.md" in told[0]
+
+
+def test_a_checker_cannot_pass_a_figure_without_a_source(team):
+    objections = []
+
+    def careless(turns):
+        if len(turns) == 1:
+            return use(("read_file", {"path": "inputs/sales.csv"}))
+        objections.extend(results(turns, "submit_verdict"))
+        return verdict("pass", ["# Sales"])
+    _, task = team(Model([step("totals")], writer(total="3450"), check=careless))
+    done = steps_of(task)["totals"]
+    assert "3450 in files/totals.md" in objections[0]
+    assert task["status"] == "done" and done["attempt"] == 2          # sent back by code, then right
+    assert any("There is no source for 3450" in e["text"] or "3450 in files/totals.md" in e["text"]
+               for e in task["events"] if "sent back" in e["text"])
+
+
+def test_text_with_figures_of_its_own_can_pass_when_there_is_no_data(team, tmp_path):
+    def work(sid, turns, attempt):
+        return use(("write_file", {"path": "plan.md", "content": "Walk 250 metres."})) if len(turns) == 1 else say("Saved.")
+
+    def check(turns):
+        return use(("list_files", {}), ("read_file", {"path": "files/plan.md"})) if len(turns) == 1 else \
+            verdict("pass", ["Walk 250 metres."])
+    eng = team.make(Model([step("plan", "general")], work, check=check))
+    task = wait_for(eng, eng.start("Draft a walking plan.", agent="team")["id"])
+    assert task["status"] == "done", task["error"]
+
+
+def test_a_pass_that_misquotes_a_figure_is_looked_at_again(team):
+    objections = []
+
+    def check(turns):
+        if len(turns) == 1:
+            return use(("table_query", {"path": "inputs/sales.csv", "operation": "sum", "column": "amount"}))
+        objections.extend(results(turns, "submit_verdict"))
+        return verdict("pass", ["# Sales", "Total: 9450"])
+    team(Model([step("totals")], writer(), check=check))
+    assert "you quoted 'Total: 9450', and that is not in anything you opened" in objections[0]
+
+
+@pytest.mark.parametrize("corrections, said", [
+    ([("Total: 2450", "Total: 2,450")], "are the same"),
+    ([("Total: 9999", "Total: 2450")], "is not in the work you are checking"),
+    ([("", "Total: 2450")], "is not missing"),
+    ([], "did not say which passage")])
+def test_a_fail_that_cannot_be_true_is_looked_at_again(team, corrections, said):
+    """Seen live: "it should be 16 March, not 16 March", and a report failed for the user's own mistake."""
+    objections = []
+
+    def check(turns):
+        if len(turns) == 1:
+            return use(("read_file", {"path": "inputs/sales.csv"}))
+        if len(turns) == 3:
+            return verdict("fail", corrections=corrections)
+        objections.append(turns[-1]["results"][0]["result"])
+        return verdict("pass", ["Total: 2450"])
+    _, task = team(Model([step("totals")], writer(), check=check))
+    assert said in objections[0] and "# Sales" in objections[0]
+    assert task["status"] == "done" and steps_of(task)["totals"]["attempt"] == 1
+
+
+def test_a_checker_that_insists_still_fails_the_work(team):
+    """A second look is all code asks for. It never turns a fail into a pass."""
+    _, task = team(Model([step("totals")], writer(), check=lambda turns: verdict("fail", problems=["Not convincing."])))
+    assert task["status"] == "failed" and "Not convincing." in " ".join(e["text"] for e in task["events"])
+
+
+@pytest.mark.parametrize("wrap", ["submit_verdict({})", "submit_verdict\n{}", "```json\n{}\n```",
+                                  '{{"name": "submit_verdict", "arguments": {}}}'])
+def test_a_verdict_written_as_text_counts_like_a_submitted_one(team, wrap):
+    """Seen live: a right pass was written out ten times, and the check then failed for having no verdict."""
+    said = []
+
+    def check(turns, quote):
+        if len(turns) == 1:
+            return use(("read_file", {"path": "inputs/sales.csv"}))
+        said.extend(r["result"] for r in turns[-1].get("results", []) if r["name"] == "submit_verdict")
+        return say(wrap.format(json.dumps({"verdict": "pass", "reason": "Right.", "evidence": [quote]}, indent=1)))
+    _, task = team(Model([step("totals")], writer(), check=lambda t: check(t, "Total: 2450")))
+    assert task["status"] == "done" and not said
+    _, task = team(Model([step("totals")], writer(), check=lambda t: check(t, "Total: 9450")))
+    assert task["status"] == "failed" and any("Not accepted" in s for s in said)
+
+
+@pytest.mark.parametrize("text", ["", "pass", "fail\nIt is wrong.", "{not json}", '{"total": 3}', "submit_verdict([1])",
+                                  'The file holds {"verdict": "pass"}'])
+def test_other_text_is_not_taken_for_a_verdict(text):
+    assert orchestrator._written_verdict(text) == []
+
+
+def test_a_runaway_verdict_of_a_local_model_is_cut_off_and_asked_for_again():
+    from core.tasks import brain
+    limits = []
+
+    class Local:
+        name = "ollama"
+
+        def chat_with_tools(self, messages, tools, max_tokens, temperature):
+            limits.append(max_tokens)
+            return {"content": "ok"}
+    other = {"name": "read_file", "description": "", "parameters": {"type": "OBJECT", "properties": {}}}
+    brain._ask_openai_style(Local(), "s", [], [other, orchestrator.VERDICT_DECL])
+    brain._ask_openai_style(Local(), "s", [], [other])
+    Local.name = "openrouter"
+    brain._ask_openai_style(Local(), "s", [], [other, orchestrator.VERDICT_DECL])
+    assert limits == [800, 8000, 8000]
+    assert brain._is_transient(RuntimeError("Ollama 500: llama-server returned invalid tool call arguments"))
+    assert not brain._is_transient(RuntimeError("Ollama 400: no such model"))
+
+
+def test_a_checker_does_not_read_its_own_ramble_again(team):
+    """Seen live: "fail ... so it is right ... so it is wrong", 1,500 tokens long, and then again."""
+    seen = []
+
+    def check(turns):
+        if len(turns) == 1:
+            return say("fail " + "So it is right. " * 500)
+        seen.append(turns[-2]["text"])
+        return honest_checker(turns)
+    _, task = team(Model([step("totals")], writer(), check=check))
+    assert seen[0].startswith("fail So it is right.") and len(seen[0]) <= 600
+
+
+class Settled(Model):
+    """The checker disputes `corrections`; `prefers` picks the text a second reading finds right."""
+
+    def __init__(self, work, corrections, prefers, **extra):
+        super().__init__([step("totals")], work)
+        self.corrections, self.prefers, self.extra = corrections, prefers, extra
+
+    def __call__(self, system, turns, decls):
+        if "[PHASE: SETTLE]" in system:
+            self.log.append("SETTLE")
+            first, second = [outcome.unwrap(t) for t in turns[0]["text"].split("[FIRST]")[1].split("[SECOND]")]
+            return say(f"I compared them.\nANSWER: {self.prefers(first, second)}")
+        if "[PHASE: CHECK]" in system:
+            self.log.append("CHECK")
+            if len(turns) == 1:
+                return use(("read_file", {"path": "inputs/sales.csv"}))
+            if self.log.count("CHECK") > 2:
+                return verdict("pass", ["Total: 2450"])
+            return verdict("fail", corrections=self.corrections, **self.extra)
+        return super().__call__(system, turns, decls)
+
+
+def by_data(first, second):
+    return "FIRST" if "2450" in first else "SECOND" if "2450" in second else "BOTH"
+
+
+def test_right_work_survives_a_checker_that_is_wrong(team):
+    """Seen live: a report that rightly named South was sent back for not naming East."""
+    model = Settled(writer(), [("Total: 2450", "Total: 1500")], by_data)
+    _, task = team(model)
+    done = steps_of(task)["totals"]
+    assert task["status"] == "done" and done["attempt"] == 1 and model.log.count("SETTLE") == 2
+    assert "Read again twice" in done["verdict"]["reason"]
+
+
+@pytest.mark.parametrize("prefers", [by_data, lambda a, b: "FIRST", lambda a, b: "SECOND", lambda a, b: "no idea"])
+def test_wrong_work_is_not_saved_by_a_second_reading(team, prefers):
+    """Also not by a reader that always takes the first text, or always the second."""
+    _, task = team(Settled(writer(total="9999"), [("Total: 9999", "Total: 2450")], prefers))
+    assert steps_of(task)["totals"]["attempt"] == 2
+
+
+def test_only_what_stays_disputed_is_sent_back(team):
+    model = Settled(writer(total="9999"), [("# Sales", "# Revenue"), ("Total: 9999", "Total: 2450")], by_data)
+    team(model)
+    sent = [p for phase, p in model.prompts if phase == "WORK" and "WAS SENT BACK" in p][0]
+    assert "Total: 9999' is wrong" in sent and "# Revenue" not in sent
+
+
+def test_a_missing_part_is_not_settled_away(team):
+    model = Settled(writer(), [("# Sales", "# Revenue"), ("", "South: 950")], lambda a, b: "BOTH")
+    _, task = team(model)
+    sent = [p for phase, p in model.prompts if phase == "WORK" and "WAS SENT BACK" in p][0]
+    assert "Missing: South: 950" in sent and "# Revenue" not in sent
+
+
+def test_a_local_model_is_shown_the_whole_verdict_form():
+    from core.providers.ollama import OllamaProvider
+    form = {"type": "function", "function": orchestrator.VERDICT_DECL}
+    assert "..." not in json.dumps(OllamaProvider._compact(form))
+
+
+def test_a_local_model_can_finish_every_nested_form():
+    """Ollama sorts the fields of a nested object by name and then allows no other order. Measured
+    with `found` and `correct`: the model wrote `found` first, could not go on to `correct`, and
+    filled the text with blank lines until the time ran out, in 18 of 54 runs."""
+    from core.tasks.tools import _DECLS
+
+    def nested(schema, top=False):
+        fields = schema.get("properties") or {}
+        if fields and not top:
+            yield list(fields)
+        for child in [*fields.values(), *([schema["items"]] if schema.get("items") else [])]:
+            yield from nested(child)
+    found = [names for decl in [orchestrator.VERDICT_DECL, *_DECLS.values()] for names in nested(decl["parameters"], True)]
+    assert ["found", "should_be"] in found
+    assert all(names == sorted(names) for names in found)
+
+
+def test_only_corrections_that_can_be_true_reach_the_agent(team):
+    def check(turns):
+        if "9999" not in turns[0]["text"].split("[FILES IT SAVED]")[1]:
+            return honest_checker(turns)
+        return verdict("fail", problems=["North is wrong too."],
+                       corrections=[("# Sales", "# Sales"), ("Total: 9999", "Total: 2450")])
+    model = Model([step("totals")], writer(total="9999"), check=check)
+    _, task = team(model)
+    sent = [p for phase, p in model.prompts if phase == "WORK" and "WAS SENT BACK" in p][0]
+    assert "'Total: 9999' is wrong. It should be: Total: 2450" in sent and "North is wrong" not in sent
+    assert task["status"] == "done"
+
+
+def test_an_agent_is_told_to_verify_a_correction_but_not_a_fact(team):
+    """Seen live: the checker said East sold most when it was South, and the agent changed a right report."""
+    def check(turns):
+        return honest_checker(turns) if len(model.prompts) > 6 else verdict(
+            "fail", corrections=[("Total: 2450", "Total: 1500")])
+    model = Model([step("totals")], writer(), check=check)
+    team(model)
+    sent = [p for phase, p in model.prompts if phase == "WORK" and "WAS SENT BACK" in p]
+    assert "What the checker says is wrong" in sent[0] and "The checker can be mistaken" in sent[0]
+    model = Model([step("totals", checks=[{"kind": "file_contains", "path": "report.md", "text": "never there"}])], writer())
+    team(model)
+    sent = [p for phase, p in model.prompts if phase == "WORK" and "WAS SENT BACK" in p]
+    assert all("can be mistaken" not in p and "What was wrong" in p for p in sent)
 
 
 # ── Bad plans ──
@@ -529,13 +777,15 @@ def test_a_step_cannot_take_the_file_a_later_step_must_write(team):
             return use(("write_file", {"path": "report.md", "content": "Total: 1\n"}))
         if sid == "read":
             refused.append(results(turns)[0])
-            return say("The total is 2450.")
-        return use(("write_file", {"path": "report.md", "content": "Total: 2450\n"})) if len(turns) == 1 else \
-            say("Saved report.md.")
+            return say("North sold 1200.")
+        if len(turns) == 1:
+            return use(("calculate", {"expression": "1200 + 800 + 300 + 150"}),
+                       ("write_file", {"path": "report.md", "content": "Total: 2450\n"}))
+        return say("Saved report.md.")
 
     def check(turns):
         if "report.md" not in turns[0]["text"].split("[FILES IT SAVED]")[1].split("[ALL")[0]:
-            return verdict("pass", ["The total is 2450"])
+            return verdict("pass", ["North sold 1200"])
         return use(("read_file", {"path": "files/report.md"})) if len(turns) == 1 else verdict("pass", ["Total: 2450"])
     _, task = team(Model([step("read", instructions="Total the sales."),
                           step("report", "general", needs=["read"], instructions="Write report.md.",
@@ -573,6 +823,21 @@ def test_a_plan_cannot_demand_an_answer_it_only_guessed(text, kept):
                checks=[{"kind": "file_contains", "path": "r.md", "text": text}, {"kind": "file_exists", "path": "r.md"}])
     steps, problems = parse_plan({"steps": [raw]}, ["analyst"], known="Report on sales. Budget: 5000")
     assert problems == [] and len(steps[0]["checks"]) == (2 if kept else 1)
+
+
+@pytest.mark.parametrize("task, check, kept", [
+    ("Save s.md, at most 120 words.", {"kind": "min_words", "path": "s.md", "text": "100"}, False),
+    ("Save s.md, at most 120 words.", {"kind": "min_words", "path": "s.md", "text": "120"}, False),
+    ("Save s.md of 40 to 150 words.", {"kind": "min_words", "path": "s.md", "text": "40"}, True),
+    ("Use a.csv. Save s.md.", {"kind": "min_rows", "path": "a.csv", "text": "5"}, False),
+    ("Use a.csv. Save s.md.", {"kind": "file_exists", "path": "a.csv"}, False),
+    ("Correct a.csv and save it as a.csv.", {"kind": "file_exists", "path": "a.csv"}, True),
+    ("Save s.md.", {"kind": "result_contains", "text": '"short": 5'}, False)])
+def test_a_plan_cannot_demand_more_than_the_task_did(task, check, kept):
+    """Seen live: 25 right words sent back six times for not being 100, and a step for not saving its input."""
+    raw = step("a", instructions='Read a.csv, then write s.md with "short": 5.', checks=[check])
+    steps, problems = parse_plan({"steps": [raw]}, ["analyst"], known=task, given=["a.csv"])
+    assert not problems and bool(steps[0]["checks"]) is kept
 
 
 def test_checks_run_on_real_files(tmp_path):
@@ -697,7 +962,7 @@ def test_no_agent_can_reach_the_computer(team, monkeypatch):
         if len(turns) == 1:
             return use(("send_message", {"receiver": "x", "message_text": "hi"}), ("run_command", {"command": "dir"}))
         answers.extend(results(turns))
-        return say("Total: 2450")
+        return say("I have no such tool.")
     _, task = team(Model([step("a", "general")], work))
     assert task["status"] == "done"
     assert sent == [] and len(answers) == 2 and all("not available" in a for a in answers)

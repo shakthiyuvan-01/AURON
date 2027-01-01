@@ -89,16 +89,16 @@ _DECLS = {
     },
     "table_query": {
         "name": "table_query",
-        "description": ("Exact arithmetic over a CSV file: count, sum, mean, min or max of a column, "
-                        "optionally per group and for matching rows only. Use this for every figure "
-                        "taken from a table; never add numbers up yourself."),
+        "description": ("Exact figures from a CSV file. list shows the matching rows; count, sum, mean, min and max "
+                        "work on a column, for each group if you like, and name the highest group. Never add up "
+                        "or compare rows yourself."),
         "parameters": {"type": "OBJECT", "properties": {
             "path": {"type": "STRING", "description": "e.g. inputs/sales.csv"},
             "operation": {"type": "STRING", "enum": list(data.OPERATIONS)},
-            "column": {"type": "STRING", "description": "the numeric column; not needed for count"},
-            "group_by": {"type": "STRING", "description": "a column to group rows by"},
-            "where_column": {"type": "STRING", "description": "only rows where this column..."},
-            "where_value": {"type": "STRING", "description": "...has this value"}},
+            "column": {"type": "STRING", "description": "a column, or arithmetic on columns: quantity * unit_price"},
+            "group_by": {"type": "STRING", "description": "a column: one figure for each of its values"},
+            "where": {"type": "STRING", "description": "only these rows, e.g. region = North and stock < minimum. "
+                                                       "Compares with a value or a column"}},
             "required": ["path", "operation"]},
     },
     "calculate": {
@@ -228,8 +228,7 @@ class TaskTools:
     def _table(self, args: dict) -> str:
         path = data.find_file(self.workdir, args["path"])
         return outcome.untrusted("file", data.table_query(
-            path, args["operation"], args.get("column") or "", args.get("group_by") or "",
-            args.get("where_column") or "", args.get("where_value") or ""))
+            path, args["operation"], args.get("column") or "", args.get("group_by") or "", args.get("where") or ""))
 
     def _calculate(self, args: dict) -> str:
         return f"{args['expression']} = {data.calculate(args['expression'])}"
