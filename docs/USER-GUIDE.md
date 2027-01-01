@@ -48,6 +48,16 @@ You need a Windows 10 or 11 PC with a microphone and speakers, about **10 GB of 
 1. Go to <https://www.python.org/downloads/windows/> and download **Python 3.11, "Windows installer (64-bit)"**.
 2. Run it. On the first screen, **tick "Add python.exe to PATH"**, then click **Install Now**.
 
+### Easiest way: winget
+
+Open **PowerShell** (Start menu, type `PowerShell`, press Enter), paste this line and press Enter:
+
+```powershell
+winget install auron
+```
+
+You don't need Python. When it finishes, open AURON from the Start menu and skip to [Step 4](#step-4-start-auron). If Smart App Control is on, use the next way instead: it can block AURON, which isn't signed yet, every time it starts.
+
 ### Quickest way: one line in PowerShell (recommended, works with Smart App Control)
 
 Open **PowerShell** (Start menu, type `PowerShell`, press Enter; no admin needed), paste this line and press Enter:

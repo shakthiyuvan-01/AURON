@@ -42,8 +42,14 @@ It also has a 3D globe with routes and live data, a 3D design studio you control
 
 You need Windows 10 or 11, a microphone and speakers. Choose one:
 
+- **winget:** paste this in PowerShell. It avoids the "Windows protected your PC" warning.
+
+  ```powershell
+  winget install auron
+  ```
+
 - **Installer:** download `AURON-Setup.exe` from the [latest release](https://github.com/shakthiyuvan-01/AURON/releases/latest). It isn't signed yet, so Windows may warn you or block it.
-- **One line in PowerShell**, which also works with Smart App Control:
+- **Smart App Control is on?** It blocks both of the above, because AURON isn't signed yet. Leave it on and paste this in PowerShell instead:
 
   ```powershell
   irm https://raw.githubusercontent.com/shakthiyuvan-01/AURON/main/Install-AURON.ps1 | iex
