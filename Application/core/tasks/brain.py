@@ -139,7 +139,13 @@ def _ask_openai_style(provider, system: str, turns: list, decls) -> dict:
         return {"text": provider.chat(messages, max_tokens=limit, temperature=0.3), "calls": []}
     tools = [{"type": "function", "function": {"name": d["name"], "description": d["description"],
                                                "parameters": _plain_schema(d["parameters"])}} for d in decls]
-    message = provider.chat_with_tools(messages, tools, max_tokens=limit, temperature=0.3)
+    try:
+        message = provider.chat_with_tools(messages, tools, max_tokens=limit, temperature=0.3)
+    except Exception as error:
+        if limit == _MAX_TOKENS or "invalid tool call" not in str(error):
+            raise
+        # Cut off in the middle of a tool call by a limit set here. Waiting would not help: say so and go on.
+        return {"text": "(This answer was too long and was cut off before the tool call was complete.)", "calls": []}
     calls = [_call(c["function"]["name"], c["function"].get("arguments"), c.get("id") or "")
              for c in message.get("tool_calls") or []]
     return {"text": message.get("content") or "", "calls": calls}

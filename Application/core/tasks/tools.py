@@ -118,7 +118,7 @@ _DECLS = {
                         "with what it should give by the rules. No files, network or installed packages."),
         "parameters": {"type": "OBJECT", "properties": {
             "path": {"type": "STRING", "description": "the program, e.g. files/prices.py"},
-            "code": {"type": "STRING", "description": "e.g. total(2, 50) == 80, and the next call on a new line"}},
+            "code": {"type": "STRING", "description": "up to ten lines, e.g. total(2, 50) == 80, each on a new line"}},
             "required": ["path", "code"]},
     },
 }

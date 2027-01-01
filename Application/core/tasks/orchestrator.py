@@ -72,11 +72,15 @@ _MIN_QUOTE = 4
 _SETTLED = 3                  # disputed passages that are read a second time in one check
 _TALK = 600                   # characters kept of what a checker says instead of giving its verdict
 _SHOWN = 8_000                # characters of a saved file shown to its checker
-_AFTER_A_RUN = 700            # tokens a local model gets to answer a run, besides room for the program itself
+_BESIDES = 700                # tokens a local model gets for an answer about a program, besides room for the program
 _TRIES = 3                    # how often an agent is sent back to a program before its attempt ends
-_UNTRIED = ("{} has not been run since it was saved. Call run_python with its path and code: one line for every rule "
-            "and example in the task, such as total(2, 50) == 80, with what the task says it should give. Correct "
-            "the program where it gives something else.")
+_UNTRIED = ("{} has not been run since it was saved. Call run_python with its path and code: up to ten lines that cover "
+            "every rule and example in the task, such as total(2, 50) == 80, with what the task says it should give. Correct "
+            "the program where it gives something else. Write a long text as 'a' * 40. "
+            "Try what is easily missed: nothing at all, two of a kind in a row, exactly at a limit, one over it.")
+_SAME_PROGRAM = ("That is the program that is already saved, so it gives the same as before. If it does what the task's "
+                 "rules say, the value you expected was wrong: run it again with the right one. If it does not, "
+                 "change the lines that do it.")
 _PROGRAM = re.compile(r"```(?:python|py)[ \t]*\n(.*?)```", re.S | re.I)
 _CODE = (".py", ".js", ".ts", ".html", ".css", ".xml", ".yaml", ".yml", ".sql", ".ics")  # sizes and settings, not findings
 _NOT_YET = "[NOT READY TO BE CHECKED]"
@@ -549,7 +553,7 @@ file names in it. Someone else will check it against the files and sources.""",
                 # Putting it right takes a round for the tool and one for the answer.
                 not_yet = self._not_ready(step, turns, "run_python" in profile.tools) if rounds <= STEP_ROUNDS - 3 else ""
                 if not_yet:
-                    turns.append({"role": "user", "text": not_yet})
+                    turns.append({"role": "user", "text": not_yet, **self._brief_about_programs(step["id"])})
                 self.store.save_turns(self.tid, turns, key)
                 if not_yet:
                     continue
@@ -560,13 +564,14 @@ file names in it. Someone else will check it against the files and sources.""",
                 self._check_stop()
                 results.append({"id": call["id"], "name": call["name"],
                                 "result": self._use_tool(step, tools, call, seen)})
-            turn = {"role": "tool", "results": results}
-            if any(c["name"] == "run_python" for c in calls):
-                # Seen live: a local model wrote about a failed example for 15 minutes.
-                turn["local_limit"] = _AFTER_A_RUN + sum(
-                    len(text) for name, text in self._shown(self._step(step["id"])).items() if name.endswith(".py")) // 2
-            turns.append(turn)
+            turns.append({"role": "tool", "results": results, **self._brief_about_programs(step["id"])})
             self.store.save_turns(self.tid, turns, key)
+
+    def _brief_about_programs(self, sid: str) -> dict:
+        """The limit on a local model's next answer, once its step has saved a program.
+        Seen live: 15 minutes of text about one failed example, and a test line that never ended."""
+        sizes = [len(text) for name, text in self._shown(self._step(sid)).items() if name.lower().endswith(".py")]
+        return {"local_limit": _BESIDES + sum(sizes) // 2} if sizes else {}
 
     def _written_out(self, step: dict, turns: list, text: str) -> list[dict]:
         """The call that saves a program the agent wrote in its answer, when the saved one is missing,
@@ -598,8 +603,11 @@ file names in it. Someone else will check it against the files and sources.""",
         before = {name(c): c["args"] for t in turns if t["role"] == "model" for c in t.get("calls") or []
                   if c["name"] == "run_python"}
         ran = {name(c) for c in calls if c["name"] == "run_python"}
+        saved = {name(c): c["args"].get("content") for t in turns[:-1] if t["role"] == "model"
+                 for c in t.get("calls") or [] if c["name"] == "write_file" and c.get("args")}
         return [{"id": f"{c['id']}-run", "name": "run_python", "args": before[name(c)]} for c in calls
-                if c["name"] == "write_file" and name(c) in before and name(c) not in ran]
+                if c["name"] == "write_file" and name(c) in before and name(c) not in ran
+                and (c.get("args") or {}).get("content") != saved.get(name(c))]
 
     def _untried(self, turns: list) -> list[str]:
         """What is left to do for the programs saved here: run them, or look at a result that was not
@@ -746,6 +754,8 @@ file names in it. Someone else will check it against the files and sources.""",
             if path:
                 seen.clear()                   # what was read before may have changed
             seen[signature] = result
+        elif path.lower().endswith(".py"):
+            return _SAME_PROGRAM
         return seen[signature]
 
     def _claim(self, sid: str, path: str) -> str:
@@ -808,7 +818,8 @@ file names in it. Someone else will check it against the files and sources.""",
             if programs:
                 text.append(f"[RUN THESE FIRST]\n{', '.join(programs)}: for each rule and example in the task, work "
                             f"out what the program should give. Then call run_python with lines such as "
-                            f"total(2, 50) == 80.")
+                            f"total(2, 50) == 80. Try what is easily missed too: nothing at all, two of a kind in a "
+                            f"row, exactly at a limit, one over it.")
             stray = self._stray_figures(step)
             if stray:
                 text.append(f"[WORK THESE OUT FIRST]\nThese figures are {_NO_SOURCE}: {_figures(stray)}.")

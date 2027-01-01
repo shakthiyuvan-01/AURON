@@ -675,6 +675,37 @@ def test_a_runaway_verdict_of_a_local_model_is_cut_off_and_asked_for_again():
     assert not brain._is_transient(RuntimeError("Ollama 400: no such model"))
 
 
+def test_a_tool_call_that_was_too_long_does_not_make_the_task_wait():
+    from core.tasks import brain
+
+    class Local:
+        name = "ollama"
+
+        def chat_with_tools(self, *args, **kw):
+            raise RuntimeError("Ollama 500: llama-server returned invalid tool call arguments")
+    decl = {"name": "run_python", "description": "", "parameters": {"type": "OBJECT", "properties": {}}}
+    turns = [{"role": "user", "text": "Run it.", "local_limit": 700}]
+    assert "cut off" in brain._ask_openai_style(Local(), "s", turns, [decl])["text"]
+    with pytest.raises(RuntimeError):
+        brain._ask_openai_style(Local(), "s", [{"role": "user", "text": "Run it."}], [decl])
+
+
+def test_saving_the_same_program_again_is_pointed_out(team):
+    wrong = {"path": "price.py", "code": "price(49) == 39.2"}
+
+    def work(sid, turns, attempt):
+        if len(turns) == 1:
+            return use(("write_file", {"path": "price.py", "content": PRICE}), ("run_python", wrong))
+        if len(turns) == 3:
+            return use(("write_file", {"path": "price.py", "content": PRICE}))
+        if len(turns) == 5:
+            assert len(results(turns[3:])) == 1 and "already saved" in results(turns)[-1]
+            return use(("run_python", {**wrong, "code": "price(49) == 49"}))
+        return say("Saved price.py.")
+    _, task = team(Model([step("code", "coder")], work, check=runs_it))
+    assert task["status"] == "done", task["error"]
+
+
 def test_a_checker_does_not_read_its_own_ramble_again(team):
     """Seen live: "fail ... so it is right ... so it is wrong", 1,500 tokens long, and then again."""
     seen = []
