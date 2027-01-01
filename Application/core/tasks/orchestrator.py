@@ -621,11 +621,17 @@ file names in it. Someone else will check it against the files and sources.""",
                          + outcome.untrusted("step", other["result"][:_CONTEXT]))
         parts.append(f"[FILES]\n{self._files()}")
         if step["attempt"] > 1:
+            by_code = (step.get("verdict") or {}).get("by") == "code"
             parts.append("[YOUR LAST ATTEMPT WAS SENT BACK]\nYour result was:\n"
                          + outcome.untrusted("step", step["result"][:_CONTEXT])
-                         + "\nWhat was wrong:\n"
+                         + ("\nWhat was wrong:\n" if by_code else "\nWhat the checker says is wrong:\n")
                          + outcome.untrusted("check", "\n".join(f"- {p}" for p in step["feedback"]))
-                         + "\nPut this right. Files you saved are still there; saving again replaces them.")
+                         + ("\nPut this right." if by_code else
+                            # Seen live: told that East sold most, an agent changed a report that rightly said South.
+                            "\nThe checker can be mistaken. For each point, first work out again from the original "
+                            "data who is right. Where the checker is right, correct it. Where your result is right, "
+                            "keep it, and say in your answer which figures show it.")
+                         + " Files you saved are still there; saving again replaces them.")
         return "\n\n".join(parts)
 
     def _use_tool(self, step: dict, tools, call: dict, seen: dict) -> str:

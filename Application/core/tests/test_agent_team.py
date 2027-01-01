@@ -168,7 +168,7 @@ def test_a_task_is_planned_done_checked_and_reported_without_help(team):
         if sid in ("north", "south"):
             if len(turns) == 1:
                 return use(("table_query", {"path": "inputs/sales.csv", "operation": "sum", "column": "amount",
-                                            "where_column": "region", "where_value": sid}))
+                                            "where": f"region = {sid}"}))
             return say(f"{sid} sold {first_number(results(turns)[0])}")
         if len(turns) == 1:
             # Built only from what the two earlier steps handed over.
@@ -639,6 +639,21 @@ def test_only_corrections_that_can_be_true_reach_the_agent(team):
     sent = [p for phase, p in model.prompts if phase == "WORK" and "WAS SENT BACK" in p][0]
     assert "'Total: 9999' is wrong. It should be: Total: 2450" in sent and "North is wrong" not in sent
     assert task["status"] == "done"
+
+
+def test_an_agent_is_told_to_verify_a_correction_but_not_a_fact(team):
+    """Seen live: the checker said East sold most when it was South, and the agent changed a right report."""
+    def check(turns):
+        return honest_checker(turns) if len(model.prompts) > 6 else verdict(
+            "fail", corrections=[("Total: 2450", "Total: 1500")])
+    model = Model([step("totals")], writer(), check=check)
+    team(model)
+    sent = [p for phase, p in model.prompts if phase == "WORK" and "WAS SENT BACK" in p]
+    assert "What the checker says is wrong" in sent[0] and "The checker can be mistaken" in sent[0]
+    model = Model([step("totals", checks=[{"kind": "file_contains", "path": "report.md", "text": "never there"}])], writer())
+    team(model)
+    sent = [p for phase, p in model.prompts if phase == "WORK" and "WAS SENT BACK" in p]
+    assert all("can be mistaken" not in p and "What was wrong" in p for p in sent)
 
 
 # ── Bad plans ──

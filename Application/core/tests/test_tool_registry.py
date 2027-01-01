@@ -194,9 +194,63 @@ def test_table_sums_are_exact_and_say_what_was_skipped(folder):
     assert data.table_query(path, "sum", "Amount") == "sum of amount: 2300.5\n(from 4 rows; 1 skipped, not a number)"
     grouped = data.table_query(path, "sum", "amount", group_by="region")
     assert "North: 1500" in grouped and "South: 800.5" in grouped
-    assert "count: 3" in data.table_query(path, "count", where_column="region", where_value="NORTH")
+    assert "count: 3" in data.table_query(path, "count", where="region = NORTH")
     with pytest.raises(ValueError, match="columns are: region, amount"):
         data.table_query(path, "sum", "price")
+
+
+STOCK = """sku,name,stock,minimum,checked
+A1,Bulb,14,20,2026-03-01
+A2,Salt and pepper,55,40,2026-04-02
+A3,Plug,8,30,2026-05-09
+A4,Fuse,,10,
+"""
+
+
+@pytest.fixture
+def stock(folder):
+    path = folder / "inputs" / "stock.csv"
+    path.write_text(STOCK, encoding="utf-8")
+    return lambda *a, **k: data.table_query(path, *a, **k)
+
+
+def test_rows_can_be_listed_by_comparing_columns(stock):
+    """Seen live: picking the rows by eye left one out, and the checker missed it too, three times out of three."""
+    assert stock("list", "minimum - stock", where="stock < minimum").split("\n") == [
+        "sku,name,stock,minimum,checked,minimum - stock", "A1,Bulb,14,20,2026-03-01,6", "A3,Plug,8,30,2026-05-09,22",
+        "(from 2 rows; 1 left out, blank or not a number where it is compared)"]
+
+
+@pytest.mark.parametrize("where, found", [
+    ("name = salt AND pepper and stock > 50", "A2"), ("name = 'Plug'", "A3"), ("stock is blank", "A4"),
+    ("stock = ''", "A4"), ("stock is not blank and minimum >= 40", "A2"), ("checked < 2026-03-31", "A1"),
+    ("Minimum != 20 and stock<=8.0", "A3"), ("minimum <> 20 and minimum <> 30 and minimum<>40", "A4")])
+def test_conditions_on_rows(stock, where, found):
+    assert [line.split(",")[0] for line in stock("list", where=where).split("\n")[1:-1]] == [found]
+
+
+@pytest.mark.parametrize("where, said", [
+    ("stock 5", "write it like"), ("price > 5", "the columns are: sku"), ("stock > lots", "is not a column, a number or a date"),
+    ("sku = A1 or sku = A2", "takes only 'and'")])
+def test_a_condition_that_cannot_be_read_is_explained(stock, where, said):
+    with pytest.raises(ValueError, match=said):
+        stock("count", where=where)
+
+
+def test_arithmetic_on_columns(stock):
+    assert stock("sum", "stock * minimum").startswith("sum of stock * minimum: 2720\n")     # 280 + 2200 + 240
+    assert "1 skipped" in stock("sum", "stock * minimum")
+    assert stock("max", "100 / (stock - 14)", where="sku = A1").startswith("max of 100 / (stock - 14): no matching")
+    for bad in ("stock * price", "stock * __import__('os')", "stock +", "5 * 5"):
+        with pytest.raises(ValueError):
+            stock("sum", bad)
+
+
+def test_groups_are_ranked_and_a_single_row_is_not_taken_for_a_total(folder, stock):
+    answer = data.table_query(folder / "inputs" / "sales.csv", "sum", "amount", group_by="region")
+    assert "highest: North (1500)\nlowest: South (800.5)" in answer
+    assert "(one row, not a total: A2,Salt and pepper,55,40,2026-04-02)" in stock("max", "stock")
+    assert "Values in sku: A1, A2, A3, A4" in stock("count", where="sku = B1")
 
 
 @pytest.mark.parametrize("text, answer", [("(1240 - 980) / 980 * 100", "26.5306"), ("0.1 + 0.2", "0.3"),

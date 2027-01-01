@@ -19,10 +19,11 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 FOLDERS = ("files", "inputs")
-OPERATIONS = ("count", "sum", "mean", "min", "max")
+OPERATIONS = ("list", "count", "sum", "mean", "min", "max")
 MAX_READ = 20_000             # characters returned by one read
 MAX_BYTES = 20_000_000
 MAX_GROUPS = 200
+MAX_ROWS = 200                # rows shown by one "list"
 DOCUMENTS = {".pdf": b"%PDF", ".docx": b"PK", ".pptx": b"PK"}     # how such a file really starts
 
 
@@ -141,49 +142,152 @@ def _column(columns: list[str], name: str) -> str:
     return match
 
 
-def table_query(path: Path, operation: str, column: str = "", group_by: str = "",
-                where_column: str = "", where_value: str = "") -> str:
-    columns, rows = read_table(path)
+def _named(columns: list[str], text: str) -> str | None:
+    """The column `text` names, or None."""
+    text = text.strip().strip("\"'`[]").strip().lower()
+    return next((c for c in columns if c.lower() == text), None)
+
+
+def _amounts(columns: list[str], text: str):
+    """(its name, row -> Decimal or None) for a column, or for arithmetic on columns, like tickets * price."""
+    name = _named(columns, text)
+    if name:
+        return name, lambda row: _number(row.get(name))
+    names = sorted((c for c in columns if c), key=len, reverse=True)
+    pattern = re.compile(r"(?<!\w)(" + "|".join(map(re.escape, names)) + r")(?!\w)", re.I)
+    used = {_column(columns, m) for m in pattern.findall(text)}
+    if not used or not re.search(r"[-+*/%]", text):
+        _column(columns, text)                  # says which columns there are
+    _evaluate(pattern.sub("1", text))           # a mistake in it is reported once, not once for each row
+
+    def work_out(row: dict) -> Decimal | None:
+        values = {c: _number(row.get(c)) for c in used}
+        if None in values.values():
+            return None
+        try:
+            return _evaluate(pattern.sub(lambda m: f"({values[_column(columns, m[1])]:f})", text))
+        except ValueError:                      # a division by zero in this row
+            return None
+    return " ".join(text.split()), work_out
+
+
+_COMPARE = {"<=": operator.le, ">=": operator.ge, "!=": operator.ne, "<>": operator.ne, "==": operator.eq,
+            "=": operator.eq, "<": operator.lt, ">": operator.gt}
+_DATE = re.compile(r"\d{4}-\d\d-\d\d")
+_BLANK = {"", "blank", "(blank)", "empty", "null", "none"}
+
+
+def _condition(columns: list[str], text: str):
+    """One condition, like stock < reorder_level, as a test of a row: None when it cannot be compared."""
+    found = re.fullmatch(r"\s*(.+?)\s*(<=|>=|!=|<>|==|=|<|>|\bis\s+not\b|\bis\b)\s*(.*?)\s*", text, re.I | re.S)
+    if not found:
+        raise ValueError(f"where cannot be read at {text.strip()!r}; write it like: region = North and amount > 50")
+    name, sign, wanted = _column(columns, found[1].strip("\"'`[]")), found[2].lower(), found[3]
+    sign = {"is": "="}.get(sign, "!=" if sign.startswith("is") else sign)
+    compare, quoted = _COMPARE[sign], wanted[:1] in "\"'" and wanted[:1] == wanted[-1:] and len(wanted) > 1
+    other = None if quoted else _named(columns, wanted)
+    wanted = wanted[1:-1] if quoted else wanted
+    equal = sign in ("=", "==", "!=", "<>")
+
+    def test(row: dict) -> bool | None:
+        left = str(row.get(name) or "").strip()
+        right = str(row.get(other) or "").strip() if other else wanted.strip()
+        if equal and not other and right.lower() in _BLANK:
+            return compare(left.lower() in _BLANK, True)
+        a, b = _number(left), _number(right)
+        if a is not None and b is not None:
+            return compare(a, b)
+        if equal:
+            return compare(left.casefold(), right.casefold())
+        if _DATE.fullmatch(left) and _DATE.fullmatch(right):
+            return compare(left, right)
+        if b is None and not other and not _DATE.fullmatch(right):
+            raise ValueError(f"{right!r} is not a column, a number or a date like 2026-03-31, so nothing can be {sign} it")
+        return None
+    return name, test
+
+
+def _conditions(columns: list[str], where: str) -> list:
+    """`where` in parts. An "and" counts only before the next condition: a value can hold one too."""
+    names = "|".join(re.escape(c) for c in sorted((c for c in columns if c), key=len, reverse=True))
+    if re.search(rf"\s+or\s+[\"'`\[]?(?:{names})[\"'`\]]?\s*(?:[<>=!]|is\b)", where, re.I):
+        raise ValueError("where takes only 'and', not 'or'; ask once for each side instead")
+    parts = re.split(rf"\s+and\s+(?=[\"'`\[]?(?:{names})[\"'`\]]?\s*(?:[<>=!]|is\b))", where, flags=re.I)
+    return [_condition(columns, part) for part in parts]
+
+
+def _row_text(values) -> str:
+    out = io.StringIO()
+    csv.writer(out, lineterminator="").writerow(values)
+    return out.getvalue()
+
+
+def table_query(path: Path, operation: str, column: str = "", group_by: str = "", where: str = "") -> str:
+    columns, table = read_table(path)
     if operation not in OPERATIONS:
         raise ValueError(f"operation must be one of: {', '.join(OPERATIONS)}")
-    if where_column:
-        key = _column(columns, where_column)
-        rows = [r for r in rows if str(r.get(key) or "").strip().lower() == where_value.strip().lower()]
-    if operation != "count" and not column:
+    rows, unclear, hint = table, 0, ""
+    for name, test in _conditions(columns, where) if where.strip() else []:
+        tested = [(row, test(row)) for row in rows]
+        unclear += sum(1 for _, result in tested if result is None)
+        rows = [row for row, result in tested if result]
+        if not rows and not hint:
+            seen = list(dict.fromkeys(str(r.get(name) or "").strip() or "(blank)" for r in table))
+            hint = f"No row matches. Values in {name}: {', '.join(seen[:10])}{', ...' if len(seen) > 10 else ''}"
+    if operation not in ("count", "list") and not column.strip():
         raise ValueError(f"{operation} needs a column")
-    column = _column(columns, column) if column else ""
-    group_by = _column(columns, group_by) if group_by else ""
+    column, amount = _amounts(columns, column) if column.strip() else ("", None)
+    group_by = _column(columns, group_by) if group_by.strip() else ""
+    about = f"from {len(rows)} rows" if rows or not where.strip() else f"from 0 of {len(table)} rows"
+    about += f"; {unclear} left out, blank or not a number where it is compared" if unclear else ""
+
+    if operation == "list":
+        extra = column if column and column not in columns else ""
+        lines = [_row_text(columns + ([extra] if extra else []))]
+        for row in rows[:MAX_ROWS]:
+            value = amount(row) if extra else None
+            lines.append(_row_text([str(row.get(c) or "").strip() for c in columns]
+                                   + (["" if value is None else _plain(value)] if extra else [])))
+        if len(rows) > MAX_ROWS:
+            lines.append(f"[{len(rows) - MAX_ROWS} more rows not shown]")
+        return "\n".join([*lines, *([hint] if hint else []), f"({about})"])
 
     groups: dict[str, list] = {}
     skipped = 0
     for row in rows:
-        value = _number(row.get(column)) if column else Decimal(1)
-        if value is None and operation != "count":
+        value = amount(row) if amount and operation != "count" else Decimal(1)
+        if value is None:
             skipped += 1
             continue
-        groups.setdefault(str(row.get(group_by) or "").strip() if group_by else "", []).append(value)
+        groups.setdefault(str(row.get(group_by) or "").strip() if group_by else "", []).append((value, row))
 
-    def work_out(values: list) -> str:
-        if operation == "count":
-            return str(len(values))
-        if operation == "sum":
-            return _plain(sum(values, Decimal(0)))
-        if operation == "mean":
-            return _plain(sum(values, Decimal(0)) / len(values))
-        return _plain(min(values) if operation == "min" else max(values))
+    def work_out(pairs: list) -> Decimal:
+        values = [value for value, _ in pairs]
+        if operation in ("min", "max"):
+            return min(values) if operation == "min" else max(values)
+        total = sum(values, Decimal(0))
+        return total / len(values) if operation == "mean" else total
 
     what = f"{operation} of {column}" if column else operation
     if not groups:
-        lines = [f"{what}: {'0' if operation == 'count' else 'no matching numbers'}"]
+        lines = [f"{what}: {'0' if operation == 'count' else 'no matching numbers'}", *([hint] if hint else [])]
     elif group_by:
-        lines = [f"{what} by {group_by}:"] + [f"{name or '(blank)'}: {work_out(values)}"
-                                             for name, values in list(groups.items())[:MAX_GROUPS]]
-        if len(groups) > MAX_GROUPS:
-            lines.append(f"[{len(groups) - MAX_GROUPS} more groups not shown]")
+        each = {name or "(blank)": work_out(pairs) for name, pairs in groups.items()}
+        lines = [f"{what} by {group_by}:"] + [f"{name}: {_plain(v)}" for name, v in list(each.items())[:MAX_GROUPS]]
+        if len(each) > MAX_GROUPS:
+            lines.append(f"[{len(each) - MAX_GROUPS} more groups not shown]")
+        if len(each) > 1:
+            # Seen live: a model read 8490 and 7800, and named the 7800 as the highest.
+            for word, best in (("highest", max(each.values())), ("lowest", min(each.values()))):
+                lines.append(f"{word}: {', '.join([n for n, v in each.items() if v == best][:10])} ({_plain(best)})")
     else:
-        lines = [f"{what}: {work_out(groups[''])}"]
-    lines.append(f"(from {len(rows)} rows" + (f"; {skipped} skipped, not a number" if skipped else "") + ")")
-    return "\n".join(lines)
+        best = work_out(groups[""])
+        lines = [f"{what}: {_plain(best)}"]
+        if operation in ("min", "max") and len(columns) > 1:
+            row = next(row for value, row in groups[""] if value == best)
+            lines.append(f"(one row, not a total: {_row_text([str(row.get(c) or '').strip() for c in columns])})")
+    about += f"; {skipped} skipped, not a number" if skipped else ""
+    return "\n".join([*lines, f"({about})"])
 
 
 # ── Arithmetic ────────────────────────────────────────────────────────────
@@ -194,7 +298,12 @@ _CALLS = {"abs": abs, "min": min, "max": max, "round": round, "sum": lambda *v: 
 
 
 def calculate(expression: str) -> str:
-    """One arithmetic expression, read as a syntax tree and never evaluated as code."""
+    """One arithmetic expression, worked out exactly."""
+    return _plain(_evaluate(expression))
+
+
+def _evaluate(expression: str) -> Decimal:
+    """The expression is read as a syntax tree and never evaluated as code."""
     text = str(expression or "").strip()
     if len(text) > 500:
         raise ValueError("that expression is too long")
@@ -232,6 +341,6 @@ def calculate(expression: str) -> str:
         raise ValueError("only numbers, + - * / // % **, brackets, abs, min, max, round and sum are allowed")
 
     try:
-        return _plain(work_out(tree))
+        return work_out(tree)
     except ArithmeticError as e:
         raise ValueError(f"that cannot be worked out ({type(e).__name__})") from None

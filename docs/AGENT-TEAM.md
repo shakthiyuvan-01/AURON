@@ -76,7 +76,8 @@ can run it yourself with a local model and no API key.
 | A saved `.py` or `.json` file that does not parse is sent back. | A checker reads past a missing quote. |
 | No step can change a file that belongs to a finished or running step. | Checked work stays as it was checked. |
 | A summary with a figure that is in none of the checked results is rejected. | Models slip when they rewrite. |
-| Sums come from `table_query` and `calculate`, never from the model. | Models are poor at arithmetic. |
+| Sums come from `table_query` and `calculate`, never from the model. So do the rows that meet a condition, and which group is highest. | Models are poor at arithmetic, and miss rows when they compare them by eye. |
+| An agent works a correction out again before it follows it. Mistakes that code found are not open to question. | The checker can be wrong: one had a right report changed to name the wrong region. |
 | Running out of time, tries or plans ends the task as **failed**. | Unfinished work is never called done. |
 
 Limits: 6 steps in a plan, 3 tries for each step, 2 replans, 20 minutes and 90 AI calls for each task.
