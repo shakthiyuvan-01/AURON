@@ -24,8 +24,9 @@ _MAX_FILE = 2_000_000
 # Small models that are told to inform the user do just that, and give up the task.
 _TRY_AGAIN = "It did not happen, and only you see this message. Correct the call, or do it another way."
 
-_CORRECT_IT = ("\nDo not explain. First decide from the task which side is right. If the program is wrong and is "
-               "yours, call write_file now with all of it, corrected.")
+_CORRECT_IT = ("\nYou wrote the expected values yourself, so they can be wrong too. Say in one sentence what the task's "
+               "rules give. If an expected value is wrong, run it again with the right one. If the program is wrong "
+               "and is yours, call write_file now with all of it, corrected.")
 
 # name: (risk, timeout in seconds, retries)
 _POLICY = {

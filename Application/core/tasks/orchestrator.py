@@ -613,8 +613,9 @@ file names in it. Someone else will check it against the files and sources.""",
             elif call["name"] == "run_python" and not answer.startswith("status="):
                 untried.pop(name, None)
                 if off := [line for line in answer.splitlines() if program.UNEXPECTED in line]:
-                    untried[name] = (f"In your last run, {off[0]}. Work out again from the task what is right. Then "
-                                     f"correct the program, or run it again with the right expectation.")
+                    untried[name] = (f"In your last run, {off[0]}. That value was your own, and can be wrong "
+                                     f"too. Where it is, run the program again with the right one. Otherwise "
+                                     f"correct the program.")
         return list(untried.values())
 
     def _not_ready(self, step: dict, turns: list, runs: bool = False) -> str:
