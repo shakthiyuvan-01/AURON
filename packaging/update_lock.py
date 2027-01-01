@@ -1,5 +1,6 @@
 """Rewrites packaging/requirements.lock: the exact version and SHA-256 of every
-package that goes into the Windows release.
+package that goes into the Windows release. It also covers the packages that only
+a Mac needs, because the tests run there too.
 
     python packaging/update_lock.py                 after editing a requirements file
     python packaging/update_lock.py --upgrade       move everything to the newest versions
@@ -19,6 +20,6 @@ PYTHON = "3.11.9"       # the version the release workflows use
 
 if __name__ == "__main__":
     sys.exit(subprocess.call(
-        ["uv", "pip", "compile", "--quiet", "--python-platform", "windows", "--python-version", PYTHON,
+        ["uv", "pip", "compile", "--quiet", "--universal", "--python-version", PYTHON,
          "--generate-hashes", "--custom-compile-command", "python packaging/update_lock.py",
          *INPUTS, "-o", LOCK, *sys.argv[1:]], cwd=ROOT))

@@ -23,7 +23,7 @@ class LockFileTests(unittest.TestCase):
                 if not line:
                     continue
                 req = Requirement(line)
-                if req.marker and not req.marker.evaluate({"sys_platform": "win32"}):
+                if req.marker and not any(req.marker.evaluate({"sys_platform": s}) for s in ("win32", "darwin")):
                     continue
                 pinned = pins.get(canonicalize_name(req.name))
                 self.assertTrue(pinned and req.specifier.contains(pinned, prereleases=True),
