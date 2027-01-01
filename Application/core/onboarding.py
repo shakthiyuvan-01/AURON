@@ -15,10 +15,8 @@ from __future__ import annotations
 
 import os
 import platform
-import shutil
-import subprocess
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Dict, List
 
 from core import user_profile
 from core.safe_store import load_json, read_json, write_json
@@ -31,7 +29,6 @@ ENV_FILE = BASE_DIR / ".env"
 # ── Links shown beside each field ("How to get it?") ──────────────────────
 GEMINI_KEY_URL = "https://aistudio.google.com/apikey"
 XKIRO_KEY_URL = "https://xkiro.com"
-OLLAMA_DOWNLOAD_URL = "https://ollama.com/download/windows"
 
 # The third API slot: one of AURON's other supported providers.
 OTHER_PROVIDERS: List[Dict[str, str]] = [
@@ -44,14 +41,6 @@ OTHER_PROVIDERS: List[Dict[str, str]] = [
     {"id": "composio", "label": "Composio (Gmail, Drive, apps)", "env": "COMPOSIO_API_KEY",
      "url": "https://platform.composio.dev"},
 ]
-
-
-def default_ollama_model() -> str:
-    return (os.getenv("OLLAMA_MODEL") or "qwen3:4b-instruct").strip()
-
-
-def ollama_pull_command() -> str:
-    return f"ollama pull {default_ollama_model()}"
 
 
 # ── Should onboarding run? ────────────────────────────────────────────────
@@ -120,7 +109,7 @@ def validate_keys(gemini: str, xkiro: str, other: str) -> List[str]:
     if not xkiro:
         warn.append("No Xkiro key: AURON loses its cloud fallback brain.")
     if not (gemini or xkiro or other):
-        warn.append("With no keys at all, AURON can only use the local Ollama model (slow).")
+        warn.append("With no keys at all, AURON can only answer if you add the third API in the next step.")
     for name, key in (("Gemini", gemini), ("Xkiro", xkiro), ("Other", other)):
         if key and any(c.isspace() for c in key):
             warn.append(f"The {name} key contains spaces; check you copied it exactly.")
@@ -151,91 +140,6 @@ def save_keys(gemini: str, xkiro: str, other: str = "", other_id: str = "") -> L
     if not ENV_FILE.exists():
         ENV_FILE.write_text("", encoding="utf-8")
     return saved
-
-
-# ── Ollama ────────────────────────────────────────────────────────────────
-
-def find_ollama_exe() -> Optional[str]:
-    exe = os.getenv("OLLAMA_EXE", "").strip() or shutil.which("ollama")
-    if exe:
-        return exe
-    local = Path(os.getenv("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
-    return str(local) if local.exists() else None
-
-
-def ollama_status(timeout: float = 2.0) -> Dict[str, object]:
-    """{installed, running, models, has_model, model} — never raises."""
-    model = default_ollama_model()
-    status: Dict[str, object] = {
-        "installed": bool(find_ollama_exe()),
-        "running": False,
-        "models": [],
-        "has_model": False,
-        "model": model,
-    }
-    url = (os.getenv("OLLAMA_URL") or "http://127.0.0.1:11434").rstrip("/")
-    try:
-        import requests
-        r = requests.get(f"{url}/api/tags", timeout=timeout)
-        if r.ok:
-            status["running"] = True
-            status["installed"] = True
-            names = [m.get("name", "") for m in r.json().get("models", [])]
-            status["models"] = names
-            base = model.split(":")[0]
-            status["has_model"] = any(
-                n == model or n == f"{model}:latest" or (":" not in model and n.split(":")[0] == base)
-                for n in names
-            )
-    except Exception:
-        pass
-    return status
-
-
-def start_ollama() -> bool:
-    """Start `ollama serve` in the background if it is installed."""
-    exe = find_ollama_exe()
-    if not exe:
-        return False
-    try:
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        from core.lifecycle import track
-        track(subprocess.Popen([exe, "serve"], stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, creationflags=flags))
-        return True
-    except Exception:
-        return False
-
-
-def pull_model(on_line: Callable[[str], None]) -> bool:
-    """Run `ollama pull <model>`, streaming progress lines. Returns success."""
-    exe = find_ollama_exe()
-    if not exe:
-        on_line("Ollama is not installed yet.")
-        return False
-    try:
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        proc = subprocess.Popen(
-            [exe, "pull", default_ollama_model()],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace", creationflags=flags,
-        )
-        buf = ""
-        assert proc.stdout is not None
-        while True:
-            ch = proc.stdout.read(1)
-            if not ch:
-                break
-            if ch in "\r\n":
-                if buf.strip():
-                    on_line(buf.strip())
-                buf = ""
-            else:
-                buf += ch
-        return proc.wait() == 0
-    except Exception as e:
-        on_line(f"Download failed: {e}")
-        return False
 
 
 # ── Profile ───────────────────────────────────────────────────────────────

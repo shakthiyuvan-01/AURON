@@ -60,6 +60,14 @@ def test_a_ready_window_opens_without_any_setup(win):
     assert win._ready and win._unlocked and win._overlay is None
 
 
+def test_an_older_install_is_asked_for_the_third_api_first(win, monkeypatch):
+    monkeypatch.setenv("SANDBASE_API_KEY", "")
+    win._show_setup_if_needed()
+    assert type(win._overlay).__name__ == "ThirdApiOverlay" and win._ready     # AURON works behind it
+    win._overlay._later.click()
+    assert win._overlay is None
+
+
 def test_typing_sends_the_command_and_clears_the_box(win):
     asked = []
     win.on_text_command = asked.append

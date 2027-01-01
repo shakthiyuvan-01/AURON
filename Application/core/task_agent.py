@@ -194,13 +194,9 @@ def observe_screen() -> Observation:
 
 def ask_model(prompt: str, image_b64: str) -> str:
     """Fast planning call: Gemini without thinking, then the other cloud vision
-    providers. The local Ollama model is skipped unless TASK_AGENT_ALLOW_OLLAMA=1,
-    because on a CPU it takes minutes per screenshot, which is what made tasks
-    last 20-30 minutes."""
-    import os
+    providers."""
     from core import vision
-    skip = () if os.getenv("TASK_AGENT_ALLOW_OLLAMA", "").strip() == "1" else ("ollama",)
-    return vision.describe(prompt, image_b64, "image/jpeg", skip=skip, fast=True)
+    return vision.describe(prompt, image_b64, "image/jpeg", fast=True)
 
 
 def locate(name: str, role: str = "", timeout: float = 0.0, stop: threading.Event | None = None):

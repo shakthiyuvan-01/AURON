@@ -58,6 +58,23 @@ class Background:
         if follow_up and self._last_user_speech == heard:       # the user has not started on something else
             self._say_first(follow_up)
 
+    async def _open_session(self) -> None:
+        """First the news that the third API was connected, then the startup routines such as the greeting."""
+        try:
+            self._announce_third_api()
+        except Exception as exc:
+            print(f"[ThirdAPI] not announced: {exc}")
+        try:
+            from core.routines.auron_adapter import session_started
+            session_started(awake=True)
+        except Exception as exc:
+            print(f"[Routines] startup routines are off: {exc}")
+
+    def _announce_third_api(self) -> None:
+        from core import third_api
+        if third_api.take_news():
+            self._say_first(third_api.DONE)
+
     async def _greeting_line(self, prompt: str) -> str:
         try:
             return await asyncio.wait_for(self._companion_line(prompt), _LINE_TIMEOUT_S)

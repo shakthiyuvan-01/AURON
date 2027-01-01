@@ -30,8 +30,8 @@ class LookPages:
     _FPS = [("saver", "Battery saver — 10 / 20 fps"),
             ("balanced", "Balanced — 15 / 30 fps"),
             ("smooth", "Smooth — 30 / 60 fps")]
-    _MODES = [("cloud", "Cloud first — Gemini, then xKiro, then local"),
-              ("local", "Local first — Ollama, then cloud")]
+    _MODES = [("cloud", "Cloud first — Gemini, then xKiro, then Sandbase"),
+              ("local", "Local first — your own GGUF model, then cloud")]
 
     # ── Appearance ────────────────────────────────────────────────────────
 
@@ -152,7 +152,7 @@ class LookPages:
         lay.addWidget(box)
 
         box, bl = self._make_field("server", "AI BRAIN ORDER",
-                                   "Which brain answers first. Local needs Ollama running.")
+                                   "Which brain answers first. Local needs llama-server and a GGUF model file.")
         self._perf_mode = self._choice(self._MODES, "cloud")
         bl.addWidget(self._perf_mode)
         lay.addWidget(box)

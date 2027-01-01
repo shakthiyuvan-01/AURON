@@ -62,7 +62,7 @@ SOFTWARE.
 |---|---|
 | Kokoro-82M (offline voice) | Apache-2.0 |
 | Map data | (c) [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) |
-| Google Gemini, Xkiro, Ollama, Qwen, Microsoft Edge voices | Services and models of their owners, used under their own terms |
+| Google Gemini, Xkiro, Sandbase, DeepSeek, Ollama, Qwen, Microsoft Edge voices | Services and models of their owners, used under their own terms |
 
 Python packages are listed in `Application/requirements.txt`, each under its own licence.
 

@@ -2,11 +2,12 @@
 from types import SimpleNamespace
 
 import pytest
-from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QLineEdit
 
 import window_kit
-from core import kokoro_setup, onboarding as ob, onboarding_ui as page, user_profile as up
+from core.providers import manager
+from core.ui import third_api_overlay
+from core import kokoro_setup, onboarding as ob, onboarding_ui as page, third_api, user_profile as up
 
 
 @pytest.fixture()
@@ -14,9 +15,16 @@ def app(private_files, monkeypatch, qapp):
     folder = window_kit.isolate(private_files, monkeypatch)
     window_kit.threads(monkeypatch, page)
     monkeypatch.setattr(page.QTimer, "singleShot", lambda *a: None)
-    status = {"installed": True, "running": True, "has_model": False, "model": "llama"}
-    monkeypatch.setattr(ob, "ollama_status", lambda *a: status)
-    return SimpleNamespace(folder=folder, ollama=status)
+    calls = SimpleNamespace(folder=folder, error=None, keys=[])
+
+    def check(key):
+        calls.keys.append(key)
+        if calls.error:
+            raise calls.error
+    window_kit.threads(monkeypatch, third_api_overlay)
+    monkeypatch.delenv("SANDBASE_API_KEY", raising=False)
+    monkeypatch.setattr(manager, "get_provider", lambda name: SimpleNamespace(check=check))
+    return calls
 
 
 @pytest.fixture()
@@ -35,7 +43,7 @@ def test_the_whole_setup_saves_what_was_entered(setup, app):
     w = setup
     w._k_gem.setText("AIza" + "x" * 35)
     w._k_xk.setText("xk-1")
-    w._on_next()                          # keys -> Ollama
+    w._on_next()                          # keys -> third API
     w._on_next()                          # -> about you
     w._on_next()
     assert w._stack.currentIndex() == 2 and "enter your name" in w._status.text()
@@ -56,6 +64,7 @@ def test_the_whole_setup_saves_what_was_entered(setup, app):
     assert "Hyderabad" in w._sum_rows[2].text() and "✓ added" in w._sum_rows[0].text()
     w._on_next()
     assert w.done and not ob.needs_onboarding()
+    assert not third_api.should_ask()     # skipped here, so the dialog for older installs stays away
     saved = up.load_profile()
     assert saved["name"] == "Asha Rao" and up.personality() == "conversational" and up.hobbies() == ["chess", "tea"]
     assert "Space" in up.news_interests() and read_json(ob.API_FILE)["gemini_api_key"].startswith("AIza")
@@ -79,38 +88,24 @@ def test_show_keys_and_the_optional_provider(setup):
     assert ob.OTHER_PROVIDERS[-1]["url"] in setup._other_link.text()
 
 
-@pytest.mark.parametrize("change, text, can_pull", [
-    ({"installed": False, "running": False}, "not installed", False),
-    ({"running": False}, "not running", False),
-    ({}, "Now download the model llama", True),
-    ({"has_model": True}, "llama is ready", False),
-])
-def test_ollama_states(setup, app, change, text, can_pull):
-    app.ollama.update(change)
-    setup._check_ollama()
-    assert text in setup._ol_state.text() and setup._b_pull.isEnabled() is can_pull
-
-
-def test_ollama_is_started_and_its_model_downloaded(setup, app, monkeypatch):
-    started = []
-    monkeypatch.setattr(ob, "start_ollama", lambda: started.append(1))
-    app.ollama["running"] = False
-    setup._check_ollama(start=True)
-    assert started == [1] and "Starting" in setup._ol_state.text()
-    app.ollama["running"] = True
-
-    def pull(on_line):
-        on_line("pulling 50%")
-        assert setup._ol_log.text() == "pulling 50%"
-        app.ollama["has_model"] = True
-        return True
-    monkeypatch.setattr(ob, "pull_model", pull)
-    setup._pull()
-    assert setup._ol_log.text() == "Model downloaded." and setup._ollama_ok
-    setup._on_pull_done(False)
-    assert "did not finish" in setup._ol_log.text()
-    setup._copy_cmd()
-    assert QGuiApplication.clipboard().text() == ob.ollama_pull_command()
+def test_a_third_api_key_is_tried_before_it_is_kept(setup, app):
+    setup._go(1)
+    setup._on_next()                          # no key: the step can be skipped
+    assert setup._stack.currentIndex() == 2 and app.keys == []
+    setup._go(1)
+    app.error = OSError("offline")
+    setup._api._key.setText("sb-1")
+    setup._on_next()
+    assert setup._stack.currentIndex() == 1 and "did not answer" in setup._api._note.text()
+    assert not third_api.has_key()
+    app.error = None
+    setup._api._button.click()
+    assert third_api.DONE in setup._api._note.text() and app.keys == ["sb-1", "sb-1"]
+    assert third_api.has_key() and third_api.take_news()
+    setup._on_next()
+    assert setup._stack.currentIndex() == 2
+    setup._refresh_summary()
+    assert "<br>connected" in setup._sum_rows[1].text()
 
 
 @pytest.mark.parametrize("ready, installable, state", [(True, True, "ready"), (False, False, "unavailable")])

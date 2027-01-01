@@ -11,7 +11,6 @@ router tries providers in VISION_PROVIDER_ORDER (all keys live in the ignored .e
                                                default meta-llama/llama-4-scout-17b-16e-instruct)
     custom      VISION_API_KEY + VISION_BASE_URL + VISION_MODEL
                                               (any OpenAI-compatible vision API)
-    ollama      local model OLLAMA_VISION_MODEL (default llava), offline but slow on a CPU
 
 A provider that fails with a rate limit or auth error is skipped for 10 minutes.
 """
@@ -25,7 +24,7 @@ import time
 
 import requests
 
-DEFAULT_ORDER = "gemini,openrouter,groq,custom,ollama"
+DEFAULT_ORDER = "gemini,openrouter,groq,custom"
 _cooldown: dict[str, float] = {}
 _lock = threading.Lock()
 last_provider = ""
@@ -106,42 +105,20 @@ def _custom(prompt, image_b64, mime):
     return _openai_compatible(base, key, model, prompt, image_b64, mime)
 
 
-def _ollama(prompt, image_b64, mime):
-    from core.providers.ollama import OllamaProvider
-    provider = OllamaProvider()
-    model = os.getenv("OLLAMA_VISION_MODEL", "llava").strip()
-    names = provider._installed_models()
-    if names is None or not provider._has_model(names, model):
-        raise LookupError(f"Ollama vision model {model} not installed")
-    r = requests.post(f"{provider.base_url}/api/chat", json={
-        "model": model, "stream": False, "keep_alive": 0,  # unload right away: RAM is tight
-        "messages": [{"role": "user", "content": prompt, "images": [image_b64]}],
-        "options": {"num_predict": 200},
-    }, timeout=300)
-    r.raise_for_status()
-    answer = ((r.json().get("message") or {}).get("content") or "").strip()
-    if not answer:
-        raise RuntimeError("empty vision answer")
-    return answer
-
-
 _PROVIDERS = {"gemini": _gemini, "openrouter": _openrouter, "groq": _groq,
-              "custom": _custom, "ollama": _ollama}
+              "custom": _custom}
 
 
 def describe(prompt: str, image_b64: str, mime: str = "image/jpeg", *,
-             skip: tuple[str, ...] = (), fast: bool = False, max_side: int = 1280,
-             think: bool = True) -> str:
+             fast: bool = False, max_side: int = 1280, think: bool = True) -> str:
     """Answer a question about an image; raises RuntimeError listing every failure.
 
-    skip: providers not to try (the computer-control agent skips the local Ollama
-    model, which takes minutes per screenshot on a CPU). fast: Gemini answers
-    without "thinking" and in JSON, for quick action planning. think=False: Gemini
+    fast: Gemini answers without "thinking" and in JSON, for quick action planning. think=False: Gemini
     answers in words without "thinking" first. max_side: the longest side sent."""
     global last_provider
     image_b64, mime = _shrink(image_b64, mime, max_side)
     order = [n.strip().lower() for n in os.getenv("VISION_PROVIDER_ORDER", DEFAULT_ORDER).split(",")
-             if n.strip().lower() in _PROVIDERS and n.strip().lower() not in skip]
+             if n.strip().lower() in _PROVIDERS]
     errors = []
     for name in order:
         with _lock:
@@ -174,7 +151,6 @@ def status() -> dict:
         "openrouter": bool(os.getenv("OPENROUTER_API_KEY")),
         "groq": bool(os.getenv("GROQ_API_KEY")),
         "custom": all(os.getenv(n) for n in ("VISION_API_KEY", "VISION_BASE_URL", "VISION_MODEL")),
-        "ollama": True,
     }
     return {"order": os.getenv("VISION_PROVIDER_ORDER", DEFAULT_ORDER), "configured": configured,
             "cooling_down": [n for n, t in _cooldown.items() if t > time.monotonic()]}

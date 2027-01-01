@@ -271,9 +271,7 @@ def eyes(net, monkeypatch):
     for name in ("GEMINI_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "VISION_API_KEY", "VISION_BASE_URL", "VISION_MODEL"):
         monkeypatch.setenv(name, "")
     monkeypatch.delenv("OPENROUTER_BASE_URL", raising=False)
-    monkeypatch.setenv("VISION_PROVIDER_ORDER", "openrouter,groq,custom,ollama,unknown")
-    monkeypatch.setattr(ollama.OllamaProvider, "_tags", (0.0, set()))
-    monkeypatch.setenv("OLLAMA_AUTOSTART", "0")
+    monkeypatch.setenv("VISION_PROVIDER_ORDER", "openrouter,groq,custom,unknown")
     return net
 
 
@@ -297,22 +295,17 @@ def test_a_picture_question_moves_on_to_a_working_model(eyes, monkeypatch):
 def test_no_model_can_see(eyes):
     with pytest.raises(RuntimeError) as failure:
         vision.describe("What?", "not a picture")
-    assert "OPENROUTER_API_KEY not set" in str(failure.value) and "llava not installed" in str(failure.value)
+    assert "OPENROUTER_API_KEY not set" in str(failure.value)
     assert vision.status()["configured"]["groq"] is False
 
 
-def test_custom_and_local_picture_models(eyes, monkeypatch):
+def test_a_custom_picture_model(eyes, monkeypatch):
     for name, value in (("VISION_API_KEY", "k"), ("VISION_BASE_URL", "https://mine/v1/"), ("VISION_MODEL", "m")):
         monkeypatch.setenv(name, value)
     eyes.answers["https://mine/v1/chat/completions"] = [choice("Mine"), choice(" ")]
-    eyes.answers["/api/tags"] = {"models": [{"name": "llava:latest"}]}
-    eyes.answers["/api/chat"] = [{"message": {"content": "Local"}}, {"message": {}}]
-    assert vision.describe("", picture(10)) == "Mine" and vision.describe("", picture(10)) == "Local"
+    assert vision.describe("", picture(10)) == "Mine"
     with pytest.raises(RuntimeError, match="empty vision answer"):
         vision.describe("", picture(10))
-    assert all("api/chat" not in url for url, _ in eyes.sent[-2:-1])
-    with pytest.raises(RuntimeError):
-        vision.describe("", picture(10), skip=("ollama",))
 
 
 # ── Standing in for Gemini ───────────────────────────────────────────────────

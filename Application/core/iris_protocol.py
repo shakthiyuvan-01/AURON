@@ -220,9 +220,7 @@ def check_providers() -> list[Check]:
             ok = False
         usable += ok
         advice = ""
-        if not ok and name == "ollama":
-            advice = f"Start Ollama and run: ollama pull {provider.default_model}"
-        elif not ok and name not in ("local_gguf",):
+        if not ok and name not in ("local_gguf",):
             advice = f"Add the {name} API key to .env."
         checks.append(Check(f"provider {name}", ok or name == "local_gguf",
                             "ready" if ok else "not available", advice=advice))

@@ -399,53 +399,6 @@ class Chat:
             + learned_rules.prompt_section()
         )
 
-    @staticmethod
-    def _openai_tools() -> list[dict]:
-        """TOOL_DECLARATIONS in OpenAI function format (lower-case JSON types)."""
-        def lower(value):
-            if isinstance(value, list):
-                return [lower(v) for v in value]
-            if not isinstance(value, dict):
-                return value
-            return {k: (v.lower() if k == "type" and isinstance(v, str) else lower(v))
-                    for k, v in value.items()}
-
-        return [{
-            "type": "function",
-            "function": {
-                "name": d["name"],
-                "description": d.get("description", ""),
-                "parameters": lower(d.get("parameters", {"type": "OBJECT", "properties": {}})),
-            },
-        } for d in TOOL_DECLARATIONS]
-
-    def _prewarm_local_model(self) -> None:
-        """Load the Ollama model and cache AURON's prompt so the first local reply is quick."""
-        # Start after the voice has loaded: both are CPU-heavy, and the first
-        # local prompt takes a few minutes to read on this kind of PC.
-        time.sleep(45)
-        try:
-            from core.providers.manager import get_provider, provider_order
-            from core.providers.ollama import local_model_selected
-            if "ollama" not in provider_order() or not local_model_selected():
-                # Only warm Ollama when the user picked a local model. As a
-                # fallback behind cloud models, loading it here started the
-                # Llama server, held GBs of memory and starved the voice of CPU.
-                return
-            provider = get_provider("ollama")
-            if not provider.available():
-                return
-            started = time.monotonic()
-            provider.chat_with_tools(
-                [{"role": "system", "content": self._chat_system_prompt()},
-                 {"role": "user", "content": "Reply with one word: ready."}],
-                self._openai_tools(), None, 8, 0.0,
-            )
-            print(f"[Ollama] {provider.default_model} loaded and prompt cached in "
-                  f"{time.monotonic() - started:.0f}s.")
-        except Exception as exc:
-            print(f"[Ollama] warmup skipped: {exc}")
-
     async def _process_text_chat(self, text: str) -> None:
         """Answer one message, and send the result to the user's phone if they asked for that."""
         wanted, request = phone_notify.split(text)

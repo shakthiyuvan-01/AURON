@@ -43,6 +43,8 @@ from core.lifecycle import is_stopping, stop_process_tree
 
 from .base import Provider
 
+# Not one of AURON's providers any more (see manager.py). evals/run.py uses it to measure the
+# agent team on a free model that always gives the same conditions.
 log = logging.getLogger("providers.ollama")
 
 _BRIEF = ("\nYou are running on the user's own computer. Answer in one or two short "

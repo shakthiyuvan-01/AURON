@@ -60,8 +60,7 @@ class FirstRun:
         }.get(how)
         if msg:
             self._log.append_log(msg)
-        if not self._ready:
-            self._show_setup()
+        self._show_setup_if_needed()
 
     @staticmethod
     def _needs_onboarding() -> bool:
@@ -73,7 +72,7 @@ class FirstRun:
             return False
 
     def _show_onboarding(self):
-        """First-run (or reset) onboarding: keys, Ollama, profile, personality."""
+        """First-run (or reset) onboarding: keys, third API, profile, personality."""
         try:
             from core.onboarding_ui import OnboardingOverlay
         except Exception as e:
@@ -137,6 +136,17 @@ class FirstRun:
         if backup:
             self._log.append_log(f"SYS: Profile saved aside to {backup.name}; starting onboarding.")
         self._show_onboarding()
+
+    def _show_setup_if_needed(self):
+        """Onboarding or the missing Gemini key, or else the third API, which older installs lack."""
+        from core import third_api
+        if not self._ready:
+            self._show_setup()
+        elif third_api.should_ask():
+            from core.ui.third_api_overlay import ThirdApiOverlay
+            self._overlay = ThirdApiOverlay(self.centralWidget())
+            self._overlay.closed.connect(lambda: setattr(self, "_overlay", None))
+            self._overlay.open()
 
     def _show_setup(self):
         if self._needs_onboarding():

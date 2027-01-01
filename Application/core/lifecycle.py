@@ -69,11 +69,9 @@ def stop_helpers(timeout: float = 6.0) -> None:
     with _children_lock:
         children = list(_children)
     jobs = [lambda p=p: stop_process_tree(p) for p in children]
-    for module, cls in (("core.providers.ollama", "OllamaProvider"),
-                        ("core.providers.local_gguf", "LocalGGUFProvider")):
-        provider = getattr(loaded(module), cls, None)
-        if provider is not None:
-            jobs.append(lambda p=provider: stop_process_tree(getattr(p, "_process", None)))
+    provider = getattr(loaded("core.providers.local_gguf"), "LocalGGUFProvider", None)
+    if provider is not None:
+        jobs.append(lambda: stop_process_tree(getattr(provider, "_process", None)))
     if loaded("actions.browser_control"):
         jobs.append(lambda: loaded("actions.browser_control").browsers.close_all(timeout=4))
     tasks = loaded("core.tasks.desktop")
