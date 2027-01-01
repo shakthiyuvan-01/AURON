@@ -72,6 +72,7 @@ can run it yourself with a local model and no API key.
 | A pass needs a quote, and the quote must be found in what the checker itself opened. | A checker can also be careless. |
 | A pass that quotes a figure the work does not have is looked at again. | A checker sees what it expects: "Total: 21780" in a report that says 22780. |
 | A fail must name the wrong passage and what belongs there. If the passage is not in the work, or both are the same, the checker looks once more. | In a recorded benchmark, half of the checker's fails were given to work that was right. |
+| A passage the checker calls wrong is compared with its correction in two fresh readings of the data, which are not told whose text is whose. It is cleared only if it holds up in both, with the two texts in either order. Work with nothing else against it then passes. | In recorded runs the checker rejected right work for its wording, or because it misread a figure. |
 | The checker is shown every file a step saved, and must open the ones too long to show. | A sum can be right and the file wrong. |
 | A saved `.py` or `.json` file that does not parse is sent back. | A checker reads past a missing quote. |
 | No step can change a file that belongs to a finished or running step. | Checked work stays as it was checked. |

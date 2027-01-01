@@ -110,6 +110,10 @@ def _tidy(text) -> str:
     return re.sub(r"[\s\"'`*_#|\\]+", " ", flatten(text)).strip(" .,:;")
 
 
+def as_problem(found: str, correct: str) -> str:
+    return f"{str(found).strip()!r} is wrong. It should be: {str(correct).strip() or '(nothing)'}"
+
+
 def standing(corrections, work: str) -> tuple[list[str], str]:
     """(the corrections that can be true, why the first other one cannot be).
 
@@ -129,5 +133,5 @@ def standing(corrections, work: str) -> tuple[list[str], str]:
         elif _tidy(found) not in page:
             objection = objection or f"{found!r} is not in the work you are checking"
         else:
-            kept.append(f"{found!r} is wrong. It should be: {correct or '(nothing)'}")
+            kept.append(as_problem(found, correct))
     return kept, objection

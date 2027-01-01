@@ -132,13 +132,13 @@ def _plain_schema(value):
 
 def _ask_openai_style(provider, system: str, turns: list, decls) -> dict:
     messages = to_openai(turns, system)
-    if not decls:
-        return {"text": provider.chat(messages, max_tokens=_MAX_TOKENS, temperature=0.3), "calls": []}
-    tools = [{"type": "function", "function": {"name": d["name"], "description": d["description"],
-                                               "parameters": _plain_schema(d["parameters"])}} for d in decls]
     limit = _MAX_TOKENS
     if getattr(provider, "name", "") == "ollama":      # elsewhere the limit would count hidden reasoning too
-        limit = min(d.get("local_limit", _MAX_TOKENS) for d in decls)
+        limit = min(part.get("local_limit", _MAX_TOKENS) for part in [*turns[-1:], *(decls or []), {}])
+    if not decls:
+        return {"text": provider.chat(messages, max_tokens=limit, temperature=0.3), "calls": []}
+    tools = [{"type": "function", "function": {"name": d["name"], "description": d["description"],
+                                               "parameters": _plain_schema(d["parameters"])}} for d in decls]
     message = provider.chat_with_tools(messages, tools, max_tokens=limit, temperature=0.3)
     calls = [_call(c["function"]["name"], c["function"].get("arguments"), c.get("id") or "")
              for c in message.get("tool_calls") or []]

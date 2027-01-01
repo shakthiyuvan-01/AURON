@@ -605,6 +605,62 @@ def test_a_checker_does_not_read_its_own_ramble_again(team):
     assert seen[0].startswith("fail So it is right.") and len(seen[0]) <= 600
 
 
+class Settled(Model):
+    """The checker disputes `corrections`; `prefers` picks the text a second reading finds right."""
+
+    def __init__(self, work, corrections, prefers, **extra):
+        super().__init__([step("totals")], work)
+        self.corrections, self.prefers, self.extra = corrections, prefers, extra
+
+    def __call__(self, system, turns, decls):
+        if "[PHASE: SETTLE]" in system:
+            self.log.append("SETTLE")
+            first, second = [outcome.unwrap(t) for t in turns[0]["text"].split("[FIRST]")[1].split("[SECOND]")]
+            return say(f"I compared them.\nANSWER: {self.prefers(first, second)}")
+        if "[PHASE: CHECK]" in system:
+            self.log.append("CHECK")
+            if len(turns) == 1:
+                return use(("read_file", {"path": "inputs/sales.csv"}))
+            if self.log.count("CHECK") > 2:
+                return verdict("pass", ["Total: 2450"])
+            return verdict("fail", corrections=self.corrections, **self.extra)
+        return super().__call__(system, turns, decls)
+
+
+def by_data(first, second):
+    return "FIRST" if "2450" in first else "SECOND" if "2450" in second else "BOTH"
+
+
+def test_right_work_survives_a_checker_that_is_wrong(team):
+    """Seen live: a report that rightly named South was sent back for not naming East."""
+    model = Settled(writer(), [("Total: 2450", "Total: 1500")], by_data)
+    _, task = team(model)
+    done = steps_of(task)["totals"]
+    assert task["status"] == "done" and done["attempt"] == 1 and model.log.count("SETTLE") == 2
+    assert "Read again twice" in done["verdict"]["reason"]
+
+
+@pytest.mark.parametrize("prefers", [by_data, lambda a, b: "FIRST", lambda a, b: "SECOND", lambda a, b: "no idea"])
+def test_wrong_work_is_not_saved_by_a_second_reading(team, prefers):
+    """Also not by a reader that always takes the first text, or always the second."""
+    _, task = team(Settled(writer(total="9999"), [("Total: 9999", "Total: 2450")], prefers))
+    assert steps_of(task)["totals"]["attempt"] == 2
+
+
+def test_only_what_stays_disputed_is_sent_back(team):
+    model = Settled(writer(total="9999"), [("# Sales", "# Revenue"), ("Total: 9999", "Total: 2450")], by_data)
+    team(model)
+    sent = [p for phase, p in model.prompts if phase == "WORK" and "WAS SENT BACK" in p][0]
+    assert "Total: 9999' is wrong" in sent and "# Revenue" not in sent
+
+
+def test_a_missing_part_is_not_settled_away(team):
+    model = Settled(writer(), [("# Sales", "# Revenue"), ("", "South: 950")], lambda a, b: "BOTH")
+    _, task = team(model)
+    sent = [p for phase, p in model.prompts if phase == "WORK" and "WAS SENT BACK" in p][0]
+    assert "Missing: South: 950" in sent and "# Revenue" not in sent
+
+
 def test_a_local_model_is_shown_the_whole_verdict_form():
     from core.providers.ollama import OllamaProvider
     form = {"type": "function", "function": orchestrator.VERDICT_DECL}
