@@ -138,6 +138,14 @@ def test_the_tool_runs_a_saved_program_and_says_when_it_cannot(tmp_path):
     assert "not a table" in tools.execute("table_query", {"path": "slug.py", "operation": "list"})
 
 
+def test_saving_less_than_was_there_is_pointed_out(tmp_path):
+    tools = TaskTools(tmp_path, ["write_file"], log=lambda m: None)
+    table = {"path": "a.csv", "content": "owner,task\nAnn,call\nBen,write"}
+    assert "warning" not in tools.execute("write_file", table)
+    assert "warning" not in tools.execute("write_file", table)
+    assert "had 3 lines and now has 2" in tools.execute("write_file", {**table, "content": "owner,task\nAnn,call"})
+
+
 @pytest.mark.parametrize("broken", [
     '"""Prices.\"\n\ndef price(n):\n    """Ten or more\n    get 10% off.\"\n    return n\n',
     "'''Prices.''\n\ndef price(n):\n    \"Ten or more\n    get 10% off.\"\n    return n\n",

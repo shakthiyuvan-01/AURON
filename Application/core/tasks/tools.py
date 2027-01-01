@@ -218,14 +218,19 @@ class TaskTools:
         if len(content) > _MAX_FILE:
             return outcome.failed("write_file", "the file would be larger than 2 MB")
         target.parent.mkdir(parents=True, exist_ok=True)
+        before = len(target.read_text(encoding="utf-8", errors="replace").split("\n")) if target.is_file() else 0
         target.write_text(content, encoding="utf-8")
         program = target.suffix.lower() == ".py"
         fixed = data.mended_program(content) if program else data.real_newlines(content)
         # In JSON, backslash-n may be meant: change it only when that is what makes the file readable.
         if fixed != content and (target.suffix.lower() != ".json" or data.syntax_fault(target)):
             target.write_text(fixed, encoding="utf-8")
+        lines = len(target.read_text(encoding="utf-8").split("\n"))
+        # Seen live: asked to correct one row of a table, an agent saved that row alone.
+        shorter = f"the file had {before} lines and now has {lines}. If that is not what you want, save all of it" \
+            if lines < before - 1 or target.suffix.lower() == ".csv" and lines < before else None
         return outcome.done("write_file", path=f"files/{target.relative_to((self.workdir / 'files').resolve()).as_posix()}",
-                            characters=len(content), problem=data.syntax_fault(target) or None)
+                            characters=len(content), problem=data.syntax_fault(target) or None, warning=shorter)
 
     def _recall(self, args: dict) -> str:
         from core.memory.memory_manager import search_memory

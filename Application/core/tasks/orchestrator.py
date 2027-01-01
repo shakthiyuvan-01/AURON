@@ -656,6 +656,12 @@ file names in it. Someone else will check it against the files and sources.""",
         if stray:
             problems.append(f"These figures are {_NO_SOURCE}: {_figures(stray)}. Work each one out with "
                             f"calculate or table_query, and correct it where you wrote it.")
+        if not asked:                          # a hint, not a check: it can also be a numeral
+            for name in now["files"]:
+                if row := data.unnamed_people(self.workdir / name):
+                    problems.append(f"{name} has the row {row!r}. If I or me stands for a person there, write the "
+                                    f"name of that person: in a letter or an email, it is the one who wrote it. Save the "
+                                    f"whole table again, with all its rows.")
         if not problems:                       # a program that does not load has to be saved again first
             return self._send_on(try_out) if try_out else ""
         in_files = [name for name in stray if name in now["files"]]

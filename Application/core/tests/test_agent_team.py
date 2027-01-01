@@ -706,6 +706,23 @@ def test_saving_the_same_program_again_is_pointed_out(team):
     assert task["status"] == "done", task["error"]
 
 
+def test_a_table_that_says_i_instead_of_a_name_is_pointed_out_once(team):
+    asked = []
+
+    def work(sid, turns, attempt):
+        if len(turns) == 1:
+            return use(("write_file", {"path": "who.csv", "content": "owner,task\nI,call the bank\n"}))
+        if "I,call the bank" in str(turns) and turns[-1]["role"] == "user":
+            asked.append(turns[-1]["text"])
+        return say("Saved who.csv.")
+
+    def check(turns):
+        return use(("read_file", {"path": "files/who.csv"})) if len(turns) == 1 else verdict("pass", ["I,call the bank"])
+    _, task = team(Model([step("list")], work, check=check))
+    assert task["status"] == "done", task["error"]
+    assert len(asked) == 1 and "'I, call the bank'" in asked[0]
+
+
 def test_the_same_run_over_and_over_is_ended(team):
     wrong = ("run_python", {"path": "price.py", "code": "price(49) == 39.2"})
 

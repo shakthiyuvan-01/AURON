@@ -88,6 +88,18 @@ def syntax_fault(path: Path) -> str:
     return ""
 
 
+def unnamed_people(path: Path) -> str:
+    """The first row of a CSV file that has "I" or "me" where a name belongs, or ""."""
+    if path.suffix.lower() != ".csv":
+        return ""
+    try:
+        rows = read_table(path)[1]
+    except (OSError, ValueError):
+        return ""
+    return next((", ".join(str(v) for v in row.values()) for row in rows
+                 if {"I", "me", "Me", "myself"} & {str(v).strip() for v in row.values()}), "")
+
+
 def defined_names(text: str) -> set[str]:
     """The functions and classes a Python program defines; empty when it does not parse."""
     try:
