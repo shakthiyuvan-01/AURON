@@ -75,6 +75,7 @@ can run it yourself with a local model and no API key.
 | A passage the checker calls wrong is compared with its correction in two fresh readings of the data, which are not told whose text is whose. It is cleared only if it holds up in both, with the two texts in either order. Work with nothing else against it then passes. | In recorded runs the checker rejected right work for its wording, or because it misread a figure. |
 | The checker is shown every file a step saved, and must open the ones too long to show. | A sum can be right and the file wrong. |
 | A saved `.py` or `.json` file that does not parse is sent back. | A checker reads past a missing quote. |
+| A file that never passed a check is moved to `rejected/` before a new plan is made. | The wrong report of a dropped step once stood in for the work of the next one. |
 | No step can change a file that belongs to a finished or running step. | Checked work stays as it was checked. |
 | A summary with a figure that is in none of the checked results is rejected. | Models slip when they rewrite. |
 | Sums come from `table_query` and `calculate`, never from the model. So do the rows that meet a condition, and which group is highest. | Models are poor at arithmetic, and miss rows when they compare them by eye. |

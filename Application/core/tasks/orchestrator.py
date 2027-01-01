@@ -46,6 +46,7 @@ checkpoint, so a restart carries on in the middle of the step it stopped in.
 from __future__ import annotations
 
 import json
+import os
 import queue
 import re
 import threading
@@ -396,6 +397,7 @@ Return ONLY a JSON object:
             return False
         self._say("Lead", "replanning: " + reason)
         done = [s for s in self._steps() if s["status"] == "done"]
+        self._set_aside()
         finished = "\n".join(f"- {s['id']}: {s['title']}. Files: {', '.join(s['files']) or 'none'}. "
                              f"Result: {_line(s['result'], 600)}" for s in done)
         steps = self._ask_for_plan(
@@ -420,6 +422,21 @@ Return ONLY a JSON object:
         self.store.mutate(self.tid, change)
         self._announce(steps)
         return True
+
+    def _set_aside(self) -> None:
+        """Move files that never passed a check out of the way of the next plan.
+
+        Seen live: a report with a wrong total was rejected three times and stayed. The new
+        plan's step saved nothing, the old file met its checks, and the task ended as done."""
+        passed = {f.casefold() for s in self._steps() if s["status"] == "done" for f in s["files"]}
+        for name, _ in data.list_files(self.workdir):
+            if name.startswith("files/") and name.casefold() not in passed:
+                target = self.workdir / "rejected" / name.removeprefix("files/")
+                try:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(self.workdir / name, target)
+                except OSError as e:            # open in another program: it can still be written over
+                    self.e._event(self.tid, "state", f"{name} could not be set aside ({type(e).__name__})")
 
     # ── execute ──────────────────────────────────────────────────────────────
     def _execute(self) -> None:
@@ -539,10 +556,13 @@ file names in it. Someone else will check it against the files and sources.""",
             self.store.save_turns(self.tid, turns, key)
 
     def _not_ready(self, step: dict, turns: list) -> str:
-        """Asked once in an attempt, when it ends with something code can already see is not
+        """Asked when an attempt ends with something code can already see is not
         right. The agent still has everything in front of it, so this is far cheaper than an
-        attempt. Models tend to work out the answer and forget to save it."""
-        if any(t["role"] == "user" and t["text"].startswith(_NOT_YET) for t in turns):
+        attempt. Models tend to work out the answer and forget to save it: one that saved
+        nothing after the first time is asked once more."""
+        asked = [i for i, t in enumerate(turns) if t["role"] == "user" and t["text"].startswith(_NOT_YET)]
+        if len(asked) > 1 or asked and any(c["name"] == "write_file" for t in turns[asked[0]:]
+                                           if t["role"] == "model" for c in t["calls"]):
             return ""
         now = {**self._step(step["id"]), "result": turns[-1]["text"]}
         problems = failed_checks(now, self.workdir)
@@ -554,8 +574,12 @@ file names in it. Someone else will check it against the files and sources.""",
         if stray:
             problems.append(f"These figures are {_NO_SOURCE}: {_figures(stray)}. Work each one out with "
                             f"calculate or table_query, and correct it where you wrote it.")
-        if not problems:
+        in_files = [name for name in stray if name in now["files"]]
+        if not problems or asked and not in_files and not failed_checks(now, self.workdir):
             return ""
+        if asked:
+            problems.append("You gave your result again without saving anything. What you write in your answer does "
+                            "not change a file: call write_file with the whole corrected text.")
         return (f"{_NOT_YET}\n" + "\n".join(f"- {p}" for p in problems)
                 + "\nPut this right now, using the tools. Then give your result again.")
 
@@ -862,13 +886,25 @@ corrections: the passage of the result that is wrong, copied exactly, and what b
             verdict["disputed"] = [(c["found"], c.get("should_be") or "") for c in corrections
                                    if c.get("found") and evidence.standing([c], work)[0]]
             verdict["certain"] = len(kept) - len(verdict["disputed"])
-            verdict["problems"] = [_line(p, 400) for p in kept + ([] if objection else verdict["problems"])][:6]
+            verdict["problems"] = [self._located(_line(p, 400), verdict["disputed"], step, shown)
+                                   for p in kept + ([] if objection else verdict["problems"])][:6]
         elif not refused and (objection or not corrections):
             return None, (f"{objection or 'you did not say which passage of the result is wrong'}. This is the work "
                           f"you are checking:\n{outcome.untrusted('step', work[:_CONTEXT])}\nCompare it with the "
                           f"task once more. If it is right, pass it. If something in it is wrong, copy that passage "
                           f"into corrections as found, and give what belongs there as should_be")
         return verdict, ""
+
+    @staticmethod
+    def _located(problem: str, disputed: list, step: dict, shown: dict) -> str:
+        """The problem with the file it is in, when the agent's answer does not have it too.
+        Seen live: an answer was right and its file wrong, and the agent saw no mistake."""
+        for found, other in disputed:
+            if problem == _line(evidence.as_problem(found, other), 400) and \
+                    not evidence.holds(step["result"], found):
+                where = [name for name, text in shown.items() if evidence.holds(text, found)]
+                return f"In the file {', '.join(where)}: {problem}" if where else problem
+        return problem
 
     def _settle(self, verdict: dict, step: dict, answers: list, gathered: str) -> dict:
         """Settle what the checker disputes, one passage at a time.
@@ -890,7 +926,7 @@ corrections: the passage of the result that is wrong, copied exactly, and what b
                                     + "; ".join(repr(_line(found, 120)) for found, _ in cleared))
         if wrong or others or len(disputed) > _SETTLED:
             right = [evidence.as_problem(*pair) for pair in cleared]
-            left = [p for p in verdict["problems"] if p not in [_line(r, 400) for r in right]]
+            left = [p for p in verdict["problems"] if not p.endswith(tuple(_line(r, 400) for r in right))]
             return {**verdict, "problems": left or verdict["problems"]}
         stray = self._stray_figures(step, answers)
         if stray:

@@ -110,6 +110,10 @@ def _tidy(text) -> str:
     return re.sub(r"[\s\"'`*_#|\\]+", " ", flatten(text)).strip(" .,:;")
 
 
+def holds(work: str, passage: str) -> bool:
+    return _tidy(passage) in _tidy(work)
+
+
 def as_problem(found: str, correct: str) -> str:
     return f"{str(found).strip()!r} is wrong. It should be: {str(correct).strip() or '(nothing)'}"
 

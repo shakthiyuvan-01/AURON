@@ -309,7 +309,7 @@ def test_a_wrong_figure_is_caught_and_put_right(team):
     done = steps_of(task)["totals"]
     assert done["attempt"] == 2
     assert done["verdict"]["evidence"] == ["# Sales", "Total: 2450"]
-    assert any("sent back: 'Total: 9999' is wrong. It should be: Total: 2450" in e["text"] for e in task["events"])
+    assert any("sent back: In the file files/totals.md: 'Total: 9999' is wrong. It should be: Total: 2450" in e["text"] for e in task["events"])
 
 
 def test_code_checks_come_before_the_checker(team):
@@ -710,6 +710,56 @@ def test_an_agent_is_told_to_verify_a_correction_but_not_a_fact(team):
     team(model)
     sent = [p for phase, p in model.prompts if phase == "WORK" and "WAS SENT BACK" in p]
     assert all("can be mistaken" not in p and "What was wrong" in p for p in sent)
+
+
+def answers_only(turns):
+    """Works the total out and states it, but saves nothing."""
+    if len(turns) == 1:
+        return use(("table_query", {"path": "inputs/sales.csv", "operation": "sum", "column": "amount"}))
+    return say("# Sales\nTotal: 2450")
+
+
+def test_a_rejected_file_cannot_stand_in_for_the_next_plans_work(team):
+    """Seen live: the wrong file of a dropped step met the checks of the next plan, which saved nothing."""
+    exists = [{"kind": "file_exists", "path": "report.md"}]
+
+    def work(sid, turns, attempt):
+        if sid == "first" and attempt == 1 and len(turns) == 1:
+            return use(("write_file", {"path": "report.md", "content": "# Sales\nTotal: 9999\n"}))
+        return answers_only(turns)
+    eng, task = team(Model([[step("first", checks=exists)], [step("second", checks=exists)]], work),
+                     task="Total the sales and save them as report.md.")
+    folder = eng.store.workdir(task["id"])
+    assert task["status"] == "failed"
+    assert not (folder / "files" / "report.md").exists() and "9999" in (folder / "rejected" / "report.md").read_text()
+
+
+def test_checked_files_stay_when_the_plan_changes(team):
+    def work(sid, turns, attempt):
+        return writer()(sid, turns, attempt) if sid != "bad" else say("")
+    eng, task = team(Model([[step("good"), step("bad", needs=["good"])], [step("other")]], work))
+    folder = eng.store.workdir(task["id"])
+    assert task["status"] == "done" and (folder / "files" / "good.md").exists() and not (folder / "rejected").exists()
+
+
+def test_an_agent_is_told_which_file_is_wrong_and_to_save_it(team):
+    """Seen live: the answer said 21780, the file 22780, and three attempts never touched the file."""
+    told = []
+
+    def work(sid, turns, attempt):
+        if attempt == 1:
+            return writer(total="9999")(sid, turns, attempt) if len(turns) < 4 else say("Total: 2450")
+        told.extend(t["text"] for t in turns[-1:] if t["role"] == "user" and "NOT READY" in t["text"])
+        if len(told) < 2:
+            return answers_only(turns)
+        return use(("write_file", {"path": "totals.md", "content": "# Sales\nTotal: 2450\n"})) \
+            if turns[-1]["role"] == "user" else say("Total: 2450")
+    model = Model([step("totals")], work)
+    _, task = team(model)
+    sent = [p for phase, p in model.prompts if phase == "WORK" and "WAS SENT BACK" in p][0]
+    assert "In the file files/totals.md: 'Total: 9999' is wrong" in sent
+    assert len(told) == 2 and "without saving anything" in told[1]
+    assert task["status"] == "done" and steps_of(task)["totals"]["attempt"] == 2
 
 
 # ── Bad plans ──
