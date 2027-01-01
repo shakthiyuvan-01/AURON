@@ -1,7 +1,7 @@
 """What a background agent may do: read, search, calculate, and write in its own folder.
 
 An agent gets the tools its profile names and no others. None of them reaches the
-user's computer, and an agent that can read the web never gets the user's memory,
+user's computer: run_python gives a program no files, network or other programs. And an agent that can read the web never gets the user's memory,
 because a page could talk it into passing that on.
 
 Every call goes through core/tool_registry.py, which checks the arguments,
@@ -24,11 +24,15 @@ _MAX_FILE = 2_000_000
 # Small models that are told to inform the user do just that, and give up the task.
 _TRY_AGAIN = "It did not happen, and only you see this message. Correct the call, or do it another way."
 
+_CORRECT_IT = ("\nYou wrote the expected values yourself, so they can be wrong too. Say in one sentence what the task's "
+               "rules give. If an expected value is wrong, run it again with the right one. If the program is wrong "
+               "and is yours, call write_file now with all of it, corrected.")
+
 # name: (risk, timeout in seconds, retries)
 _POLICY = {
     "search_web": (READ, 60, 1), "web_search": (READ, 120, 1), "fetch_page": (READ, 120, 1),
     "recall_memory": (READ, 30, 0), "read_file": (READ, 30, 0), "list_files": (READ, 30, 0),
-    "table_query": (READ, 60, 0), "calculate": (READ, 10, 0),
+    "table_query": (READ, 60, 0), "calculate": (READ, 10, 0), "run_python": (READ, 60, 0),
     "notes": (WORKSPACE, 30, 0), "write_file": (WORKSPACE, 30, 0), "file_processor": (WORKSPACE, 300, 0),
 }
 
@@ -108,6 +112,15 @@ _DECLS = {
         "parameters": {"type": "OBJECT", "properties": {"expression": {"type": "STRING"}},
                        "required": ["expression"]},
     },
+    "run_python": {
+        "name": "run_python",
+        "description": ("Run a saved Python program and see what it gives. code has one call on each line, compared "
+                        "with what it should give by the rules. No files, network or installed packages."),
+        "parameters": {"type": "OBJECT", "properties": {
+            "path": {"type": "STRING", "description": "the program, e.g. files/prices.py"},
+            "code": {"type": "STRING", "description": "up to ten lines, e.g. total(2, 50) == 80, each on a new line"}},
+            "required": ["path", "code"]},
+    },
 }
 
 
@@ -135,7 +148,8 @@ class TaskTools:
         risk, timeout, retries = _POLICY[name]
         native = {"fetch_page": self._fetch, "search_web": self._search, "notes": self._notes,
                   "write_file": self._write, "recall_memory": self._recall, "read_file": self._read,
-                  "list_files": self._list, "table_query": self._table, "calculate": self._calculate}
+                  "list_files": self._list, "table_query": self._table, "calculate": self._calculate,
+                  "run_python": self._run_python}
         if name in native:
             return ToolSpec(name, _DECLS[name]["description"], _DECLS[name]["parameters"], native[name],
                             risk, timeout, retries)
@@ -204,13 +218,19 @@ class TaskTools:
         if len(content) > _MAX_FILE:
             return outcome.failed("write_file", "the file would be larger than 2 MB")
         target.parent.mkdir(parents=True, exist_ok=True)
+        before = len(target.read_text(encoding="utf-8", errors="replace").split("\n")) if target.is_file() else 0
         target.write_text(content, encoding="utf-8")
-        fixed = data.real_newlines(content)
-        # In a program or JSON, backslash-n may be meant: change it only when that is what makes the file readable.
-        if fixed != content and (target.suffix.lower() not in (".py", ".json") or data.syntax_fault(target)):
+        program = target.suffix.lower() == ".py"
+        fixed = data.mended_program(content) if program else data.real_newlines(content)
+        # In JSON, backslash-n may be meant: change it only when that is what makes the file readable.
+        if fixed != content and (target.suffix.lower() != ".json" or data.syntax_fault(target)):
             target.write_text(fixed, encoding="utf-8")
+        lines = len(target.read_text(encoding="utf-8").split("\n"))
+        # Seen live: asked to correct one row of a table, an agent saved that row alone.
+        shorter = f"the file had {before} lines and now has {lines}. If that is not what you want, save all of it" \
+            if lines < before - 1 or target.suffix.lower() == ".csv" and lines < before else None
         return outcome.done("write_file", path=f"files/{target.relative_to((self.workdir / 'files').resolve()).as_posix()}",
-                            characters=len(content), problem=data.syntax_fault(target) or None)
+                            characters=len(content), problem=data.syntax_fault(target) or None, warning=shorter)
 
     def _recall(self, args: dict) -> str:
         from core.memory.memory_manager import search_memory
@@ -227,8 +247,21 @@ class TaskTools:
 
     def _table(self, args: dict) -> str:
         path = data.find_file(self.workdir, args["path"])
+        if path.suffix.lower() == ".py":
+            raise ValueError(f"{path.name} is a program, not a table. Read it with read_file")
         return outcome.untrusted("file", data.table_query(
             path, args["operation"], args.get("column") or "", args.get("group_by") or "", args.get("where") or ""))
+
+    def _run_python(self, args: dict) -> str:
+        from core.tasks import program
+        path = data.find_file(self.workdir, args["path"])
+        if path.suffix.lower() != ".py":
+            raise ValueError(f"{path.name} is not a Python program")
+        if fault := data.syntax_fault(path):
+            raise ValueError(fault)
+        said = program.report(path, data.mended_program(str(args.get("code") or "")))
+        # Without this a small model explains the mistake at length, and may never correct it.
+        return outcome.untrusted("program", said) + (_CORRECT_IT if program.UNEXPECTED in said else "")
 
     def _calculate(self, args: dict) -> str:
         return f"{args['expression']} = {data.calculate(args['expression'])}"

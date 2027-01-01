@@ -53,7 +53,7 @@ import threading
 import uuid
 
 from core import outcome
-from core.tasks import data, evidence
+from core.tasks import data, evidence, program
 from core.tasks.brain import NoModel
 from core.tasks.engine import QUOTA_WAIT, trim_turns
 from core.tasks.plan import (CHECKS, MAX_STEPS, asked_to_save, describe_check, failed_checks, figures, flatten,
@@ -72,6 +72,19 @@ _MIN_QUOTE = 4
 _SETTLED = 3                  # disputed passages that are read a second time in one check
 _TALK = 600                   # characters kept of what a checker says instead of giving its verdict
 _SHOWN = 8_000                # characters of a saved file shown to its checker
+_BESIDES = 700                # tokens a local model gets for an answer about a program, besides room for the program
+_TRIES = 3                    # how often an agent is sent back to a program before its attempt ends
+_UNTRIED = ("{} has not been run since it was saved. Call run_python with its path and code: up to ten lines that cover "
+            "every rule and example in the task, such as total(2, 50) == 80, with what the task says it should give. Correct "
+            "the program where it gives something else. Where a call needs a long text, write 'x' * 40 in it. "
+            "Try what is easily missed: nothing at all, two of a kind in a row, exactly at a limit, one over it.")
+_SAME_RUN = ("You ran these lines before, and the program has not changed, so they give the same. Do not run them "
+             "again. If the program does what the task's rules say, give your result now, and name any line you "
+             "could not settle.")
+_SAME_PROGRAM = ("That is the program that is already saved, so it gives the same as before. If it does what the task's "
+                 "rules say, the value you expected was wrong: run it again with the right one. If it does not, "
+                 "change the lines that do it.")
+_PROGRAM = re.compile(r"```(?:python|py)[ \t]*\n(.*?)```", re.S | re.I)
 _CODE = (".py", ".js", ".ts", ".html", ".css", ".xml", ".yaml", ".yml", ".sql", ".ics")  # sizes and settings, not findings
 _NOT_YET = "[NOT READY TO BE CHECKED]"
 _NOT_ACCEPTED = "Not accepted: "
@@ -362,14 +375,15 @@ Return ONLY a JSON object:
         fails for being incomplete, while the same model often gets the whole right in one go.
         It is still checked, and when it keeps failing the lead makes a plan after all."""
         given = {name.rsplit("/", 1)[-1].casefold() for name, _ in data.list_files(self.workdir)}
-        if not given or "analyst" not in self.members or not local_model_selected():
+        if not given or not local_model_selected():
             return None
         brief = self._brief()
         wanted = {n for n in _FILE_RE.findall(brief) if n.casefold() not in given or asked_to_save(n, brief)}
-        if len(wanted) > 1:
+        agent = "coder" if "coder" in self.members and any(n.lower().endswith(".py") for n in wanted) else "analyst"
+        if len(wanted) > 1 or agent not in self.members:
             return None
         steps, problems = parse_plan({"steps": [{
-            "id": "task", "agent": "analyst", "title": self._task()["title"], "instructions": self._task()["task"],
+            "id": "task", "agent": agent, "title": self._task()["title"], "instructions": self._task()["task"],
             "checks": [{"kind": "file_exists", "path": name} for name in wanted]}]}, list(self.members),
             known=brief, given=self._given())
         return None if problems else steps
@@ -536,34 +550,102 @@ file names in it. Someone else will check it against the files and sources.""",
                                                       "now, and say plainly what is unfinished."})
             reply = self._call(system, turns, None if final else tools.declarations())
             rounds += 1
-            calls = [] if final else reply.get("calls") or []
+            calls = [] if final else reply.get("calls") or self._written_out(step, turns, reply.get("text") or "")
             turns.append({"role": "model", "text": reply.get("text") or "", "calls": calls})
             if not calls:
                 # Putting it right takes a round for the tool and one for the answer.
-                not_yet = self._not_ready(step, turns) if rounds <= STEP_ROUNDS - 3 else ""
+                not_yet = self._not_ready(step, turns, "run_python" in profile.tools) if rounds <= STEP_ROUNDS - 3 else ""
                 if not_yet:
-                    turns.append({"role": "user", "text": not_yet})
+                    turns.append({"role": "user", "text": not_yet, **self._brief_about_programs(step["id"])})
                 self.store.save_turns(self.tid, turns, key)
                 if not_yet:
                     continue
                 return (reply.get("text") or "").strip()
+            calls += self._run_again(turns, calls)
             results = []
             for call in calls:
                 self._check_stop()
                 results.append({"id": call["id"], "name": call["name"],
                                 "result": self._use_tool(step, tools, call, seen)})
-            turns.append({"role": "tool", "results": results})
+            turns.append({"role": "tool", "results": results, **self._brief_about_programs(step["id"])})
             self.store.save_turns(self.tid, turns, key)
 
-    def _not_ready(self, step: dict, turns: list) -> str:
+    def _brief_about_programs(self, sid: str) -> dict:
+        """The limit on a local model's next answer, once its step has saved a program.
+        Seen live: 15 minutes of text about one failed example, and a test line that never ended."""
+        sizes = [len(text) for name, text in self._shown(self._step(sid)).items() if name.lower().endswith(".py")]
+        return {"local_limit": _BESIDES + sum(sizes) // 2} if sizes else {}
+
+    def _written_out(self, step: dict, turns: list, text: str) -> list[dict]:
+        """The call that saves a program the agent wrote in its answer, when the saved one is missing,
+        cannot be read, or did not give what the agent expected.
+
+        Seen live: the program in the answer was right, and the one in the tool call, where
+        every quote has to be escaped, was not. Or it was never saved at all."""
+        wanted = [c["path"] for c in step["checks"] if c["kind"] == "file_exists" and c["path"].lower().endswith(".py")]
+        programs = [b for b in _PROGRAM.findall(text) if data.defined_names(b)]
+        if len(wanted) != 1 or not programs:
+            return []
+        saved, original = (self.workdir / folder / wanted[0] for folder in ("files", "inputs"))
+        if saved.is_file() and not data.syntax_fault(saved) and not self._untried(turns):
+            return []
+        given = data.read_text(original) if original.is_file() else ""
+        old = [given] + ([data.read_text(saved)] if saved.is_file() else [])
+        if programs[-1].strip() in [o.strip() for o in old] \
+                or not data.defined_names(given) <= data.defined_names(programs[-1]):    # shown to explain something
+            return []
+        return [{"id": "from-the-answer", "name": "write_file",
+                 "args": {"path": wanted[0], "content": programs[-1]}}]
+
+    @staticmethod
+    def _run_again(turns: list, calls: list) -> list[dict]:
+        """A program that is saved again is tried again, with the lines the agent tried it with before.
+        Seen live: an agent corrected half a mistake and reported that every example was right."""
+        def name(call):
+            return str((call.get("args") or {}).get("path") or "").replace("\\", "/").rsplit("/", 1)[-1].casefold()
+        before = {name(c): c["args"] for t in turns if t["role"] == "model" for c in t.get("calls") or []
+                  if c["name"] == "run_python"}
+        ran = {name(c) for c in calls if c["name"] == "run_python"}
+        saved = {name(c): c["args"].get("content") for t in turns[:-1] if t["role"] == "model"
+                 for c in t.get("calls") or [] if c["name"] == "write_file" and c.get("args")}
+        return [{"id": f"{c['id']}-run", "name": "run_python", "args": before[name(c)]} for c in calls
+                if c["name"] == "write_file" and name(c) in before and name(c) not in ran
+                and (c.get("args") or {}).get("content") != saved.get(name(c))]
+
+    def _untried(self, turns: list) -> list[str]:
+        """What is left to do for the programs saved here: run them, or look at a result that was not
+        the expected one. One that cannot run here counts as tried."""
+        untried: dict[str, str] = {}
+        for call, answer in self._answers(turns):
+            path = str((call.get("args") or {}).get("path") or "").replace("\\", "/")
+            name = path.rsplit("/", 1)[-1].casefold()
+            if call["name"] == "write_file" and name.endswith(".py"):
+                untried[name] = _UNTRIED.format(path.removeprefix("files/"))
+            elif call["name"] == "run_python" and not answer.startswith("status="):
+                untried.pop(name, None)
+                if off := [line for line in answer.splitlines() if program.UNEXPECTED in line]:
+                    untried[name] = (f"In your last run, {off[0]}. That value was your own, and can be wrong "
+                                     f"too. Where it is, run the program again with the right one. Otherwise "
+                                     f"correct the program.")
+        return list(untried.values())
+
+    def _not_ready(self, step: dict, turns: list, runs: bool = False) -> str:
         """Asked when an attempt ends with something code can already see is not
         right. The agent still has everything in front of it, so this is far cheaper than an
         attempt. Models tend to work out the answer and forget to save it: one that saved
         nothing after the first time is asked once more."""
         asked = [i for i, t in enumerate(turns) if t["role"] == "user" and t["text"].startswith(_NOT_YET)]
-        if len(asked) > 1 or asked and any(c["name"] == "write_file" for t in turns[asked[0]:]
-                                           if t["role"] == "model" for c in t["calls"]):
+        if len(asked) > (_TRIES if runs else 1):
             return ""
+        try_out = self._untried(turns) if runs else []
+        shown = _PROGRAM.findall(turns[-1].get("text") or "")
+        if try_out and shown and shown[-1].strip() in [text.strip() for text in self._shown(self._step(step["id"])).values()]:
+            try_out.append("The program in your answer is exactly the one that is saved, so nothing was corrected.")
+        if asked and self._send_on(try_out) in [turns[i]["text"] for i in asked]:
+            try_out = []                       # it looked at this and stands by its program: the checker decides
+        if asked and any(c["name"] == "write_file" for t in turns[asked[0]:] if t["role"] == "model"
+                         for c in t["calls"]):
+            return self._send_on(try_out) if try_out else ""
         now = {**self._step(step["id"]), "result": turns[-1]["text"]}
         problems = failed_checks(now, self.workdir)
         saved = any(c["name"] == "write_file" for t in turns if t["role"] == "model" for c in t["calls"])
@@ -574,12 +656,24 @@ file names in it. Someone else will check it against the files and sources.""",
         if stray:
             problems.append(f"These figures are {_NO_SOURCE}: {_figures(stray)}. Work each one out with "
                             f"calculate or table_query, and correct it where you wrote it.")
+        if not asked:                          # a hint, not a check: it can also be a numeral
+            for name in now["files"]:
+                if row := data.unnamed_people(self.workdir / name):
+                    problems.append(f"{name} has the row {row!r}. If I or me stands for a person there, write the "
+                                    f"name of that person: in a letter or an email, it is the one who wrote it. Save the "
+                                    f"whole table again, with all its rows.")
+        if not problems:                       # a program that does not load has to be saved again first
+            return self._send_on(try_out) if try_out else ""
         in_files = [name for name in stray if name in now["files"]]
-        if not problems or asked and not in_files and not failed_checks(now, self.workdir):
+        if asked and not in_files and not failed_checks(now, self.workdir):
             return ""
         if asked:
             problems.append("You gave your result again without saving anything. What you write in your answer does "
                             "not change a file: call write_file with the whole corrected text.")
+        return self._send_on(problems)
+
+    @staticmethod
+    def _send_on(problems: list[str]) -> str:
         return (f"{_NOT_YET}\n" + "\n".join(f"- {p}" for p in problems)
                 + "\nPut this right now, using the tools. Then give your result again.")
 
@@ -674,6 +768,10 @@ file names in it. Someone else will check it against the files and sources.""",
             if path:
                 seen.clear()                   # what was read before may have changed
             seen[signature] = result
+        elif path.lower().endswith(".py"):
+            return _SAME_PROGRAM
+        elif name == "run_python":
+            return _SAME_RUN                   # seen live: the same program and the same lines, over and over
         return seen[signature]
 
     def _claim(self, sid: str, path: str) -> str:
@@ -732,6 +830,12 @@ file names in it. Someone else will check it against the files and sources.""",
                      f"[ALL FILES]\n{self._files()}"]
             if gathered:
                 text.append(f"[WHAT ITS TOOLS RETURNED]\n{outcome.untrusted('tools', gathered)}")
+            programs = self._programs(step, tools)
+            if programs:
+                text.append(f"[RUN THESE FIRST]\n{', '.join(programs)}: for each rule and example in the task, work "
+                            f"out what the program should give. Then call run_python with lines such as "
+                            f"total(2, 50) == 80. Try what is easily missed too: nothing at all, two of a kind in a "
+                            f"row, exactly at a limit, one over it.")
             stray = self._stray_figures(step)
             if stray:
                 text.append(f"[WORK THESE OUT FIRST]\nThese figures are {_NO_SOURCE}: {_figures(stray)}.")
@@ -772,7 +876,8 @@ corrections: the passage of the result that is wrong, copied exactly, and what b
                                                     f"{self.e._arg_hint(call.get('args'))}")
                     result = tools.execute(call["name"], call.get("args") or {})
                 else:
-                    verdict, objection = self._judge(call.get("args") or {}, step, turns, gathered)
+                    verdict, objection = self._judge(call.get("args") or {}, step, turns, gathered,
+                                                     self._programs(step, tools))
                     result = "Accepted."
                     if objection:
                         # Plain words, not outcome.failed: that one tells the model
@@ -787,6 +892,12 @@ corrections: the passage of the result that is wrong, copied exactly, and what b
         return {"verdict": "fail", "by": "agent", "evidence": [], "problems": [],
                 "reason": "The checker could not show that this is right. State the figures and where each "
                           "one comes from."}
+
+    @staticmethod
+    def _programs(step: dict, tools) -> list[str]:
+        """The programs this checker has to run. Those of the whole were run when their step was checked."""
+        can = "run_python" in (d["name"] for d in tools.declarations())
+        return [f for f in step["files"] if f.lower().endswith(".py")] if can and step["id"] != WHOLE else []
 
     def _shown(self, step: dict) -> dict[str, str]:
         """The saved files that fit in the checker's first message, so it need not ask for them."""
@@ -804,7 +915,7 @@ corrections: the passage of the result that is wrong, copied exactly, and what b
         """The files the checker itself read, and what it saw in each."""
         out: dict[str, str] = {}
         for call, result in self._answers(turns):
-            if call["name"] not in ("read_file", "table_query") or not result or \
+            if call["name"] not in ("read_file", "table_query", "run_python") or not result or \
                     result.startswith("status="):
                 continue
             try:
@@ -815,7 +926,7 @@ corrections: the passage of the result that is wrong, copied exactly, and what b
             out[name] = out.get(name, "") + "\n" + result
         return out
 
-    def _judge(self, args: dict, step: dict, turns: list, gathered: str) -> tuple[dict | None, str]:
+    def _judge(self, args: dict, step: dict, turns: list, gathered: str, programs=()) -> tuple[dict | None, str]:
         """(verdict, "") when it can be accepted, or (None, why not)."""
         try:
             args = validate(args, VERDICT_DECL["parameters"])
@@ -826,6 +937,14 @@ corrections: the passage of the result that is wrong, copied exactly, and what b
                    "evidence": []}
         refused = [r["result"] for t in turns if t["role"] == "tool" for r in t["results"]
                    if r["name"] == VERDICT_DECL["name"] and r["result"].startswith(_NOT_ACCEPTED)]
+        ran = {str((call.get("args") or {}).get("path") or "").replace("\\", "/").rsplit("/", 1)[-1].casefold()
+               for call, answer in self._answers(turns)
+               if call["name"] == "run_python" and not answer.startswith("status=")}
+        unrun = [f for f in programs if f.rsplit("/", 1)[-1].casefold() not in ran]
+        # Seen live: checkers passed programs, and rejected them, by reading alone, and were wrong both ways.
+        if unrun and (verdict["verdict"] == "pass" or not any("run_python" in r for r in refused)):
+            return None, (f"you have not run {', '.join(unrun)}. Call run_python with a line for each rule and example "
+                          f"in the task, such as total(2, 50) == 80, with what the task says it should give")
         shown = self._shown(step)
         work = "\n".join([step["result"], *shown.values()])
         if verdict["verdict"] == "fail":

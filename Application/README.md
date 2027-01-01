@@ -129,7 +129,7 @@ installed automatically.
   checks quoted evidence against fetched page text, reviews for gaps, and saves a cited report in
   `reports/`.
 - **Agent team**: choose the `team` agent (complex multi-step requests use it by themselves). A lead
-  splits the task into steps and gives each to the `analyst`, `general` or `researcher` agent. Code
+  splits the task into steps and gives each to the `analyst`, `coder`, `general` or `researcher` agent. Code
   checks each result, then a separate checker opens the files and works the figures out again. A pass
   counts only with a quote found in what the checker opened. Failed steps are sent back, then
   replanned; what cannot be completed is reported as not finished. It asks the AI more often than a

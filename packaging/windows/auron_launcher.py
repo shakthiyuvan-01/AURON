@@ -234,6 +234,24 @@ def _selftest(report_path: str) -> int:
             ok, hidden, code = False, False, repr(exc)
         failed += 0 if ok else 1
         lines.append(f"{'OK  ' if ok else 'FAIL'}  hidden child consoles (patched={hidden}, cmd exit={code})")
+    # A program an agent wrote is run by this exe, in a locked-down process (core/tasks/program.py).
+    try:
+        import tempfile
+        from pathlib import Path
+
+        from core.tasks import program
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "probe.py"
+            path.write_text("def double(n):\n    return n * 2\n", encoding="utf-8")
+            ran = program.run(path, "double(21) == 42")
+            kept_in = program.run(path, "import random\nrandom._os.listdir('.')")
+        ok = ran["output"].strip().endswith("42, as expected") and kept_in["status"] == "unavailable"
+        detail = f"{ran} {kept_in}"
+    except BaseException as exc:  # noqa: BLE001
+        ok, detail = False, repr(exc)
+    failed += 0 if ok else 1
+    lines.append("OK    a program runs, and only there" if ok else f"FAIL  running a program: {detail}")
     lines.append(f"version {_read_version(_app_dir())}")
     lines.append("RESULT " + ("PASS" if failed == 0 else f"FAIL ({failed})"))
     with open(report_path, "w", encoding="utf-8") as f:
