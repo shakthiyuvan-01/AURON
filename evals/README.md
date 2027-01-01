@@ -84,12 +84,19 @@ Each full run is 18 tasks, three tries each, with Qwen3 4B on 4 CPUs and 60 minu
 | [2](https://github.com/shakthiyuvan-01/AURON/actions/runs/52692755621) | Broken files sent back, impossible plan checks dropped | 8 of 54 (15%) | 1 of 9 |
 | [3](https://github.com/shakthiyuvan-01/AURON/actions/runs/52721970451) | PDFs readable, one step at a time with a local model | 9 of 54 (17%) | 1 of 10 |
 | [4](https://github.com/shakthiyuvan-01/AURON/actions/runs/52753341025) | A local model gets a small job whole before it is split up | 14 of 54 (26%) | 6 of 20 |
+| [5](https://github.com/shakthiyuvan-01/AURON/actions/runs/52895334371) | Figures need a source, a fail needs a correction that can be true | 19 of 54 (35%) | 10 of 29 |
+| [6](https://github.com/shakthiyuvan-01/AURON/actions/runs/52940975894) | Model stalls in the checker fixed in part | 21 of 54 (39%) | 9 of 30 |
+| [7](https://github.com/shakthiyuvan-01/AURON/actions/runs/52995288315) | Stalls fixed | 17 of 54 (31%) | 11 of 28 |
+| [8](https://github.com/shakthiyuvan-01/AURON/actions/runs/53089001297) | Table tools that compare and rank rows, disputes settled by two fresh readings | 31 of 54 (57%) | 9 of 40 |
 
-Run 4 finishes twice as many tasks, but its "done" is wrong more often: it was right 14 times out of 20.
+Run 4 finished more tasks than run 3, but its "done" is wrong more often: it was right 14 times out of 20.
 Run 3 is scored with the widened check, which changed one result; its log shows 8. The others are the same
 either way. In 13 of the 34 unfinished tries the saved files were right, but the team's checker did not
-accept them before it had to stop. All four runs are from before the background tasks were rewritten in
+accept them before it had to stop. Runs 1 to 4 are from before the background tasks were rewritten in
 [#83](https://github.com/shakthiyuvan-01/AURON/pull/83); the rules the team works by are the same.
+
+Runs 5 to 7 differ by no more than chance can explain. In run 8 the `planted-error` task got worse: a rejected
+file stayed in the folder and was taken for the work of the next plan. That is fixed since.
 
 The published results, with every run, are in [results/](results). `python evals/report.py` turns
 `results.jsonl` files into the tables, and with `--publish` it writes them here and in the main README.
