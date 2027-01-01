@@ -168,4 +168,4 @@ Measured on 2026-12-30 at commit `f38b8ef`, in [a public run](https://github.com
 
 AURON was created by **Yuvan** ([shakthiyuvan-01](https://github.com/shakthiyuvan-01)), a software and AI developer from Kothagudem, Telangana.
 
-AURON's code is licensed under [Apache 2.0](LICENSE): free to use, change and share, also commercially, as long as the licence and credits stay with it. The window uses PyQt6, which is GPL-3.0, so [the installed app follows the GPL as a whole](NOTICE.md#the-installed-app). AURON grew from projects by FatihMakes and titechprabhasolutions, whose code has since been replaced. [NOTICE.md](NOTICE.md) credits everyone.
+AURON's code is licensed under [Apache 2.0](LICENSE): free to use, change and share, also commercially, as long as the licence and credits stay with it. The installed app also contains PyQt6 and a few other GPL-3.0 packages, so [the app as a whole follows the GPL](NOTICE.md#the-installed-app): you may sell it, but you have to share its source. AURON grew from projects by FatihMakes and titechprabhasolutions, whose code has since been replaced. [NOTICE.md](NOTICE.md) credits everyone.
