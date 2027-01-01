@@ -116,9 +116,9 @@ def team(tmp_path):
         engines.append(eng)
         return eng
 
-    def run(model, task="Total the sales and write a report.", **kw):
+    def run(model, task="Total the sales and write a report.", files=(), **kw):
         eng = make(model)
-        tid = eng.start(task, agent="team", files=[source], **kw)["id"]
+        tid = eng.start(task, agent="team", files=[source, *files], **kw)["id"]
         return eng, wait_for(eng, tid)
 
     run.make, run.source = make, source
@@ -423,6 +423,70 @@ def test_a_checker_cannot_pass_a_program_it_did_not_run(team):
     _, task = team(Model([step("code", "coder")], work, check=check))
     assert task["status"] == "done", task["error"]
     assert "you have not run files/price.py" in heard[0]
+
+
+LINES = "price(1) == 1\nprice(49) == 49\nprice(50) == 40\nprice(100) == 80"
+UPLOAD = PRICE.replace(">= 50", "> 50")
+
+
+def rejects(heard, lines=LINES, by_call=True):
+    def check(turns):
+        if len(turns) == 1:
+            return use(("run_python", {"path": "files/price.py", "code": lines}))
+        heard.append(results(turns)[-1] if turns[-1]["role"] == "tool" else turns[-1]["text"])
+        return verdict("fail", corrections=[("n >= 50", "n > 50")]) if by_call else say("fail: it is wrong")
+    return check
+
+
+def saves(program):
+    return lambda sid, turns, attempt: say("Saved price.py.") if len(turns) > 1 else \
+        use(("write_file", {"path": "price.py", "content": program}), ("run_python", {"path": "price.py", "code": LINES}))
+
+
+@pytest.mark.parametrize("by_call", [True, False])
+def test_a_checker_cannot_reject_a_program_that_gave_everything_it_expected(team, by_call):
+    """Seen in ten recorded checks of a program that was right."""
+    heard = []
+    _, task = team(Model([step("code", "coder")], saves(PRICE), check=rejects(heard, by_call=by_call)))
+    done = steps_of(task)["code"]
+    assert task["status"] == "done" and done["attempt"] == 1
+    assert "Every call you ran" in heard[1] and "4 calls" in done["verdict"]["reason"]
+
+
+@pytest.mark.parametrize("lines", [LINES.replace("== 80", "== 90"), LINES[:len("price(1) == 1")], LINES + "\nprice('a') == 1"])
+def test_it_can_when_a_call_gave_something_else_or_few_were_tried(team, lines):
+    heard = []
+    _, task = team(Model([step("code", "coder")], saves(PRICE), check=rejects(heard, lines)))
+    assert steps_of(task)["code"]["attempt"] > 1 and not any("Every call you ran" in h for h in heard)
+
+
+@pytest.mark.parametrize("reader, attempts", [("80 * 1 is 80.\nANSWER: 80.00", 1), ("ANSWER: 90", 2), ("I do not know.", 2)])
+def test_a_value_the_checker_got_wrong_is_worked_out_by_a_second_reader(team, reader, attempts):
+    """Seen live: 49 * 2 less 10% is 88.2, and the checker rejected the program for not giving 79.2."""
+    asked = []
+
+    class Reader(Model):
+        def __call__(self, system, turns, decls):
+            if "[PHASE: REWORK]" in system:
+                asked.append(turns[0]["text"])
+                return say(reader)
+            return super().__call__(system, turns, decls)
+    _, task = team(Reader([step("code", "coder")], saves(PRICE), check=rejects([], LINES.replace("== 80", "== 90"))))
+    assert (steps_of(task)["code"]["attempt"] > 1) == (attempts > 1)
+    assert "price(100)" in asked[0] and "80" not in asked[0].split("[THE CALL]")[1] and "90" not in asked[0].split("[THE CALL]")[1]
+
+
+@pytest.mark.parametrize("saved, lines, held", [
+    (PRICE, LINES, True), (UPLOAD, LINES.replace("price(50) == 40", "price(50) == 50"), False)])
+def test_a_program_that_does_what_the_users_original_did_is_not_held_up(team, tmp_path, saved, lines, held):
+    """Seen in three recorded checks: agent and checker both took the bug for the wish."""
+    original = tmp_path / "price.py"
+    original.write_text(UPLOAD, encoding="utf-8")
+    heard = []
+    _, task = team(Model([step("code", "coder")], saves(saved), check=rejects(heard, lines)),
+                   task="price.py is wrong at 50. Correct it.", files=[str(original)])
+    assert any("Every call you ran" in h for h in heard) == held
+    assert ("price(50)  gave  50" in heard[0]) == held == ("the mistake is still there" not in heard[0])
 
 
 def test_a_program_left_in_the_answer_is_saved(team):
