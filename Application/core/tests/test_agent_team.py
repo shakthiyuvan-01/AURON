@@ -360,7 +360,7 @@ def test_a_retry_that_forgets_to_save_the_file_is_reminded(team):
 
 
 def test_a_program_that_cannot_run_is_sent_back_even_if_the_checker_would_pass_it(team):
-    broken, good = 'def f():\n    """Half open."\n', 'def f():\n    """Closed."""\n'
+    broken, good = "def f(:\n    return 1\n", "def f():\n    return 1\n"
     told = []
 
     def work(sid, turns, attempt):
@@ -370,11 +370,94 @@ def test_a_program_that_cannot_run_is_sent_back_even_if_the_checker_would_pass_i
         return say("Saved f.py.")
 
     def careless(turns):
-        return use(("read_file", {"path": "files/f.py"})) if len(turns) == 1 else verdict("pass", ["def f():"])
+        return use(("run_python", {"path": "files/f.py", "code": "f()"})) if len(turns) == 1 else \
+            verdict("pass", ["def f():"])
     _, task = team(Model([step("code", "general")], work, check=careless))
     assert task["status"] == "done", task["error"]
     assert steps_of(task)["code"]["attempt"] == 2
     assert "f.py is not valid Python" in told[0] and "problem" not in told[-1]
+
+
+PRICE = "def price(n):\n    return n * 0.8 if n >= 50 else n\n"
+
+
+def runs_it(turns):
+    if len(turns) == 1:
+        return use(("run_python", {"path": "files/price.py", "code": "price(50)"}))
+    return verdict("pass", ["price(50)  gives  40.0"])
+
+
+def test_an_agent_has_to_run_its_program_and_can_still_correct_it(team):
+    wrong = PRICE.replace(">=", ">")
+    asked = []
+
+    def work(sid, turns, attempt):
+        said = turns[-1]["text"] if turns[-1]["role"] == "user" else ""
+        if len(turns) == 1:
+            return use(("write_file", {"path": "price.py", "content": wrong}))
+        if "has not been run" in said:
+            asked.append(said)
+            return use(("run_python", {"path": "files/price.py", "code": "price(50)"}))
+        if turns[-1]["role"] == "tool" and "gives  50" in results(turns)[-1]:
+            return use(("write_file", {"path": "price.py", "content": PRICE}))
+        return say("Saved price.py.")
+    _, task = team(Model([step("code", "coder")], work, check=runs_it))
+    assert task["status"] == "done", task["error"]
+    assert steps_of(task)["code"]["attempt"] == 1
+    assert len(asked) == 1                             # code ran it again after it was changed
+
+
+def test_a_checker_cannot_pass_a_program_it_did_not_run(team):
+    heard = []
+
+    def work(sid, turns, attempt):
+        return say("Saved price.py.") if len(turns) > 1 else \
+            use(("write_file", {"path": "price.py", "content": PRICE}), ("run_python", {"path": "price.py", "code": "price(1)"}))
+
+    def check(turns):
+        assert "[RUN THESE FIRST]\nfiles/price.py" in turns[0]["text"]
+        if len(turns) == 1:
+            return verdict("pass", ["def price(n):"])
+        heard.append(results(turns)[-1])
+        return runs_it(turns[:1]) if len(turns) == 3 else runs_it(turns)
+    _, task = team(Model([step("code", "coder")], work, check=check))
+    assert task["status"] == "done", task["error"]
+    assert "you have not run files/price.py" in heard[0]
+
+
+def test_a_program_left_in_the_answer_is_saved(team):
+    def work(sid, turns, attempt):
+        if len(turns) == 1:
+            return say(f"Here it is:\n```python\n{PRICE}```\nDone.")
+        if "has not been run" in turns[-1].get("text", ""):
+            return use(("run_python", {"path": "price.py", "code": "price(50)"}))
+        return say("Saved price.py.")
+    eng, task = team(Model([step("code", "coder", checks=[{"kind": "file_exists", "path": "price.py"}])], work,
+                           check=runs_it), task="Write price.py.")
+    assert task["status"] == "done", task["error"]
+    assert (eng.store.workdir(task["id"]) / "files" / "price.py").read_text(encoding="utf-8") == PRICE
+
+
+def test_a_correction_left_in_the_answer_is_saved_and_tried(team):
+    line = {"path": "price.py", "code": "price(50) == 40"}
+
+    def work(sid, turns, attempt):
+        if len(turns) == 1:
+            return use(("write_file", {"path": "price.py", "content": PRICE.replace(">=", ">")}), ("run_python", line))
+        if len(turns) == 3:
+            return say(f"It has to be:\n```python\n{PRICE}```")
+        assert "price(50)  gives  40.0, as expected" in results(turns)[-1]
+        return say("Saved price.py.")
+    eng, task = team(Model([step("code", "coder", checks=[{"kind": "file_exists", "path": "price.py"}])], work,
+                           check=runs_it), task="Write price.py.")
+    assert task["status"] == "done", task["error"]
+    assert (eng.store.workdir(task["id"]) / "files" / "price.py").read_text(encoding="utf-8") == PRICE
+
+
+def test_a_program_that_stops_when_it_is_loaded_is_sent_back(tmp_path):
+    (tmp_path / "files").mkdir()
+    (tmp_path / "files" / "a.py").write_text("total = 1 / 0\n", encoding="utf-8")
+    assert "ZeroDivisionError" in failed_checks({"files": ["files/a.py"]}, tmp_path)[0]
 
 
 def test_an_agent_is_not_told_to_break_bad_news_to_the_user(team):

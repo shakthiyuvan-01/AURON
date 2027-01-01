@@ -75,6 +75,9 @@ can run it yourself with a local model and no API key.
 | A passage the checker calls wrong is compared with its correction in two fresh readings of the data, which are not told whose text is whose. It is cleared only if it holds up in both, with the two texts in either order. Work with nothing else against it then passes. | In recorded runs the checker rejected right work for its wording, or because it misread a figure. |
 | The checker is shown every file a step saved, and must open the ones too long to show. | A sum can be right and the file wrong. |
 | A saved `.py` or `.json` file that does not parse is sent back. | A checker reads past a missing quote. |
+| A Python program must have been run by the agent that wrote it since it was last saved, and by the checker before it can pass. One that stops with an error as soon as it is loaded is sent back. When the agent saves it again, code repeats the last run. | In a recorded benchmark every one of nine programs was wrong. Agents and checkers had only read them. |
+| Each call is written with what the task says it should give: `total(2, 50) == 80`. | Shown only `90.0`, a small model called it right. |
+| Docstring quotes and line breaks that went wrong in a tool call are mended, if the program then parses. A program the agent wrote in its answer and not in the file is saved. | Small models lose count of the quotes they have to escape. |
 | A file that never passed a check is moved to `rejected/` before a new plan is made. | The wrong report of a dropped step once stood in for the work of the next one. |
 | No step can change a file that belongs to a finished or running step. | Checked work stays as it was checked. |
 | A summary with a figure that is in none of the checked results is rejected. | Models slip when they rewrite. |
@@ -92,9 +95,10 @@ Each agent is a Markdown file in `Application/agents/`: a short header, then ins
 |---|---|---|
 | `team` | Plans, replans and writes the final answer | None while planning |
 | `analyst` | Works from your files | Read, query tables, calculate, notes, save |
+| `coder` | Writes and corrects Python programs, and runs them | Read, save, run Python, calculate, notes |
 | `general` | Drafts, organises, prepares files | Web, read, calculate, notes, save |
 | `researcher` | Reads sources on the web | Web, files |
-| `verifier` | Checks the others | Read, query tables, calculate. It cannot write. |
+| `verifier` | Checks the others | Read, query tables, calculate, run Python. It cannot write. |
 
 To add a specialist, add a file like this. The lead sees its description and starts using it.
 
@@ -124,6 +128,19 @@ approval themselves, on screen (`core/assistant/live_tools.py`).
 A tool that does not state its risk counts as `act`. Background agents have no way to give approval, so
 they cannot control the computer, send messages or run commands, whatever a web page or file tells them.
 
+## Running the programs it writes
+
+`run_python` is marked `read`, so it runs without asking, and the program gets nothing it could do harm with:
+
+- a process and an empty folder of its own, without your environment or keys;
+- only modules that compute, such as `re`, `math`, `json` and `datetime`. Files, the network, other programs
+  and installed packages are refused. An audit hook in Python refuses them again at the moment of use;
+- 10 seconds, 400 MB of memory and 20,000 characters of output.
+
+The limits are set inside Python, not by the operating system. They stop what a program does through Python, not
+one that exploits a flaw in Python itself. A program that needs files or packages cannot be tried this way. The
+agent and the checker are told so, and that alone does not count against it: such a program is only read.
+
 ## After a restart
 
 The plan, each step's state and every agent's conversation are saved as they change. If AURON closes
@@ -136,6 +153,7 @@ and then continues.
 |---|---|
 | `core/tasks/orchestrator.py` | The team: plan, do, check, repair, report |
 | `core/tasks/plan.py` | Plan validation and the checks code runs |
+| `core/tasks/program.py`, `program_child.py` | Running a program an agent wrote, in a locked-down process |
 | `core/tasks/evidence.py` | Where a figure came from, and which objections can be true |
 | `core/tasks/engine.py` | Scheduling, budgets, saving and resuming, for every background task |
 | `core/tasks/tools.py`, `core/tasks/data.py` | The agents' tools, and exact arithmetic on tables |

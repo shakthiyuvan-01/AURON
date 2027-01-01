@@ -88,6 +88,15 @@ def syntax_fault(path: Path) -> str:
     return ""
 
 
+def defined_names(text: str) -> set[str]:
+    """The functions and classes a Python program defines; empty when it does not parse."""
+    try:
+        return {n.name for n in ast.parse(text).body
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return set()
+
+
 def real_newlines(text: str) -> str:
     """Text whose line breaks a model wrote as the two characters \\ and n, put right.
     Small models do that in tool calls. Text that has real line breaks is left alone,
@@ -95,6 +104,60 @@ def real_newlines(text: str) -> str:
     if "\n" in text or "\\n" not in text or re.search(r"\b[A-Za-z]:\\", text):
         return text
     return text.replace("\\r", "").replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"')
+
+
+def _closed_quotes(text: str) -> str:
+    """Docstrings closed with the quotes they were opened with. Small models write
+    \"""Prices for the shop.\" in a tool call, where every quote has to be escaped."""
+    lines, n = text.split("\n"), 0
+    while n < len(lines):
+        start = re.match(r"""(\s*)(\"{3}|\'{3}|\"(?!\")|\'(?!\'))(.*)""", lines[n])
+        if not start:
+            n += 1
+            continue
+        mark = start[2][0]
+        rest = start[3].rstrip()
+        if len(start[2]) == 1 and mark in rest:        # an ordinary string
+            n += 1
+            continue
+        lines[n] = f"{start[1]}{mark * 3}{start[3]}"
+        end, body = n, rest
+        while mark * 3 not in body and not body.endswith(mark) and end + 1 < len(lines):
+            end += 1
+            body = lines[end].rstrip()
+        if mark * 3 not in body and body.endswith(mark):
+            lines[end] = lines[end].rstrip().rstrip(mark) + mark * 3
+        n = end + 1
+    return "\n".join(lines)
+
+
+def mended_program(text: str) -> str:
+    """A Python program whose line breaks or docstring quotes a model got wrong, put right.
+    Only what then parses counts: otherwise the text comes back as it was."""
+    breaks = text.replace("\\r", "").replace("\\n", "\n").replace('\\"', '"')
+    for candidate in (text, real_newlines(text), _closed_quotes(text), breaks, _closed_quotes(breaks),
+                      _opening_closed(breaks)):
+        try:
+            tree = ast.parse(candidate)
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            continue
+        only = tree.body[0] if len(tree.body) == 1 else None
+        if isinstance(only, ast.Expr) and isinstance(only.value, ast.Constant) and isinstance(only.value.value, str):
+            inside = mended_program(only.value.value)      # the whole program, put in quotes
+            for program in (inside, _opening_closed(breaks)):
+                if defined_names(program):
+                    return program
+        return candidate
+    return text
+
+
+def _opening_closed(text: str) -> str:
+    """The same for a docstring on the first line that runs on into the program."""
+    match = re.match(r"""\s*("{3}|'{3})\s*([^\n"']+)\n(?=\s*(?:def|class|import|from|@)\b)""", text)
+    if not match:
+        return text
+    rest = text[match.end():].rstrip()
+    return f"{match[1]}{match[2].strip()}{match[1]}\n{rest.removesuffix(match[1]).rstrip()}\n"
 
 
 def read_part(path: Path, offset: int = 0) -> str:

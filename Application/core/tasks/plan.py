@@ -15,7 +15,7 @@ import json
 import re
 from pathlib import Path
 
-from core.tasks import data
+from core.tasks import data, program
 
 MAX_STEPS = 6
 MAX_CHECKS = 6
@@ -197,6 +197,8 @@ def failed_checks(step: dict, workdir: Path) -> list[str]:
             out.append(f"{path} was written but is no longer there")
         elif fault := data.syntax_fault(Path(workdir) / path):
             out.append(f"{fault}. Save it again, corrected.")
+        elif path.lower().endswith(".py") and (fault := program.fault(Path(workdir) / path)):
+            out.append(f"{fault}. Correct it and save it again.")
     for check in step.get("checks") or []:
         try:
             problem = _run_check(check, step, Path(workdir))
