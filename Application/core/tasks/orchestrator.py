@@ -72,8 +72,7 @@ _MIN_QUOTE = 4
 _SETTLED = 3                  # disputed passages that are read a second time in one check
 _TALK = 600                   # characters kept of what a checker says instead of giving its verdict
 _SHOWN = 8_000                # characters of a saved file shown to its checker
-# Seen live: a local model wrote about a failed example for 15 minutes. This leaves room for a program of 150 lines.
-_AFTER_A_RUN = 2000
+_AFTER_A_RUN = 700            # tokens a local model gets to answer a run, besides room for the program itself
 _TRIES = 3                    # how often an agent is sent back to a program before its attempt ends
 _UNTRIED = ("{} has not been run since it was saved. Call run_python with its path and code: one line for every rule "
             "and example in the task, such as total(2, 50) == 80, with what the task says it should give. Correct "
@@ -563,7 +562,9 @@ file names in it. Someone else will check it against the files and sources.""",
                                 "result": self._use_tool(step, tools, call, seen)})
             turn = {"role": "tool", "results": results}
             if any(c["name"] == "run_python" for c in calls):
-                turn["local_limit"] = _AFTER_A_RUN
+                # Seen live: a local model wrote about a failed example for 15 minutes.
+                turn["local_limit"] = _AFTER_A_RUN + sum(
+                    len(text) for name, text in self._shown(self._step(step["id"])).items() if name.endswith(".py")) // 2
             turns.append(turn)
             self.store.save_turns(self.tid, turns, key)
 

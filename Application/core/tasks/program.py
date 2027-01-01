@@ -63,6 +63,10 @@ def _run(sources: str, name: str, code: str) -> tuple:
 
 
 def _start(request: dict) -> dict:
+    try:
+        import psutil  # noqa: F401
+    except ImportError:            # without it nothing would limit the memory
+        return {"status": "unavailable", "error": "psutil is not installed", "output": ""}
     with tempfile.TemporaryDirectory(prefix="auron-program-", ignore_cleanup_errors=True) as folder:
         (Path(folder) / "request.json").write_text(json.dumps(request), encoding="utf-8")
         # Python on Windows cannot start without SYSTEMROOT.
