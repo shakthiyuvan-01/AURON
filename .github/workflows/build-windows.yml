@@ -1,6 +1,6 @@
 # Builds AURON.exe (PyInstaller) and AURON-Setup.exe (Inno Setup) on Windows.
 #
-# - Every push to main: build, self-test, upload a workflow artifact, and
+# - Every push to main: run the tests (tests.yml) and stop if one fails, then build, self-test, upload a workflow artifact, and
 #   publish the GitHub Release "build-N" (marked latest) with AURON-Setup.exe,
 #   AURON-portable.zip, SHA256SUMS.txt and version.json. The install site links to
 #   releases/latest/download/AURON-Setup.exe and the auto-updater reads
@@ -33,7 +33,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  tests:
+    name: Before the build
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tests.yml
+    with:
+      systems: '["Windows"]'
+
   build:
+    needs: tests
     runs-on: windows-2025
     timeout-minutes: 150
     env:

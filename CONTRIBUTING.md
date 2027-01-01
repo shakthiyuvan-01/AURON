@@ -41,7 +41,7 @@ After editing `Application/requirements.txt`, run `python packaging/update_lock.
 
 ## Send it
 
-Open a pull request against `main`. Say what was wrong, what you changed, and how you checked it, including what you could not check. The tests run on Windows by themselves. A merge to `main` publishes a new build that installed copies pick up, so `main` must always work.
+Open a pull request against `main`. Say what was wrong, what you changed, and how you checked it, including what you could not check. The tests run on Windows and macOS by themselves. A merge to `main` publishes a new build that installed copies pick up, unless a test fails on Windows, so `main` must always work.
 
 ## Licence of your work
 
