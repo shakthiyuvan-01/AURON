@@ -90,6 +90,7 @@ Each full run is 18 tasks, three tries each, with Qwen3 4B on 4 CPUs and 60 minu
 | [8](https://github.com/shakthiyuvan-01/AURON/actions/runs/53089001297) | Table tools that compare and rank rows, disputes settled by two fresh readings | 31 of 54 (57%) | 9 of 40 |
 | [9](https://github.com/shakthiyuvan-01/AURON/actions/runs/53129295458) | Programs are run before they pass, a coding agent, rejected files set aside | 36 of 54 (67%) | 5 of 41 |
 | [10](https://github.com/shakthiyuvan-01/AURON/actions/runs/53138802602) | Same, and the agent sees which lines a wrong result went through | 37 of 54 (69%) | 5 of 42 |
+| [11](https://github.com/shakthiyuvan-01/AURON/actions/runs/53171861214) | A program that gave everything its checker expected cannot be rejected without a call that fails | 40 of 54 (74%) | 2 of 42 |
 
 Run 4 finished more tasks than run 3, but its "done" is wrong more often: it was right 14 times out of 20.
 Run 3 is scored with the widened check, which changed one result; its log shows 8. The others are the same
@@ -102,6 +103,10 @@ file stayed in the folder and was taken for the work of the next plan. That is f
 
 Runs 9 and 10 differ by no more than chance can explain. Coding is still the weak spot: 1 of 9 tries passed in
 run 9 and 2 of 9 in run 10. `expense-audit` and `action-items` passed in neither.
+
+In run 11 `action-items` passed all three tries, and `find-the-mismatch` none. Coding passed 3 of 9. One of those
+done was a wrong program: its value and the checker's were both wrong, and its own looked more likely. That is
+fixed since.
 
 The published results, with every run, are in [results/](results). `python evals/report.py` turns
 `results.jsonl` files into the tables, and with `--publish` it writes them here and in the main README.

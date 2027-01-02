@@ -9,8 +9,11 @@ Python. It would not stop one that exploits a flaw in Python itself.
 """
 from __future__ import annotations
 
+import ast
 import json
+import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,6 +29,9 @@ MAX_MEMORY = 400 * 1024 * 1024
 _CHILD = Path(__file__).with_name("program_child.py")
 _SHOWN = 4000
 UNEXPECTED = "NOT the expected"     # what program_child.py prints
+UNCHANGED = "gives exactly the same for each of these lines"
+_GIVES = re.compile(r"^(?P<call>\S.*?)  (?:gives  (?P<value>.*?)(?P<how>, as expected|, NOT the expected .*)?|(?P<error>fails: .*))$",
+                    re.M)
 
 
 def _memory(process) -> int:
@@ -125,3 +131,35 @@ def report(path: Path, code: str) -> str:
     if result["error"] and result["error"] not in output:
         output = f"{output}\n{result['error']}".strip()
     return f"{name} was run.\n{output or 'It printed nothing. Pass code that calls it, to see what it gives.'}"
+
+
+def outcomes(text: str) -> dict[str, tuple[str, bool | None]]:
+    """What each line of a run gave, and whether that was expected; None when nothing was."""
+    return {m["call"]: (m["value"] or m["error"], False if m["error"] or UNEXPECTED in (m["how"] or "") else
+                        True if m["how"] else None) for m in _GIVES.finditer(text)}
+
+
+def against(original: Path, path: Path, code: str) -> str:
+    """What the user's own version of a program gives for the same lines.
+
+    Seen live: a checker ran the corrected program, read the original, and rejected the
+    correction for the mistake in the original. Others passed a correction that changed nothing."""
+    new, old = (outcomes(run(p, code)["output"]) for p in (path, original))
+    new = {call: value for call, (value, _) in new.items() if "(" in call}
+    if not new or not old:
+        return ""
+    other = [f"{call}  gave  {old[call][0]}" for call, value in new.items() if call in old and old[call][0] != value]
+    if not other:
+        return (f"\nThe user's original {original.name} {UNCHANGED}. If the task asks for other results, the "
+                f"mistake is still there.")
+    return f"\nThe user's original {original.name}, before it was changed: " + "; ".join(other[:3])[:600]
+
+
+def same_value(one: str, other: str) -> bool:
+    """Whether two values written as in Python are equal: 18 and 18.00 are."""
+    try:
+        a, b = ast.literal_eval(one.strip()), ast.literal_eval(other.strip())
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        return one.strip() == other.strip()
+    numbers = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (a, b))
+    return math.isclose(a, b) if numbers else type(a) is type(b) and a == b

@@ -162,3 +162,15 @@ def test_quotes_and_line_breaks_a_model_got_wrong_are_put_right(broken):
 def test_a_program_that_is_right_or_beyond_repair_is_left_alone():
     for text in ('print("a\\nb")\n', 'x = "say \\"no\\""\n', "def broken(:\n"):
         assert data.mended_program(text) == text
+
+
+def test_values_are_compared_as_python_compares_them():
+    assert program.same_value("18.00", "18") and program.same_value("{'a': 1}", "{\"a\": 1}")
+    assert not program.same_value("True", "1") and not program.same_value("'18'", "18")
+    assert not program.same_value("about 18", "18") and not program.same_value("[1]", "(1,)")
+
+
+def test_what_each_call_gave_can_be_read_back(run):
+    output = run("def half(n):\n    return n / 2\n", "half(4) == 2\nhalf(5) == 2\nhalf(6)\nhalf('a') == 1")["output"]
+    assert {k: v[1] for k, v in program.outcomes(output).items()} == \
+        {"half(4)": True, "half(5)": False, "half(6)": None, "half('a') == 1": False}

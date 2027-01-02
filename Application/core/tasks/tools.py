@@ -259,7 +259,12 @@ class TaskTools:
             raise ValueError(f"{path.name} is not a Python program")
         if fault := data.syntax_fault(path):
             raise ValueError(fault)
-        said = program.report(path, data.mended_program(str(args.get("code") or "")))
+        code = data.mended_program(str(args.get("code") or ""))
+        said = program.report(path, code)
+        root = self.workdir.resolve()
+        original = root / "inputs" / path.name
+        if code and path.parent == root / "files" and original.is_file():
+            said += program.against(original, path, code)
         # Without this a small model explains the mistake at length, and may never correct it.
         return outcome.untrusted("program", said) + (_CORRECT_IT if program.UNEXPECTED in said else "")
 
