@@ -264,32 +264,35 @@ class LoopWatch:
         self.thread_id: int | None = None
         self._last_beat = self._last_check = 0.0
         self._reported = False
+        self._lock = threading.Lock()      # a freeze is logged before its end is
 
     def beat(self) -> None:
-        now = time.monotonic()
-        if self._reported:
-            log_event("freeze", "the assistant is responding again", "warning",
-                      seconds=round(now - self._last_beat, 1))
-            self._reported = False
-        self.thread_id = threading.get_ident()
-        self._last_beat = now
+        with self._lock:
+            now = time.monotonic()
+            if self._reported:
+                log_event("freeze", "the assistant is responding again", "warning",
+                          seconds=round(now - self._last_beat, 1))
+                self._reported = False
+            self.thread_id = threading.get_ident()
+            self._last_beat = now
 
     def check(self) -> bool:
         """True when a new freeze was found."""
-        now = time.monotonic()
-        slept = self._last_check and now - self._last_check > self.limit
-        self._last_check = now
-        if slept:
-            self._last_beat = now       # the computer was asleep, not AURON stuck
-        if self.thread_id is None or self._reported or now - self._last_beat < self.limit:
-            return False
-        self._reported = True
-        frame = sys._current_frames().get(self.thread_id)
-        stack = traceback.extract_stack(frame)[-6:] if frame else []
-        log_event("freeze", "the assistant stopped responding", "error",
-                  where=" < ".join(f"{Path(f.filename).name}:{f.lineno} {f.name}"
-                                   for f in reversed(stack)))
-        return True
+        with self._lock:
+            now = time.monotonic()
+            slept = self._last_check and now - self._last_check > self.limit
+            self._last_check = now
+            if slept:
+                self._last_beat = now       # the computer was asleep, not AURON stuck
+            if self.thread_id is None or self._reported or now - self._last_beat < self.limit:
+                return False
+            self._reported = True
+            frame = sys._current_frames().get(self.thread_id)
+            stack = traceback.extract_stack(frame)[-6:] if frame else []
+            log_event("freeze", "the assistant stopped responding", "error",
+                      where=" < ".join(f"{Path(f.filename).name}:{f.lineno} {f.name}"
+                                       for f in reversed(stack)))
+            return True
 
 
 loop_watch = LoopWatch()
