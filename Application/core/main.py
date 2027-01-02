@@ -1078,6 +1078,10 @@ def _install_crash_guards() -> None:
 
 
 def main():
+    if "--version" in sys.argv[1:]:
+        from core import updater
+        print(f"AURON {updater.installed_label()}")
+        return
     _install_crash_guards()
     telemetry.start()
     from core import lifecycle

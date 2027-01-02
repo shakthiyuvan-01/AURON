@@ -7,7 +7,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 import assistant_kit
-from core import companion, main, tts, vision
+from core import companion, main, tts, updater, vision
 from core.assistant import background, context, listening
 
 
@@ -548,6 +548,17 @@ def test_main_says_why_nothing_answers(program, monkeypatch):
 def test_a_second_auron_shows_the_first(program):
     program.instance.acquire = lambda: False
     main.main()
+    assert program.log == []
+
+
+def test_version_flag_prints_the_installed_build_and_opens_nothing(program, monkeypatch, tmp_path, capsys):
+    build = tmp_path / "version.json"
+    build.write_text('{"version": "1.0.987", "commit": "abc1234"}', encoding="utf-8")
+    monkeypatch.setattr(updater, "STATE_FILE", tmp_path / "never_updated.json")
+    monkeypatch.setattr(updater, "APP_VERSION_FILE", build)
+    monkeypatch.setattr(sys, "argv", ["main.py", "--version"])
+    main.main()
+    assert capsys.readouterr().out == "AURON v1.0.987\n"
     assert program.log == []
 
 
