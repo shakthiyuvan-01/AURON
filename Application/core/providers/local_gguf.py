@@ -11,6 +11,7 @@ from pathlib import Path
 import requests
 
 from .base import Provider
+from .streaming import post_chat
 
 
 class LocalGGUFProvider(Provider):
@@ -105,22 +106,23 @@ class LocalGGUFProvider(Provider):
         return content.strip()
 
     def chat_with_tools(self, messages, tools, model=None, max_tokens=2000,
-                        temperature=0.25):
+                        temperature=0.25, on_text=None):
         """Use llama.cpp's OpenAI-compatible function-calling endpoint."""
         if not self.available():
             raise RuntimeError("Local llama-server is not ready on the configured endpoint")
-        response = requests.post(
+        message = post_chat(
             f"{self.base_url}/v1/chat/completions",
-            json={"model": model or self.default_model, "messages": messages,
-                  "tools": tools, "tool_choice": "auto", "max_tokens": max_tokens,
-                  "temperature": temperature},
-            timeout=180,
+            {"model": model or self.default_model, "messages": messages,
+             "tools": tools, "tool_choice": "auto", "max_tokens": max_tokens,
+             "temperature": temperature},
+            on_text, timeout=180,
         )
-        response.raise_for_status()
-        choices = response.json().get("choices") or []
-        if not choices:
-            raise ValueError("llama-server returned no chat choices")
-        message = choices[0].get("message") or {}
+        if not isinstance(message, dict):
+            message.raise_for_status()
+            choices = message.json().get("choices") or []
+            if not choices:
+                raise ValueError("llama-server returned no chat choices")
+            message = choices[0].get("message") or {}
         if not message.get("content") and not message.get("tool_calls"):
             raise ValueError("Local GGUF model returned neither text nor tool calls")
         return message

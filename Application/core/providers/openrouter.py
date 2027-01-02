@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import os
-import requests
 
 from .base import Provider
+from .streaming import post_chat
 
 
 class OpenRouterProvider(Provider):
@@ -22,7 +22,7 @@ class OpenRouterProvider(Provider):
         )
 
     def _chat_complete(self, messages, model=None, max_tokens=1500,
-                       temperature=0.4, tools=None):
+                       temperature=0.4, tools=None, on_text=None):
         key = os.getenv("OPENROUTER_API_KEY", "").strip()
         selected_model = (model or "").strip()
         if not selected_model or selected_model.startswith(("gemini-", "gpt-", "o1", "o3")):
@@ -50,17 +50,18 @@ class OpenRouterProvider(Provider):
         if tools:
             body["tools"] = tools
             body["tool_choice"] = "auto"
-        response = requests.post(
-            f"{base_url}/chat/completions",
+        response = post_chat(
+            f"{base_url}/chat/completions", body, on_text,
             headers={
                 "Authorization": f"Bearer {key}",
                 "Content-Type": "application/json",
                 "HTTP-Referer": "http://localhost",
                 "X-Title": "AURON",
             },
-            json=body,
             timeout=45,
         )
+        if isinstance(response, dict):
+            return response
         response.raise_for_status()
         choices = response.json().get("choices") or []
         if not choices:
@@ -68,10 +69,10 @@ class OpenRouterProvider(Provider):
         return choices[0].get("message") or {}
 
     def chat_with_tools(self, messages, tools, model=None, max_tokens=2000,
-                        temperature=0.4):
+                        temperature=0.4, on_text=None):
         return self._chat_complete(
             messages, model=model, max_tokens=max_tokens,
-            temperature=temperature, tools=tools,
+            temperature=temperature, tools=tools, on_text=on_text,
         )
 
     def chat(self, messages, model=None, max_tokens=1500, temperature=0.4):

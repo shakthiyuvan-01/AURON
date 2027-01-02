@@ -1,8 +1,8 @@
 """Xkiro OpenAI-compatible chat provider used after Gemini."""
 import os
-import requests
 
 from .base import Provider
+from .streaming import post_chat
 
 DEFAULT_BASE_URL = "https://api.xkiro.com/v1"
 # Free-tier, tool-capable model on Xkiro (see GET /v1/models).
@@ -17,14 +17,15 @@ def _base_url() -> str:
     return url or DEFAULT_BASE_URL
 
 
-def _post(payload: dict, key: str, timeout: int) -> dict:
+def _post(payload: dict, key: str, timeout: int, on_text=None) -> dict:
     """POST a chat completion and raise a readable error on failure."""
-    response = requests.post(
-        f"{_base_url()}/chat/completions",
+    response = post_chat(
+        f"{_base_url()}/chat/completions", payload, on_text,
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-        json=payload,
         timeout=timeout,
     )
+    if isinstance(response, dict):
+        return {"choices": [{"message": response}]}
     if not response.ok:
         try:
             detail = response.json().get("error", {}).get("message", "")
@@ -67,7 +68,7 @@ class XkiroProvider(Provider):
         return content.strip()
 
     def chat_with_tools(self, messages, tools, model=None, max_tokens=2000,
-                        temperature=0.4):
+                        temperature=0.4, on_text=None):
         """Send OpenAI-compatible function tools to Xkiro and return its response."""
         key = os.getenv("XKIRO_API_KEY", "").strip()
         if not key:
@@ -81,7 +82,7 @@ class XkiroProvider(Provider):
                 "max_tokens": max_tokens,
                 "temperature": temperature,
             },
-            key, timeout=45,
+            key, timeout=45, on_text=on_text,
         )
         choices = data.get("choices") or []
         if not choices:

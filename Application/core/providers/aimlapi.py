@@ -3,9 +3,8 @@ from __future__ import annotations
 
 import os
 
-import requests
-
 from .base import Provider
+from .streaming import post_chat
 
 
 class AimlapiProvider(Provider):
@@ -19,7 +18,7 @@ class AimlapiProvider(Provider):
         return bool(os.getenv("AIMLAPI_API_KEY", "").strip() and self.default_model)
 
     def _chat_complete(self, messages, model=None, max_tokens=1500,
-                       temperature=0.4, tools=None):
+                       temperature=0.4, tools=None, on_text=None):
         key = os.getenv("AIMLAPI_API_KEY", "").strip()
         base_url = os.getenv(
             "AIMLAPI_BASE_URL", "https://api.aimlapi.com/v1"
@@ -39,15 +38,16 @@ class AimlapiProvider(Provider):
         if tools:
             body["tools"] = tools
             body["tool_choice"] = "auto"
-        response = requests.post(
-            f"{base_url}/chat/completions",
+        response = post_chat(
+            f"{base_url}/chat/completions", body, on_text,
             headers={
                 "Authorization": f"Bearer {key}",
                 "Content-Type": "application/json",
             },
-            json=body,
             timeout=45,
         )
+        if isinstance(response, dict):
+            return response
         response.raise_for_status()
         choices = response.json().get("choices") or []
         if not choices:
@@ -65,10 +65,10 @@ class AimlapiProvider(Provider):
         return content.strip() if isinstance(content, str) else str(content)
 
     def chat_with_tools(self, messages, tools, model=None, max_tokens=2000,
-                        temperature=0.4):
+                        temperature=0.4, on_text=None):
         return self._chat_complete(
             messages, model=model, max_tokens=max_tokens,
-            temperature=temperature, tools=tools,
+            temperature=temperature, tools=tools, on_text=on_text,
         )
 
     def _generate(self, prompt, system, model, max_tokens, temperature) -> str:

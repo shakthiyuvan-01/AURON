@@ -358,6 +358,7 @@ class Listening:
                                     if not self._passes_language_gate(text):
                                         continue
                                     self._cancel_reply_for_english_speech(text)
+                                    self._spoke_until = vad.last_voice
                                     self._on_text_command(text)
                             if not answered:
                                 raise ConnectionEnded("Gemini closed the voice session")

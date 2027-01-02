@@ -132,6 +132,11 @@ class SpeechFeed:
         return self._emitted
 
     @property
+    def begun(self) -> bool:
+        """Whether any text has come in, spoken or not."""
+        return self._emitted > 0 or bool(self._buf.strip())
+
+    @property
     def closed(self) -> bool:
         return self._closed
 
