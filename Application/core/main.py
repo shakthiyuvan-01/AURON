@@ -73,6 +73,9 @@ sys.stderr = _safe_stream(sys.stderr)
 # ─────────────────────────────────────────────────────────────────────────────
 
 import argparse
+import sys
+import json
+from pathlib import Path
 
 # ── Version handling ──────────────────────────────────────────────────────────
 def get_version():
@@ -87,7 +90,7 @@ def get_version():
     except Exception:
         pass
     # Fallback to default version
-    return "1.0.0"
+    return "1.0.42"
 
 import numpy as np
 import sounddevice as _sd  # used by _get_audio_device only
