@@ -1,0 +1,13 @@
+{
+  "title": "Fix a bug in a small module",
+  "category": "code",
+  "prompt": "pricing.py has a bug: customers who order 50 or more only get 10% off, and an order of exactly 10 gets nothing off. The docstring says what it should do. Save the corrected module as pricing.py, keeping the function's name and arguments.",
+  "smoke": true,
+  "checks": [
+    {
+      "kind": "python",
+      "path": "pricing.py",
+      "test": "check_pricing.py"
+    }
+  ]
+}

@@ -58,12 +58,18 @@ class VoiceActivityDetector:
         self._silent_s = 0.0
         self._speaking = False
         self._started_at = 0.0
+        self.last_voice: float | None = None     # when the user was last heard speaking (time.monotonic)
         self._window = None
         self._band = None
 
     @property
     def speaking(self) -> bool:
         return self._speaking
+
+    def reset(self) -> None:
+        """Forget what is being said now, but keep what was learned about the room."""
+        self._speaking = False
+        self._voiced_s = self._silent_s = 0.0
 
     def false_alarm(self) -> None:
         """A barge-in that ended almost at once was probably AURON's own echo: trust echo more."""
@@ -118,6 +124,8 @@ class VoiceActivityDetector:
                 self._speaking = True
                 self._started_at = time.monotonic() - self._voiced_s
                 event.started = True
+            if self._speaking:
+                self.last_voice = time.monotonic()
         else:
             self._silent_s += frame_s
             if not self._speaking:

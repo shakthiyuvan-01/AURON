@@ -337,7 +337,6 @@
     <button class="q" onclick="doCheck()" title="Run the Iris protocol health check (dry run)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Diagnostics</button>
     <button class="q" onclick="quick('what is my system status')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>System</button>
     <button class="q" onclick="quick('what is the weather today')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/></svg>Weather</button>
-    <button class="q" onclick="quick('give me my daily briefing')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Briefing</button>
   </nav>
 
   <footer>
@@ -349,368 +348,352 @@
   </footer>
 
   <script>
-    // ── Auth — bearer token ───────────────────────────────────────────────────
-    const _authToken  = sessionStorage.getItem('auron_token');
-    const _sessionKey = sessionStorage.getItem('auron_key');
+    const $ = id => document.getElementById(id);
 
-    if (!_authToken) {
+    // ── Session ───────────────────────────────────────────────────────────────
+    const session = { token: sessionStorage.getItem('auron_token'), key: sessionStorage.getItem('auron_key') };
+
+    // The sign-in page reconnects a paired phone by itself.
+    function signInAgain() {
+      sessionStorage.removeItem('auron_token');
       location.replace('/login');
     }
+    if (!session.token) signInAgain();
 
-    function _authHeader() { return { 'Authorization': `Bearer ${_authToken}` }; }
-    function _authFetch(url, opts = {}) {
-      opts.headers = Object.assign({}, opts.headers, _authHeader());
-      return fetch(url, opts);
+    /** fetch() with the session. Signs in again when AURON no longer knows it. */
+    async function call(path, options = {}) {
+      const headers = new Headers(options.headers);
+      headers.set('Authorization', 'Bearer ' + session.token);
+      const reply = await fetch(path, { ...options, headers });
+      if (reply.status === 401) signInAgain();
+      return reply;
     }
 
-    // ── AES-256-CBC encryption (CryptoJS) ────────────────────────────────────
-    const _AES_SALT = 'AURON-DASHBOARD-v1';
-    let _aesKey = null;
+    // ── Command encryption ────────────────────────────────────────────────────
+    // dashboard/server.py derives the same key and expects base64(IV + ciphertext).
+    const cipherKey = session.key && window.CryptoJS
+      ? CryptoJS.SHA256(session.key + 'AURON-DASHBOARD-v1') : null;
 
-    function _initCrypto(key) {
-      if (typeof CryptoJS === 'undefined') return false;
-      _aesKey = CryptoJS.SHA256(key + _AES_SALT);
-      return true;
+    function sealed(text) {
+      const iv = CryptoJS.lib.WordArray.random(16);
+      const { ciphertext } = CryptoJS.AES.encrypt(text, cipherKey, { iv });   // CBC with PKCS #7 by default
+      return CryptoJS.enc.Base64.stringify(iv.clone().concat(ciphertext));
     }
 
-    function _encrypt(plaintext) {
-      if (!_aesKey || typeof CryptoJS === 'undefined') return null;
-      try {
-        const iv  = CryptoJS.lib.WordArray.random(16);
-        const enc = CryptoJS.AES.encrypt(
-          CryptoJS.enc.Utf8.parse(plaintext), _aesKey,
-          { iv, mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7 }
-        );
-        const ivHex = iv.toString(CryptoJS.enc.Hex);
-        const ctHex = enc.ciphertext.toString(CryptoJS.enc.Hex);
-        const hex   = ivHex + ctHex;
-        const bytes = new Uint8Array(hex.length / 2);
-        for (let i = 0; i < bytes.length; i++)
-          bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
-        return btoa(String.fromCharCode(...bytes));
-      } catch { return null; }
-    }
+    $('enc').className = 'chip enc-badge ' + (cipherKey ? 'on' : 'off');
+    if (!cipherKey) $('enc-t').textContent = 'NO ENC';
 
-    const _encReady = _sessionKey ? _initCrypto(_sessionKey) : false;
-    const encBadge  = document.getElementById('enc');
-    if (_encReady) { encBadge.className = 'chip enc-badge on'; }
-    else           { encBadge.className = 'chip enc-badge off'; document.getElementById('enc-t').textContent = 'NO ENC'; }
-
-    // ── HUD state: reactor + telemetry ────────────────────────────────────────
-    const feed    = document.getElementById('feed');
-    const pill    = document.getElementById('pill');
-    const stTxt   = document.getElementById('st');
-    const wake    = document.getElementById('wake');
-    const reactor = document.getElementById('reactor');
-    const teleSt  = document.getElementById('tele-state');
-    const teleSub = document.getElementById('tele-sub');
-    const STATES = {
-      online:   ['ONLINE',     'Standing by for your command',      '#7df3ff'],
-      standby:  ['STANDBY',    'AURON is asleep. Tap Wake AURON.',   '#8fb3c4'],
-      thinking: ['PROCESSING', 'Working on your command…',           '#c99bff'],
-      speaking: ['RESPONDING', 'Incoming transmission',             '#ffd66b'],
-      lost:     ['LINK LOST',  'Re-establishing link…',             '#ff8a8a'],
-      linking:  ['LINKING',    'Handshake with __IP__:__PORT__',     '#7df3ff'],
+    // ── State: the reactor, the pill and the numbers ──────────────────────────
+    const LOOKS = {
+      online:   { label: 'ONLINE',     note: 'Standing by for your command',    color: '#7df3ff' },
+      standby:  { label: 'STANDBY',    note: 'AURON is asleep. Tap Wake AURON.', color: '#8fb3c4' },
+      thinking: { label: 'PROCESSING', note: 'Working on your command…',         color: '#c99bff' },
+      speaking: { label: 'RESPONDING', note: 'Incoming transmission',           color: '#ffd66b' },
+      lost:     { label: 'LINK LOST',  note: 'Re-establishing link…',           color: '#ff8a8a' },
+      linking:  { label: 'LINKING',    note: 'Handshake with __IP__:__PORT__',   color: '#7df3ff' },
     };
-    let _awake = true, _linked = false, _hudState = 'linking', _speakTimer = null;
-    function hud(state) {
-      _hudState = state;
-      const [label, sub, col] = STATES[state];
-      reactor.dataset.state = state === 'linking' ? 'standby' : state;
-      teleSt.textContent = label; teleSt.style.color = col; teleSub.textContent = sub;
-    }
-    function _restState() { return !_linked ? 'lost' : (_awake ? 'online' : 'standby'); }
+    const state = { look: 'linking', awake: true, linked: false, everLinked: false,
+                    since: 0, commands: 0, sentAt: 0, restTimer: 0 };
 
-    let _upStart = null, _cmds = 0, _sentAt = 0;
+    function hud(look) {
+      const { label, note, color } = LOOKS[look];
+      state.look = look;
+      $('reactor').dataset.state = look === 'linking' ? 'standby' : look;
+      $('tele-state').textContent = label;
+      $('tele-state').style.color = color;
+      $('tele-sub').textContent = note;
+    }
+
+    function rest() {
+      hud(!state.linked ? 'lost' : state.awake ? 'online' : 'standby');
+    }
+
+    function showPill() {
+      const [look, text] = !state.linked ? ['lost', 'Offline'] : state.awake ? ['on', 'Linked'] : ['sleep', 'Asleep'];
+      $('pill').className = 'chip pill ' + look;
+      $('st').textContent = text;
+    }
+
+    function clock(parts) { return parts.map(n => String(n).padStart(2, '0')).join(':'); }
+
     setInterval(() => {
-      if (!_upStart) return;
-      const s = Math.floor((Date.now() - _upStart) / 1000);
-      const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = s % 60;
-      document.getElementById('t-up').textContent =
-        (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(ss).padStart(2, '0');
+      if (!state.since) return;
+      const seconds = Math.floor((Date.now() - state.since) / 1000);
+      const hours = Math.floor(seconds / 3600);
+      $('t-up').textContent = (hours ? hours + ':' : '') + clock([Math.floor(seconds / 60) % 60, seconds % 60]);
     }, 1000);
 
-    function _setPill(cls, text) { pill.className = 'chip pill ' + cls; stTxt.textContent = text; }
-
-    // ── WebSocket ─────────────────────────────────────────────────────────────
-    const _wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const _wsUrl   = `${_wsProto}://${location.host}/ws?token=${encodeURIComponent(_authToken)}`;
-    let ws = null, _wsTries = 0, _wsWasOpen = false;
-
-    function _connectWs() {
-      ws = new WebSocket(_wsUrl);
-      ws.onopen = () => {
-        _wsTries = 0; _linked = true;
-        if (!_upStart) _upStart = Date.now();
-        _setPill(_awake ? 'on' : 'sleep', _awake ? 'Linked' : 'Asleep');
-        hud(_restState());
-        if (!_wsWasOpen) { sys('Secure uplink established.'); toast('Link established'); }
-        _wsWasOpen = true;
-      };
-      ws.onclose = (e) => {
-        _linked = false;
-        _setPill('lost', 'Offline'); hud('lost'); _typing(false);
-        // 4001: AURON restarted and forgot this session; the login page
-        // signs this paired phone back in on its own.
-        if (e.code === 4001) { sessionStorage.removeItem('auron_token'); location.replace('/login'); return; }
-        _wsTries += 1;
-        if (_wsTries === 3) sys('Connection lost. Is AURON still running, and is this phone on the same Wi-Fi?');
-        setTimeout(_connectWs, Math.min(1000 * _wsTries, 8000));
-      };
-      ws.onmessage = _onWsMessage;
-    }
-    function _onWsMessage(e) {
-      const m = JSON.parse(e.data);
-      if (m.type === 'log')           append(m.speaker, m.text);
-      if (m.type === 'status')        setStatus(m.state);
-      if (m.type === 'wake')          sys('Wake word detected — connecting…');
-      if (m.type === 'sys')           sys(m.text);
-      if (m.type === 'file_received') _onFileReceived(m);
-    }
-    if (_authToken) _connectWs();
-
-    function setStatus(s) {
-      _awake = (s === 'active');
-      if (_awake) { wake.classList.remove('show'); }
-      else        { wake.classList.add('show'); }
-      if (_linked) _setPill(_awake ? 'on' : 'sleep', _awake ? 'Linked' : 'Asleep');
-      if (_hudState !== 'thinking' && _hudState !== 'speaking') hud(_restState());
+    let toastTimer = 0;
+    function toast(text) {
+      $('toast').textContent = text;
+      $('toast').classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => $('toast').classList.remove('show'), 2800);
     }
 
-    function _now() {
-      const d = new Date();
-      return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+    // ── The conversation ──────────────────────────────────────────────────────
+    const feed = $('feed');
+
+    /** An element with a class and children; text children are never read as HTML. */
+    function el(tag, className, ...children) {
+      const node = document.createElement(tag);
+      node.className = className;
+      node.append(...children);
+      return node;
     }
 
-    // "AURON is working" indicator, shown between a command and its reply.
-    const _typingEl = document.createElement('div');
-    _typingEl.className = 'typing-ind';
-    _typingEl.innerHTML = 'PROCESSING<i></i><i></i><i></i>';
-    function _typing(on) {
-      _typingEl.classList.toggle('show', on);
-      if (on) { feed.appendChild(_typingEl); _scroll(); }
-    }
-    function _scroll() { feed.scrollTop = feed.scrollHeight; }
+    const working = el('div', 'typing-ind', 'PROCESSING', el('i', ''), el('i', ''), el('i', ''));
 
-    function append(speaker, text) {
-      const d = document.createElement('div');
-      if (speaker === 'jarvis') {
-        d.className = 'msg msg-j';
-        d.innerHTML = `<div class="lbl">AURON<time>${_now()}</time></div>${esc(text)}`;
-        _typing(false);
-        if (_sentAt) {
-          const ms = Date.now() - _sentAt; _sentAt = 0;
-          document.getElementById('t-lat').textContent = ms < 1000 ? ms + 'ms' : (ms / 1000).toFixed(1) + 's';
-        }
-        hud('speaking');
-        clearTimeout(_speakTimer);
-        _speakTimer = setTimeout(() => hud(_restState()), 1800);
-      } else {
-        d.className = 'msg msg-u';
-        d.innerHTML = `<div class="lbl"><time>${_now()}</time>YOU</div>${esc(text)}`;
+    function toEnd() { feed.scrollTop = feed.scrollHeight; }
+
+    function put(node) {
+      feed.insertBefore(node, working.isConnected ? working : null);
+      toEnd();
+      return node;
+    }
+
+    function setWorking(on) {
+      working.classList.toggle('show', on);
+      if (on) { feed.append(working); toEnd(); }
+    }
+
+    function sys(text) { put(el('div', 'msg msg-sys', text)); }
+
+    function stamp() {
+      const now = new Date();
+      return el('time', '', clock([now.getHours(), now.getMinutes(), now.getSeconds()]));
+    }
+
+    function heard(text) { put(el('div', 'msg msg-u', el('div', 'lbl', stamp(), 'YOU'), text)); }
+
+    function answered(text) {
+      put(el('div', 'msg msg-j', el('div', 'lbl', 'AURON', stamp()), text));
+      setWorking(false);
+      if (state.sentAt) {
+        const took = Date.now() - state.sentAt;
+        state.sentAt = 0;
+        $('t-lat').textContent = took < 1000 ? `${took}ms` : `${(took / 1000).toFixed(1)}s`;
       }
-      feed.insertBefore(d, _typingEl.parentNode === feed ? _typingEl : null);
-      _scroll();
+      hud('speaking');
+      clearTimeout(state.restTimer);
+      state.restTimer = setTimeout(rest, 1800);
     }
 
-    function sys(text) {
-      const d = document.createElement('div');
-      d.className = 'msg msg-sys'; d.textContent = text;
-      feed.insertBefore(d, _typingEl.parentNode === feed ? _typingEl : null); _scroll();
+    const events = {
+      log: e => (e.speaker === 'jarvis' ? answered : heard)(e.text),
+      sys: e => sys(e.text),
+      wake: () => sys('Wake word detected — connecting…'),
+      file_received: e => arrived(e),
+      status: e => {
+        state.awake = e.state === 'active';
+        $('wake').classList.toggle('show', !state.awake);
+        showPill();
+        if (!['thinking', 'speaking'].includes(state.look)) rest();
+      },
+    };
+
+    function handle(event) { events[event.type]?.(event); }
+
+    // ── The link to AURON ─────────────────────────────────────────────────────
+    function linked() {
+      const first = !state.everLinked;
+      state.linked = state.everLinked = true;
+      state.since ||= Date.now();
+      showPill();
+      rest();
+      if (first) { sys('Secure uplink established.'); toast('Link established'); }
     }
 
-    function esc(s) {
-      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    function unlinked() {
+      state.linked = false;
+      showPill();
+      rest();
+      setWorking(false);
     }
 
-    // ── File helpers ──────────────────────────────────────────────────────────
-    function _fileIcon(name) {
-      const ext = (name.includes('.') ? name.split('.').pop() : '').toUpperCase();
-      return esc(ext && ext.length <= 4 ? ext : 'FILE');
+    const LOST = 'Connection lost. Is AURON still running, and is this phone on the same Wi-Fi?';
+
+    function listen(failures = 0) {
+      const address = new URL('/ws', location.href);
+      address.protocol = address.protocol.replace('http', 'ws');
+      address.searchParams.set('token', session.token);
+      const socket = new WebSocket(address);
+      socket.addEventListener('open', () => { failures = 0; linked(); });
+      socket.addEventListener('message', message => handle(JSON.parse(message.data)));
+      socket.addEventListener('close', ({ code }) => {
+        unlinked();
+        if (code === 4001) return signInAgain();      // AURON restarted, or this phone was unpaired
+        failures += 1;
+        // Safari can refuse WebSockets to a self-signed certificate even after
+        // the page itself was accepted, so fetch the same events instead.
+        if (failures === 2 && !state.everLinked) return poll();
+        if (failures === 3) sys(LOST);
+        setTimeout(listen, Math.min(failures, 8) * 1000, failures);
+      });
     }
 
-    const ICON_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-label="Done"><path d="M5 12l5 5L20 7"/></svg>';
-    const ICON_DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 10l6 6 6-6M5 20h14"/></svg>';
-
-    function _fmtSize(bytes) {
-      if (bytes < 1024)             return bytes + ' B';
-      if (bytes < 1024 * 1024)     return (bytes / 1024).toFixed(1) + ' KB';
-      if (bytes < 1024 ** 3)       return (bytes / 1024 / 1024).toFixed(1) + ' MB';
-      return (bytes / 1024 ** 3).toFixed(2) + ' GB';
+    async function poll(after = -1) {
+      try {
+        const reply = await call(`/api/events?after=${after}`);
+        if (reply.status === 401) return;
+        if (!reply.ok) throw new Error(reply.status);
+        const news = await reply.json();
+        if (!state.linked) linked();
+        news.events.forEach(handle);
+        after = news.next;
+      } catch {
+        if (state.linked) sys(LOST);
+        unlinked();
+      }
+      setTimeout(poll, 1500, after);
     }
-
-    // ── File upload (phone → computer) ────────────────────────────────────────
-    function _uploadFile(file) {
-      const id = 'fc_' + Date.now() + '_' + Math.random().toString(36).slice(2);
-
-      const card = document.createElement('div');
-      card.className = 'msg-file';
-      card.id = id;
-      card.innerHTML = `
-        <div class="fc-icon">${_fileIcon(file.name)}</div>
-        <div class="fc-meta">
-          <div class="fc-lbl">Transmitting</div>
-          <div class="fc-name">${esc(file.name)}</div>
-          <div class="fc-size">${_fmtSize(file.size)}</div>
-          <div class="fc-bar-wrap"><div class="fc-bar" id="${id}_bar"></div></div>
-        </div>
-        <div class="fc-status" id="${id}_st">0%</div>
-      `;
-      feed.insertBefore(card, _typingEl.parentNode === feed ? _typingEl : null);
-      _scroll();
-
-      _ownUploads.push(file.size);
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/upload');
-      xhr.setRequestHeader('Authorization', `Bearer ${_authToken}`);
-
-      xhr.upload.onprogress = (e) => {
-        if (!e.lengthComputable) return;
-        const pct = Math.round(e.loaded / e.total * 100);
-        const bar = document.getElementById(`${id}_bar`);
-        const st  = document.getElementById(`${id}_st`);
-        if (bar) bar.style.width = pct + '%';
-        if (st)  st.textContent  = pct + '%';
-      };
-
-      xhr.onload = () => {
-        const bar  = document.getElementById(`${id}_bar`);
-        const st   = document.getElementById(`${id}_st`);
-        const meta = card.querySelector('.fc-meta');
-        const lbl  = card.querySelector('.fc-lbl');
-        if (xhr.status === 200) {
-          let savedName = file.name;
-          try { savedName = JSON.parse(xhr.responseText).name || file.name; } catch {}
-          const dlUrl = `/uploads/${encodeURIComponent(savedName)}?token=${encodeURIComponent(_authToken)}`;
-          if (bar)  { bar.style.width = '100%'; bar.style.background = 'var(--green)'; }
-          if (st)   { st.innerHTML = ICON_OK; st.className = 'fc-status done'; }
-          if (lbl)  lbl.textContent = 'Delivered to PC';
-          if (meta) meta.insertAdjacentHTML('beforeend',
-            `<a class="fc-dl" href="${dlUrl}" download="${esc(savedName)}">${ICON_DL}Download back</a>`);
-          toast('File delivered');
-        } else {
-          _forgetUpload(file.size);
-          let errMsg = 'Upload failed';
-          try { errMsg = JSON.parse(xhr.responseText).error || errMsg; } catch {}
-          if (bar) bar.style.background = 'var(--red)';
-          if (st)  { st.textContent = 'ERR'; st.className = 'fc-status err'; }
-          if (lbl) lbl.textContent = errMsg;
-        }
-      };
-
-      xhr.onerror = () => {
-        _forgetUpload(file.size);
-        const st  = document.getElementById(`${id}_st`);
-        const lbl = card.querySelector('.fc-lbl');
-        if (st)  { st.textContent = 'ERR'; st.className = 'fc-status err'; }
-        if (lbl) lbl.textContent = 'Connection error';
-      };
-
-      const fd = new FormData();
-      fd.append('file', file);
-      xhr.send(fd);
-    }
-
-    // File received by another WebSocket client (e.g., second open tab).
-    // This phone's own uploads already have a card, so skip their echo
-    // (it arrives before the upload request returns, so match on size).
-    const _ownUploads = [];
-    function _forgetUpload(size) { const i = _ownUploads.indexOf(size); if (i !== -1) _ownUploads.splice(i, 1); }
-    function _onFileReceived(m) {
-      const own = _ownUploads.indexOf(m.size);
-      if (own !== -1) { _ownUploads.splice(own, 1); return; }
-      const dlUrl = `/uploads/${encodeURIComponent(m.name)}?token=${encodeURIComponent(_authToken)}`;
-      const card  = document.createElement('div');
-      card.className = 'msg-file';
-      card.innerHTML = `
-        <div class="fc-icon">${_fileIcon(m.name)}</div>
-        <div class="fc-meta">
-          <div class="fc-lbl">Received on PC</div>
-          <div class="fc-name">${esc(m.name)}</div>
-          <div class="fc-size">${_fmtSize(m.size)}</div>
-          <a class="fc-dl" href="${dlUrl}" download="${esc(m.name)}">${ICON_DL}Download</a>
-        </div>
-        <div class="fc-status done">${ICON_OK}</div>
-      `;
-      feed.insertBefore(card, _typingEl.parentNode === feed ? _typingEl : null);
-      _scroll();
-      toast('File received on PC');
-    }
-
-    document.getElementById('file-inp').addEventListener('change', function () {
-      Array.from(this.files).forEach(_uploadFile);
-      this.value = ''; // reset so the same file can be re-sent
-    });
 
     // ── Commands ──────────────────────────────────────────────────────────────
-    function doSend() {
-      const inp = document.getElementById('inp');
-      const txt = inp.value.trim();
-      if (!txt) return;
-      inp.value = '';
-      sendText(txt);
+    async function sendText(text) {
+      heard(text);
+      state.commands += 1;
+      state.sentAt = Date.now();
+      $('t-cmd').textContent = state.commands;
+      clearTimeout(state.restTimer);
+      hud('thinking');
+      setWorking(true);
+      navigator.vibrate?.(12);
+      let problem = '';
+      try {
+        const reply = await call('/api/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(cipherKey ? { enc: sealed(text) } : { text }),
+        });
+        if (!reply.ok && reply.status !== 401) problem = 'AURON could not read that command. Try again.';
+      } catch {
+        problem = 'Not sent: AURON is not reachable. Check the Wi-Fi.';
+      }
+      if (problem) { setWorking(false); rest(); sys(problem); }
     }
 
-    function quick(txt) { sendText(txt); }
+    // The buttons on the page call these.
+    function quick(text) { sendText(text); }
+
+    function doSend() {
+      const text = $('inp').value.trim();
+      $('inp').value = '';
+      if (text) sendText(text);
+    }
 
     function doCheck() {
       sys('Starting the Iris protocol health check. Fixes are proposed, not applied.');
       sendText('do iris protocol');
     }
 
-    function sendText(txt) {
-      append('user', txt);
-      _cmds += 1; document.getElementById('t-cmd').textContent = _cmds;
-      _sentAt = Date.now();
-      clearTimeout(_speakTimer);
-      hud('thinking'); _typing(true);
-      if (navigator.vibrate) { try { navigator.vibrate(12); } catch (_) {} }
-      const enc  = _encrypt(txt);
-      const body = enc ? { enc } : { text: txt };
-      _authFetch('/api/command', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      }).then(r => {
-        if (r.status === 401) { sessionStorage.removeItem('auron_token'); location.replace('/login'); }
-        else if (!r.ok) { _typing(false); hud(_restState()); sys('AURON could not read that command. Try again.'); }
-      }).catch(() => { _typing(false); hud(_restState()); sys('Not sent: AURON is not reachable. Check the Wi-Fi.'); });
-    }
-
     function doWake() {
       sys('Sending wake signal…');
-      _authFetch('/api/wake', { method: 'POST' });
+      call('/api/wake', { method: 'POST' }).catch(() => sys(LOST));
     }
 
-    const _inp = document.getElementById('inp');
-    _inp.addEventListener('keydown', e => {
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
-    });
-    // Fold the reactor panel away while the keyboard is up so the chat keeps its room.
-    _inp.addEventListener('focus', () => { document.body.classList.add('typing'); setTimeout(_scroll, 350); });
-    _inp.addEventListener('blur',  () => document.body.classList.remove('typing'));
-
-    // ── Toast ─────────────────────────────────────────────────────────────────
-    let _toastTimer;
-    function toast(msg) {
-      const t = document.getElementById('toast');
-      t.textContent = msg; t.classList.add('show');
-      clearTimeout(_toastTimer);
-      _toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
-    }
-
-    // ── Voice — phone keyboard dictation ─────────────────────────────────────
-    // Browsers only allow the microphone on https pages, and the remote runs on
-    // plain http inside your Wi-Fi. The keyboard's own microphone works
-    // everywhere, so the mic button opens the keyboard ready for dictation.
-    const micBtn = document.getElementById('mic-btn');
-    micBtn.title = 'Speak a command';
+    // The keyboard's own microphone works on every phone without asking for a
+    // permission, so the mic button opens the keyboard ready for dictation.
     function doMic() {
-      _inp.focus();
+      $('inp').focus();
       toast('Tap the mic on your keyboard and speak');
     }
 
+    $('inp').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSend(); } });
+    // Fold the reactor panel away while the keyboard is up so the chat keeps its room.
+    $('inp').addEventListener('focus', () => { document.body.classList.add('typing'); setTimeout(toEnd, 350); });
+    $('inp').addEventListener('blur', () => document.body.classList.remove('typing'));
+
+    // ── Files ─────────────────────────────────────────────────────────────────
+    const own = [];        // sizes of this phone's uploads: they have a card before AURON reports them
+
+    function drawn(paths, width) {
+      const box = document.createElement('span');
+      box.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" `
+        + `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths}"/></svg>`;
+      return box.firstChild;
+    }
+    const tick = () => drawn('M5 12l5 5L20 7', 3);
+
+    function sizeText(bytes) {
+      let unit = 0;
+      for (; bytes >= 1024 && unit < 3; unit += 1) bytes /= 1024;
+      return `${unit ? bytes.toFixed(1) : bytes} ${['B', 'KB', 'MB', 'GB'][unit]}`;
+    }
+
+    function fileCard(name, size, title) {
+      const ending = name.includes('.') ? name.split('.').pop().toUpperCase() : '';
+      const card = {
+        title: el('div', 'fc-lbl', title),
+        status: el('div', 'fc-status'),
+        meta: el('div', 'fc-meta'),
+      };
+      card.meta.append(card.title, el('div', 'fc-name', name), el('div', 'fc-size', sizeText(size)));
+      put(el('div', 'msg-file', el('div', 'fc-icon', ending && ending.length < 5 ? ending : 'FILE'), card.meta, card.status));
+      return card;
+    }
+
+    function offerDownload(card, name, text) {
+      const link = el('a', 'fc-dl', drawn('M12 4v12M6 10l6 6 6-6M5 20h14', 2.6), text);
+      link.href = `/uploads/${encodeURIComponent(name)}?token=${encodeURIComponent(session.token)}`;
+      link.download = name;
+      card.meta.append(link);
+      card.status.className = 'fc-status done';
+      card.status.replaceChildren(tick());
+      toEnd();
+    }
+
+    function arrived({ name, size }) {
+      const mine = own.indexOf(size);
+      if (mine >= 0) { own.splice(mine, 1); return; }
+      offerDownload(fileCard(name, size, 'Received on PC'), name, 'Download');
+      toast('File received on PC');
+    }
+
+    function upload(file) {
+      const card = fileCard(file.name, file.size, 'Transmitting');
+      const bar = el('div', 'fc-bar');
+      card.meta.append(el('div', 'fc-bar-wrap', bar));
+      card.status.textContent = '0%';
+      own.push(file.size);
+
+      const failed = why => {
+        const mine = own.indexOf(file.size);
+        if (mine >= 0) own.splice(mine, 1);
+        bar.style.background = 'var(--red)';
+        card.title.textContent = why;
+        card.status.className = 'fc-status err';
+        card.status.textContent = 'ERR';
+      };
+
+      // fetch() can't report how much of a file has been sent.
+      const request = new XMLHttpRequest();
+      request.responseType = 'json';
+      request.upload.addEventListener('progress', ({ loaded, total }) => {
+        bar.style.width = card.status.textContent = `${total ? Math.round(100 * loaded / total) : 0}%`;
+      });
+      request.addEventListener('error', () => failed('Connection error'));
+      request.addEventListener('load', () => {
+        if (request.status === 401) return signInAgain();
+        if (request.status !== 200) return failed(request.response?.error || 'Upload failed');
+        bar.style.cssText = 'width: 100%; background: var(--green)';
+        card.title.textContent = 'Delivered to PC';
+        offerDownload(card, request.response?.name || file.name, 'Download back');
+        toast('File delivered');
+      });
+      const form = new FormData();
+      form.set('file', file);
+      request.open('POST', '/api/upload');
+      request.setRequestHeader('Authorization', 'Bearer ' + session.token);
+      request.send(form);
+    }
+
+    $('file-inp').addEventListener('change', event => {
+      [...event.target.files].forEach(upload);
+      event.target.value = '';          // so the same file can be sent again
+    });
+
     hud('linking');
+    if (session.token) listen();
 
     // ── Ambient particles (light: ~40 dots, paused when the tab is hidden) ────
     (function () {

@@ -44,29 +44,25 @@
     <p id="msg">Remote link // <b>Handshake in progress</b></p>
   </div>
   <script>
-    (async function () {
-      const key = (new URLSearchParams(location.search).get('key') || '').trim().toUpperCase();
-      // Drop the key from the address bar and history.
-      history.replaceState(null, '', '/auto-login');
-      if (!key) { location.replace('/login'); return; }
-      try {
-        const r = await fetch('/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pin: key })
-        });
-        const d = await r.json();
-        if (d.ok && d.token) {
-          sessionStorage.setItem('auron_key', d.key || key);
-          sessionStorage.setItem('auron_token', d.token);
-          if (d.device_token) localStorage.setItem('auron_device_token', d.device_token);
-          location.replace('/');
-          return;
-        }
-      } catch (_) {}
-      // Expired or used key: a phone that was paired before still gets in.
-      location.replace(localStorage.getItem('auron_device_token') ? '/login' : '/login?expired=1');
-    })();
+    // Sign in with the key from the QR code. Returns the page to open next.
+    async function signIn(key) {
+      const headers = { 'Content-Type': 'application/json' };
+      const answer = await fetch('/login', { method: 'POST', headers, body: JSON.stringify({ pin: key }) });
+      const session = await answer.json();
+      // Too many wrong keys: this one was not checked, so it still works after the wait.
+      if (answer.status === 429) return '/login?wait=' + session.retry_after;
+      if (!session.token) return '';
+      sessionStorage.setItem('auron_key', session.key);
+      sessionStorage.setItem('auron_token', session.token);
+      localStorage.setItem('auron_device_token', session.device_token);
+      return '/';
+    }
+
+    const key = new URLSearchParams(location.search).get('key')?.trim().toUpperCase();
+    history.replaceState(null, '', '/auto-login');        // keep the key out of the history
+    // Expired or used key: a phone that was paired before still gets in.
+    const otherwise = !key || localStorage.getItem('auron_device_token') ? '/login' : '/login?expired=1';
+    (key ? signIn(key).catch(() => '') : Promise.resolve('')).then(next => location.replace(next || otherwise));
   </script>
 </body>
 </html>

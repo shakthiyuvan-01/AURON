@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Install AURON · Your personal AI assistant</title>
-<meta name="description" content="A friendly, step-by-step guide to installing AURON, the personal voice AI assistant, on a Windows PC or a Mac. No experience needed.">
+<meta name="description" content="A step-by-step guide to installing AURON, the voice AI assistant that runs on your own Windows PC. This website is the guide, not the AI. No experience needed.">
 <meta name="theme-color" content="#0b0d1f">
 <meta property="og:title" content="Install AURON in minutes">
-<meta property="og:description" content="Your personal AI assistant. Follow 9 simple steps, with pictures.">
+<meta property="og:description" content="A desktop AI assistant that runs on your Windows PC. This website is the installation guide: 9 simple steps, with pictures.">
 <meta property="og:image" content="assets/auron.png">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" type="image/png" href="assets/favicon.png">
@@ -32,18 +32,18 @@
   <div class="orb" aria-hidden="true"></div>
   <img src="assets/auron.png" alt="AURON logo" class="hero-logo" width="220" height="220">
   <h1>Meet <span class="grad">AURON</span></h1>
+  <p class="fullname">Autonomous Unified Reasoning Operating Network</p>
   <p class="tagline">Your personal AI assistant, installable in minutes.</p>
   <p class="sub">Talk to it, ask it anything, and let it help on your PC. This page walks you through every click. No computer skills needed.</p>
+  <p class="site-note" id="what-this-is" role="note"><strong>This website is only the installation guide.</strong> AURON is a desktop app that runs on your own Windows PC. It does not run on this website or on a cloud server. To answer you, the app on your PC contacts the AI services you choose, such as Gemini, or uses Ollama on the PC itself.</p>
   <div class="hero-cta">
     <a class="btn primary" href="#step-1">Start installing ↓</a>
-    <a class="btn ghost" href="#mac">On a Mac?</a>
-    <a class="btn ghost" href="https://github.com/shakthiyuvan01-create/AURON" target="_blank" rel="noopener">View on GitHub</a>
+    <a class="btn ghost" href="https://github.com/shakthiyuvan-01/AURON" target="_blank" rel="noopener">View on GitHub</a>
   </div>
   <ul class="hero-facts">
     <li><strong>⏱ 30–45 min</strong><span>mostly waiting for downloads</span></li>
     <li><strong>💸 Free</strong><span>all keys have free tiers</span></li>
     <li><strong>🪟 Windows 10/11</strong><span>64-bit PC or laptop</span></li>
-    <li><strong>💻 macOS 12+</strong><span>Apple Silicon, or Intel via Terminal</span></li>
   </ul>
 </section>
 
@@ -110,7 +110,7 @@
 <section class="step intro" id="exe">
   <h2>Easiest way: download the installer</h2>
   <p>No Python, Git or PowerShell needed. Download AURON, double-click it and click <strong>Next</strong> a few times. It installs just for you (no admin password) and adds AURON to the Start menu.</p>
-  <p><a class="btn primary" href="https://github.com/shakthiyuvan01-create/AURON/releases/latest/download/AURON-Setup.exe">⬇ Download AURON-Setup.exe</a> <a class="btn ghost" href="https://github.com/shakthiyuvan01-create/AURON/releases/latest" target="_blank" rel="noopener">Release notes</a></p>
+  <p><a class="btn primary" href="https://github.com/shakthiyuvan-01/AURON/releases/latest/download/AURON-Setup.exe">⬇ Download AURON-Setup.exe</a> <a class="btn ghost" href="https://github.com/shakthiyuvan-01/AURON/releases/latest" target="_blank" rel="noopener">Release notes</a></p>
   <p>About 1 GB, always the newest version. When it finishes, AURON opens its setup screens; carry on at <a href="#step-4">step 4</a>.</p>
   <div class="callout warn"><strong>"Windows protected your PC"?</strong> Click <strong>More info → Run anyway</strong>. If <strong>Smart App Control</strong> is on, it blocks the installer with no override because it isn't signed yet; use the one-line install below instead.</div>
   <div class="callout tip"><strong>New version?</strong> Run the newest AURON-Setup.exe over the old one. It keeps your keys, memory and persona.</div>
@@ -119,19 +119,8 @@
 <section class="step intro" id="quick">
   <h2>Fastest way: one line, does steps 1 to 3 for you</h2>
   <p>Recommended on Windows 11, because it also gets past <strong>Smart App Control</strong>. Open the Start menu, type <code>PowerShell</code>, press <kbd>Enter</kbd>, then paste this line and press <kbd>Enter</kbd>:</p>
-  <pre><code>irm https://raw.githubusercontent.com/shakthiyuvan01-create/AURON/main/Install-AURON.ps1 | iex</code></pre>
+  <pre><code>irm https://raw.githubusercontent.com/shakthiyuvan-01/AURON/main/Install-AURON.ps1 | iex</code></pre>
   <p>It installs Python 3.11 if needed, downloads AURON into <code>C:\Users\YourName\AURON</code>, runs the setup and puts an <strong>AURON icon on your desktop</strong>. When it says <em>Setup finished!</em>, tick steps 1 to 3 and carry on at <a href="#step-4">step 4</a>.</p>
-</section>
-
-<section class="step intro" id="mac">
-  <h2>On a Mac</h2>
-  <p>AURON runs on macOS 12 (Monterey) or newer. Download the app, open it, and drag <strong>AURON</strong> onto <strong>Applications</strong>. No Python needed.</p>
-  <p><a class="btn primary" href="https://github.com/shakthiyuvan01-create/AURON/releases/latest/download/AURON.dmg">⬇ Download AURON.dmg</a> <a class="btn ghost" href="https://github.com/shakthiyuvan01-create/AURON/releases/latest" target="_blank" rel="noopener">Release notes</a></p>
-  <div class="callout warn"><strong>"AURON can't be opened because it is from an unidentified developer"?</strong> Open <strong>System Settings → Privacy &amp; Security</strong>, scroll down and click <strong>Open Anyway</strong> next to AURON (on macOS 14 or older you can also right-click AURON in Applications and choose <strong>Open</strong>). macOS only asks once, because the app isn't signed with an Apple Developer ID yet.</div>
-  <p>Intel Mac, or prefer Terminal? Open <strong>Terminal</strong> (Spotlight, type <code>Terminal</code>), paste this line and press <kbd>Return</kbd>:</p>
-  <pre><code>curl -fsSL https://raw.githubusercontent.com/shakthiyuvan01-create/AURON/main/install-mac.sh | bash</code></pre>
-  <p>It finds or installs Python 3.11, downloads AURON into <code>~/AURON</code>, and adds AURON to Launchpad. Either way, carry on at <a href="#step-4">step 4</a> for your keys.</p>
-  <div class="callout tip"><strong>Permissions.</strong> macOS asks the first time AURON uses the microphone, camera or another app. For typing and clicking for you, turn AURON on in <strong>System Settings → Privacy &amp; Security → Accessibility</strong>, and in <strong>Screen Recording</strong> for "look at my screen".</div>
 </section>
 
 <section class="step" id="step-1" data-step="1">
@@ -150,7 +139,7 @@
 <section class="step" id="step-2" data-step="2">
   <div class="step-head"><span class="num">2</span><div><h2>Download AURON</h2><p class="meta">⏱ 3 minutes · get AURON's files from GitHub</p></div></div>
   <ol class="do">
-    <li>Open <a href="https://github.com/shakthiyuvan01-create/AURON" target="_blank" rel="noopener">github.com/shakthiyuvan01-create/AURON</a>.</li>
+    <li>Open <a href="https://github.com/shakthiyuvan-01/AURON" target="_blank" rel="noopener">github.com/shakthiyuvan-01/AURON</a>.</li>
     <li>Click the green <strong>&lt;&gt; Code</strong> button, then <strong>Download ZIP</strong>.</li>
   </ol>
   <figure><img src="assets/steps/github-download.svg" alt="GitHub page with the green Code button and Download ZIP highlighted" loading="lazy" width="640" height="400"><figcaption>① Click Code. ② Click Download ZIP.</figcaption></figure>
@@ -265,7 +254,7 @@ Runtime\.venv\Scripts\python.exe Application\core\kokoro_setup.py</code></pre>
     <li>Connect your <strong>phone and PC to the same Wi-Fi</strong>. (Not mobile data, and not a "guest" Wi-Fi.)</li>
     <li>In AURON, open <strong>Settings → Remote</strong> and click <strong>OPEN REMOTE CONTROL</strong>. A QR code and a 6-letter key appear.</li>
     <li>The first time, Windows may ask <em>"Do you want to allow this app to make changes?"</em> for the firewall. Click <strong>Yes</strong>. This lets your phone reach AURON.</li>
-    <li>Open your phone's <strong>camera</strong>, point it at the QR code and tap the link that appears. The AURON remote opens and says <strong>Connected</strong>; the PC shows <strong>CONNECTED</strong> too.</li>
+    <li>Open your phone's <strong>camera</strong>, point it at the QR code and tap the link that appears. The first time, your phone warns that the connection isn't private, because AURON makes its own HTTPS certificate. Tap <strong>Advanced → Proceed</strong> (Android) or <strong>Show Details → visit this website</strong> (iPhone). The AURON remote opens and says <strong>Connected</strong>; the PC shows <strong>CONNECTED</strong> too.</li>
     <li>Test it: type <em>"what time is it"</em> on your phone and tap <strong>SEND</strong>. AURON answers on the PC and on your phone.</li>
   </ol>
   <div class="callout tip"><strong>Next time:</strong> your phone stays paired. Just open the same address again (bookmark it or add it to your home screen) and it reconnects, even after AURON restarts. To talk instead of typing, tap the microphone on your phone's keyboard.</div>
@@ -274,7 +263,7 @@ Runtime\.venv\Scripts\python.exe Application\core\kokoro_setup.py</code></pre>
       <li><strong>Same Wi-Fi?</strong> The phone must be on the same network as the PC. Turn off mobile data on the phone if it keeps switching.</li>
       <li><strong>Firewall:</strong> close the QR window and click <strong>OPEN REMOTE CONTROL</strong> again, then click <strong>Yes</strong> on the Windows prompt.</li>
       <li><strong>"Expired or already used":</strong> each QR works once, for 10 minutes. Click <strong>NEW KEY</strong> on the PC and scan again.</li>
-      <li><strong>Camera can't read it:</strong> type the address shown under the QR (like <code>http://192.168.1.5:8000</code>) into your phone's browser, then type the 6-letter key.</li>
+      <li><strong>Camera can't read it:</strong> type the address shown under the QR (like <code>https://192.168.1.5:8000</code>) into your phone's browser, then type the 6-letter key.</li>
       <li><strong>Office or hotel Wi-Fi</strong> often blocks devices from seeing each other. Use your phone's hotspot for the PC instead.</li>
     </ul>
   </details>
@@ -293,7 +282,7 @@ Runtime\.venv\Scripts\python.exe Application\core\kokoro_setup.py</code></pre>
     <details id="sac"><summary>Smart App Control blocked AURON ("Part of this app has been blocked")</summary>
       <p><strong>Smart App Control</strong> is a Windows 11 safety feature that only runs apps Microsoft already knows. AURON is a free hobby project without a paid signing certificate, so Windows doesn't know it yet, and this message has no <em>Run anyway</em> button. Try these in order:</p>
       <ol>
-        <li><strong>Use the one-line installer.</strong> Open PowerShell and paste:<pre><code>irm https://raw.githubusercontent.com/shakthiyuvan01-create/AURON/main/Install-AURON.ps1 | iex</code></pre>It downloads AURON without the "from the internet" mark that Smart App Control looks for. If you already extracted AURON somewhere, type <code>$env:AURON_DIR = "C:\path\to\your\AURON"</code> and press <kbd>Enter</kbd> first, and it uses that folder.</li>
+        <li><strong>Use the one-line installer.</strong> Open PowerShell and paste:<pre><code>irm https://raw.githubusercontent.com/shakthiyuvan-01/AURON/main/Install-AURON.ps1 | iex</code></pre>It downloads AURON without the "from the internet" mark that Smart App Control looks for. If you already extracted AURON somewhere, type <code>$env:AURON_DIR = "C:\path\to\your\AURON"</code> and press <kbd>Enter</kbd> first, and it uses that folder.</li>
         <li><strong>Unblock the folder you already have.</strong> Open your <code>AURON</code> folder, click the address bar, type <code>powershell</code>, press <kbd>Enter</kbd>, and paste:<pre><code>Get-ChildItem -Recurse -File | Unblock-File
 cmd /c ".\Setup AURON.bat"</code></pre></li>
         <li><strong>The desktop AURON icon is blocked.</strong> In the same PowerShell, run <code>cmd /c ".\Install Shortcut.bat"</code>. The new icon starts AURON through Python, which Smart App Control allows.</li>
@@ -314,7 +303,8 @@ cmd /c ".\Setup AURON.bat"</code></pre></li>
 
 <footer class="footer">
   <img src="assets/favicon.png" alt="" width="32" height="32">
-  <p><a href="https://github.com/shakthiyuvan01-create/AURON" target="_blank" rel="noopener">AURON on GitHub</a> · Created by <a href="https://github.com/shakthiyuvan01-create" target="_blank" rel="noopener">Yuvan</a> · <a href="https://github.com/shakthiyuvan01-create/AURON/blob/main/NOTICE.md" target="_blank" rel="noopener">Credits</a></p>
+  <p><a href="https://github.com/shakthiyuvan-01/AURON" target="_blank" rel="noopener">AURON on GitHub</a> · Created by <a href="https://github.com/shakthiyuvan-01" target="_blank" rel="noopener">Yuvan</a> · <a href="https://github.com/shakthiyuvan-01/AURON/blob/main/NOTICE.md" target="_blank" rel="noopener">Credits</a></p>
+  <p class="small">This website only hosts the installation guide. AURON itself runs on your Windows PC.</p>
   <p class="small">AURON is a personal project. Gemini, xKiro, Ollama and Python are their owners' products.</p>
 </footer>
 

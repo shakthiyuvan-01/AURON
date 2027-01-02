@@ -1,0 +1,6 @@
+sku,name,stock,reorder_level,pack_size
+A10,Bulb,14,20,10
+A11,Cable,55,40,25
+A12,Plug,8,30,12
+A13,Switch,30,30,6
+A14,Fuse,3,10,50

@@ -1,81 +1,83 @@
 """
 command_runner.py — AURON runs CMD / PowerShell commands for Yuvan.
 
-Safety: commands that look destructive (delete, format, shutdown, registry
-edits, etc.) are refused unless confirm=True is passed. AURON is instructed to
-ask Yuvan for confirmation first, then re-run with confirm=true.
+Every command waits for the person: run_command() puts the exact text on screen
+(core/confirm.py) and only a press of CONFIRM runs it. There is no parameter the
+AI can set to skip that, whoever calls the tool.
 """
-import os
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
-# Substrings that flag a command as potentially destructive.
-_DANGER = [
-    "del ", "erase ", "rm ", "rm -", "rmdir", "rd /s", "remove-item", "ri ",
-    "format ", "diskpart", "mkfs", "fdisk", "deltree", "cipher /w", "sdelete",
-    "reg delete", "reg add", "shutdown", "restart-computer", "stop-computer",
-    "takeown", "icacls", "net user", "bcdedit", "> ", "clear-content",
-]
+from core import confirm
+from core.secret_store import environment_without_secrets
+
+TIMEOUT_SECONDS = 60
+MAX_COMMAND = 3000           # longer than the dialog can show whole
+MAX_LINES = 30
+MAX_OUTPUT = 1500
 
 
-def _is_dangerous(cmd: str) -> bool:
-    c = f" {cmd.lower()} "
-    return any(tok in c for tok in _DANGER)
+def _hidden_character(text: str) -> bool:
+    """Characters that would make the dialog show something else than what runs."""
+    return any(unicodedata.category(c) in ("Cc", "Cf") and c not in "\n\t" for c in text)
+
+
+def _argv(command: str, shell: str) -> tuple[str, list[str]]:
+    """(shell name, arguments), or ValueError for a shell AURON doesn't know."""
+    if sys.platform != "win32":
+        return "Bash", ["bash", "-lc", command]
+    if shell in {"cmd", "command prompt", "command_prompt"}:
+        return "Command Prompt", ["cmd.exe", "/d", "/s", "/c", command]
+    if shell in {"powershell", "pwsh", "ps"}:
+        executable = "pwsh.exe" if shell == "pwsh" else "powershell.exe"
+        return "PowerShell", [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command]
+    raise ValueError("Choose 'cmd' or 'powershell' for the shell.")
 
 
 def run_command(parameters=None, response=None, player=None, session_memory=None) -> str:
-    params  = parameters or {}
-    cmd     = (params.get("command") or params.get("cmd") or "").strip()
-    confirm = bool(params.get("confirm", False))
-    shell = str(params.get("shell") or "powershell").strip().lower()
-    cwd = str(params.get("working_directory") or "").strip()
-
-    if not cmd:
+    """Check the command, then ask the person on screen. Returns what to say now."""
+    params = parameters or {}
+    command = str(params.get("command") or params.get("cmd") or "").replace("\r\n", "\n").strip()
+    folder = str(params.get("working_directory") or "").strip()
+    if not command:
         return "What command should I run, Yuvan?"
-
-    if _is_dangerous(cmd) and not confirm:
-        return (
-            f"That command looks destructive, Yuvan:\n  {cmd}\n"
-            "I won't run it until you confirm. Say 'yes, run it' and I will."
-        )
-
+    if len(command) > MAX_COMMAND or command.count("\n") >= MAX_LINES:
+        return "That command is too long to show you in full, so I won't run it. Split it into smaller steps."
+    if _hidden_character(command + folder):
+        return "That command contains hidden characters, so I won't run it."
     try:
-        if sys.platform == "win32":
-            if shell in {"cmd", "command prompt", "command_prompt"}:
-                shell_name = "Command Prompt"
-                full = ["cmd.exe", "/d", "/s", "/c", cmd]
-            elif shell in {"powershell", "pwsh", "ps"}:
-                shell_name = "PowerShell"
-                executable = "pwsh.exe" if shell == "pwsh" else "powershell.exe"
-                full = [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", cmd]
-            else:
-                return "Choose 'cmd' or 'powershell' for the shell."
-        else:
-            shell_name = "Bash"
-            full = ["bash", "-lc", cmd]
-        run_cwd = Path(cwd).expanduser() if cwd else None
-        if run_cwd is not None and not run_cwd.is_dir():
-            return f"Working directory does not exist or is not a folder: {run_cwd}"
+        shell_name, argv = _argv(command, str(params.get("shell") or "powershell").strip().lower())
+    except ValueError as e:
+        return str(e)
+    cwd = Path(folder).expanduser() if folder else None
+    if cwd is not None and not cwd.is_dir():
+        return f"Working directory does not exist or is not a folder: {cwd}"
+
+    detail = f"Shell: {shell_name}\n"
+    if cwd is not None:
+        detail += f"Working directory: {cwd}\n"
+    return confirm.request(
+        key="run_command", title="Run this command?", detail=f"{detail}\nCommand:\n{command}",
+        run=lambda: _run(shell_name, argv, cwd))
+
+
+def _run(shell_name: str, argv: list[str], cwd: Path | None) -> str:
+    try:
         proc = subprocess.run(
-            full,
-            cwd=str(run_cwd) if run_cwd else None,
-            capture_output=True,
-            text=True,
-            timeout=60,
-            encoding="utf-8",
-            errors="replace",
-            env=os.environ.copy(),
-        )
-        out  = ((proc.stdout or "") + (proc.stderr or "")).strip() or "(no output)"
-        if len(out) > 1500:
-            out = out[:1500] + "…"
-        status = "success" if proc.returncode == 0 else f"exit code {proc.returncode}"
-        location = f" in {run_cwd}" if run_cwd else ""
-        return f"{shell_name} command finished ({status}){location}, Yuvan:\n{out}"
+            argv, cwd=str(cwd) if cwd else None, capture_output=True, text=True,
+            timeout=TIMEOUT_SECONDS, encoding="utf-8", errors="replace",
+            env=environment_without_secrets())
     except subprocess.TimeoutExpired:
-        return "The command timed out after 60 seconds, Yuvan."
+        return f"The command timed out after {TIMEOUT_SECONDS} seconds, Yuvan."
     except FileNotFoundError:
         return "I couldn't find the shell to run that, Yuvan."
-    except Exception as e:
+    except OSError as e:
         return f"Command failed, Yuvan: {e}"
+    out = ((proc.stdout or "") + (proc.stderr or "")).strip() or "(no output)"
+    if len(out) > MAX_OUTPUT:
+        out = out[:MAX_OUTPUT] + "…"
+    status = "success" if proc.returncode == 0 else f"exit code {proc.returncode}"
+    location = f" in {cwd}" if cwd else ""
+    return f"{shell_name} command finished ({status}){location}, Yuvan:\n{out}"

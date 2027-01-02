@@ -27,6 +27,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from core import permissions
 
 _DEFAULT_USER_ID = "auron-local-user"
 _ACCOUNTS_TTL_SECONDS = 60.0
@@ -218,6 +219,7 @@ def _resolve_tool(client, slug: str) -> tuple[str, str]:
 
 
 def _execute(client, slug: str, arguments: dict, version: str | None = None) -> str:
+    permissions.require(permissions.MESSAGES)
     toolkit, known_version = _resolve_tool(client, slug)
     if not _toolkit_allowed(toolkit):
         return f"'{toolkit}' is not enabled for AURON. Check COMPOSIO_TOOLKITS in .env."
@@ -299,6 +301,36 @@ def _search(client, query: str, toolkit: str) -> str:
     for item in schemas:
         item["connected"] = item["toolkit"] in connected
     return json.dumps(schemas, ensure_ascii=False, default=str)
+
+
+# Words in an action's slug (GMAIL_FETCH_EMAILS, GITHUB_CREATE_AN_ISSUE).
+_READ_WORDS = {"GET", "LIST", "FETCH", "SEARCH", "FIND", "READ", "QUERY", "RETRIEVE", "COUNT", "CHECK",
+               "DOWNLOAD", "EXPORT", "LOOKUP", "VIEW"}
+_CHANGE_WORDS = {"SEND", "CREATE", "DELETE", "REMOVE", "UPDATE", "ADD", "INSERT", "PATCH", "PUT", "POST",
+                 "REPLY", "FORWARD", "MOVE", "TRASH", "SHARE", "INVITE", "MERGE", "CLOSE", "EXECUTE", "RUN",
+                 "SET", "MODIFY", "EDIT", "WRITE", "UPLOAD", "CLEAR", "CANCEL", "ARCHIVE", "PUBLISH"}
+_DETAIL_LIMIT = 4000
+
+
+def approval_detail(parameters: dict) -> str:
+    """What to show before an action that changes something, or "" when it only reads.
+
+    An action that names neither a reading nor a changing word is asked about.
+    """
+    if str(parameters.get("action", "")).strip().lower() != "execute":
+        return ""
+    slug = str(parameters.get("tool_slug", "")).strip().upper()
+    words = set(slug.split("_")[1:])
+    if words & _READ_WORDS and not words & _CHANGE_WORDS:
+        return ""
+    arguments = parameters.get("arguments", {})
+    if not isinstance(arguments, str):
+        arguments = json.dumps(arguments, ensure_ascii=False, indent=2, default=str)
+    detail = f"Action: {slug}\n\n{arguments}"
+    if len(detail) > _DETAIL_LIMIT:
+        cut = len(detail) - _DETAIL_LIMIT
+        detail = f"{detail[:_DETAIL_LIMIT]}\n\n[{cut} more characters are not shown]"
+    return detail
 
 
 def run_composio(parameters: dict) -> str:

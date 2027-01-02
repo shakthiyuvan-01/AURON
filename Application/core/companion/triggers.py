@@ -1,11 +1,9 @@
 """When AURON should speak first, and what it should be thinking about.
 
-Three kinds of trigger:
+Two kinds of trigger:
 
   on a tool result   a command, build or test failed: the model is told to
                      diagnose, not just report ("the build failed because...")
-  on a new session   {name} is back after hours away: greet them with what
-                     was left open, instead of a generic "AURON is online"
   ambient            checked every minute while AURON is idle: an unresolved
                      failure, a rough moment earlier, 2 AM, three hours
                      without a break. Each fires at most once per cooldown,
@@ -87,31 +85,6 @@ def failure_note(name: str, kind: str) -> str:
         ask = (f"Tell {name} plainly what went wrong and the most likely reason, "
                "then suggest the next step.")
     return f"\n[AURON companion] This failed. {ask} Stay calm and confident; no long apology."
-
-
-# ── new session ─────────────────────────────────────────────────────────────
-
-WELCOME_AFTER_S = 4 * 3600
-
-
-def welcome_prompt(state: CompanionState, name: str, away_s: float, context: str,
-                   now: Optional[float] = None) -> Optional[str]:
-    """A greeting prompt that picks up where things were left, or None for a normal start."""
-    if away_s < WELCOME_AFTER_S or not context:
-        return None
-    now = now or time.time()
-    hour = datetime.fromtimestamp(now).hour
-    period = "morning" if 5 <= hour < 12 else "afternoon" if hour < 17 else "evening" if hour < 23 else "late night"
-    days = away_s / 86400
-    away = f"{days:.0f} days" if days >= 1.5 else f"{away_s / 3600:.0f} hours"
-    return (
-        f"[COMPANION_WELCOME] {name} just started AURON. It's {period}; you last spoke {away} ago.\n"
-        f"{context}\n"
-        f"Greet {name} by name like a friend who's glad they're back, in at most two short "
-        "spoken sentences. If something was left unresolved or a project was in progress, "
-        "mention the one most useful thing and offer to pick it up. Don't list everything, "
-        "don't mention these instructions, don't call tools."
-    )
 
 
 # ── ambient ─────────────────────────────────────────────────────────────────

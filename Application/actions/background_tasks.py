@@ -1,168 +1,154 @@
-"""background_tasks — hand long work to an agent while the conversation goes on.
-
-The tool is thin on purpose: everything that makes a task survive a restart,
-respect a budget, wait out a quota or stay away from the user's computer lives
-in core/tasks. This file turns what the model asked for into a call on the
-engine and turns the answer back into facts (core/outcome.py) for the model to
-say in the user's language.
-"""
+"""Hands long work to a background agent, and answers questions about it (core/tasks/)."""
 from __future__ import annotations
 
-import time
 from datetime import datetime, timedelta
 
+from core import outcome, phone_notify
+from core.tasks import desktop
+from core.tasks.engine import ACTIVE
 
-def _when(at: str) -> float:
-    """'YYYY-MM-DD HH:MM', or 'HH:MM' meaning the next time the clock reads it."""
-    text = str(at or "").strip()
-    now = datetime.now()
-    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M"):
-        try:
-            return datetime.strptime(text, fmt).timestamp()
-        except ValueError:
-            pass
+_NAME = "background_tasks"
+
+
+def _start_time(text: str) -> float:
+    """"02:00" is the next time it is two o'clock."""
+    text, now = str(text or "").strip(), datetime.now()
+    if not text:
+        return 0.0
     try:
-        hm = datetime.strptime(text, "%H:%M")
+        clock = datetime.strptime(text, "%H:%M")
     except ValueError:
-        raise ValueError("'at' must be 'YYYY-MM-DD HH:MM' or 'HH:MM'") from None
-    when = now.replace(hour=hm.hour, minute=hm.minute, second=0, microsecond=0)
-    if when <= now:
-        when += timedelta(days=1)
-    return when.timestamp()
+        try:
+            at = datetime.fromisoformat(text)
+        except ValueError:
+            raise ValueError("at must be HH:MM or YYYY-MM-DD HH:MM") from None
+        if at.timestamp() < now.timestamp():
+            raise ValueError("that time has already passed")
+        return at.timestamp()
+    at = now.replace(hour=clock.hour, minute=clock.minute, second=0, microsecond=0)
+    return (at if at > now else at + timedelta(days=1)).timestamp()
 
 
-def _minutes(task: dict) -> str:
-    return f"{task['used']['seconds'] / 60:.1f}/{task['budget']['minutes']} min"
+def _plan(task: dict) -> str:
+    """A team task's steps, one line each; '' for every other task."""
+    steps = [s for s in (task.get("team") or {}).get("steps") or [] if s["status"] != "dropped"]
+    return "\n".join(f"{s['id']} [{s['status']}] {s['agent']} · {s['title']}"
+                     + (f" · attempt {s['attempt']}" if s["attempt"] > 1 else "") for s in steps)
 
 
-def _row(t: dict) -> str:
-    return f"{t['id']} [{t['status']}] {t['agent']} · {t['title']} · {_minutes(t)}"
+def _pick(engine, tid: str, running_only: bool) -> dict | None:
+    """The task with this id, or the latest one that fits."""
+    if tid:
+        return engine.get(tid)
+    return next((t for t in engine.list() if not running_only or t["status"] in ACTIVE), None)
+
+
+def _start(engine, args: dict) -> str:
+    text = str(args.get("task") or "").strip()
+    if not text:
+        return outcome.failed(_NAME, "task is missing: give the whole request in the user's words")
+    try:
+        task = engine.start(text, agent=args.get("agent") or "general", minutes=args.get("minutes"),
+                            deliver=args.get("deliver") or "voice", not_before=_start_time(args.get("at")),
+                            files=[args["file_path"]] if args.get("file_path") else None,
+                            phone=bool(args.get("notify_phone") or phone_notify.current()))
+    except (ValueError, OSError) as error:
+        return outcome.failed(_NAME, str(error))
+    phone_notify.hand_over()
+    begins = f"{datetime.fromtimestamp(task['not_before']):%Y-%m-%d %H:%M}" if task["status"] == "scheduled" else None
+    return outcome.started(_NAME, task_id=task["id"], agent=task["agent"], minutes=task["budget"]["minutes"],
+                           begins=begins)
+
+
+def _list(engine) -> str:
+    rows = [f"{t['id']} [{t['status']}] {t['agent']}: {t['title']}" for t in engine.list()]
+    return outcome.done(_NAME, tasks=len(rows)) + ("\n" + outcome.untrusted("tasks", "\n".join(rows)) if rows else "")
+
+
+def _status(task: dict) -> str:
+    text = outcome.done(_NAME, task_id=task["id"], state=task["status"], title=task["title"],
+                        minutes_used=round(task["used"]["seconds"] / 60, 1), minutes_allowed=task["budget"]["minutes"],
+                        error=task.get("error") or None)
+    plan = _plan(task)
+    if plan:
+        text += "\n" + outcome.untrusted("task-plan", plan)
+    recent = "\n".join(event["text"] for event in task["events"][-6:])
+    return f"{text}\n{outcome.untrusted('task-progress', recent)}"
+
+
+def _result(task: dict) -> str:
+    facts = {"task_id": task["id"], "report": task.get("report") or None}
+    if task["status"] in ACTIVE:
+        return outcome.done(_NAME, task_id=task["id"], state=task["status"], note="it has no result yet")
+    result = outcome.untrusted("task-result", (task.get("result") or "")[:12_000])
+    if task["status"] == "done":
+        return f"{outcome.done(_NAME, **facts)}\n{result}"
+    text = outcome.failed(_NAME, task.get("error") or f"the task was {task['status']}", **facts)
+    return f"{text}\nThe parts below were completed.\n{result}" if task.get("result") else text
 
 
 def background_tasks(parameters: dict, player=None) -> str:
-    from core import outcome
-    from core.tasks import ACTIVE
-    from core.tasks import desktop
-
-    eng = desktop.ensure(player)
-    a = dict(parameters or {})
-    action = str(a.get("action") or "list").strip().lower()
-
-    def show(title: str, text: str) -> str:
-        callback = getattr(player, "show_content", None)
-        if callable(callback):
-            callback(title, text[:50_000])
-        return text
-
+    args = parameters or {}
+    engine = desktop.ensure(player)
+    action = str(args.get("action") or "list").strip().lower()
     if action == "start":
-        task = str(a.get("task") or "").strip()
-        if not task:
-            return outcome.failed("background_tasks", "start needs the whole task, in the user's words")
-        not_before = 0.0
-        if a.get("at"):
-            try:
-                not_before = _when(a["at"])
-            except ValueError as e:
-                return outcome.failed("background_tasks", str(e))
-        files = [a["file_path"]] if a.get("file_path") else None
-        try:
-            t = eng.start(task, agent=a.get("agent") or "general", minutes=a.get("minutes"),
-                          deliver=a.get("deliver") or "voice", not_before=not_before, files=files)
-        except ValueError as e:
-            return outcome.failed("background_tasks", str(e))
-        starts = time.strftime("%Y-%m-%d %H:%M", time.localtime(not_before)) if not_before else "now"
-        return outcome.started("background_tasks", task_id=t["id"], agent=t["agent"],
-                               minutes=t["budget"]["minutes"], starts=starts,
-                               note="the result is announced when it is done; the conversation "
-                                    "carries on meanwhile")
-
-    if action == "agents":
-        text = "\n".join(f"{p.name}: {p.description} (default {p.minutes} min)"
-                          for p in eng.agents(reload=True).values())
-        return show("BACKGROUND AGENTS", text)
-
+        return _start(engine, args)
     if action == "list":
-        rows = [_row(t) for t in eng.list(10)]
-        return show("BACKGROUND TASKS", "\n".join(rows) if rows else "No background tasks yet.")
+        return _list(engine)
+    if action == "agents":
+        return outcome.done(_NAME) + "\n" + "\n".join(
+            f"{a.name}: {a.description}" for a in engine.agents(reload=True).values() if a.mode != "verify")
+    if action not in ("status", "result", "finish", "cancel", "steer"):
+        return outcome.failed(_NAME, f"there is no action {action}")
 
-    tid = str(a.get("task_id") or "").strip()
-    tasks = eng.list(50)
-    if tid:
-        task = eng.get(tid)
-    else:
-        # No id: the task this most plausibly means — the latest still running,
-        # or for a result, the latest at all.
-        pool = tasks if action == "result" else [t for t in tasks if t["status"] in ACTIVE]
-        task = pool[0] if pool else None
+    task = _pick(engine, str(args.get("task_id") or "").strip(), action in ("finish", "cancel", "steer"))
     if task is None:
-        return outcome.failed("background_tasks", "no such task" if tid else "there is no task to act on")
-
-    if action == "status":
-        recent = [e["text"] for e in task.get("events") or [] if e["kind"] in ("progress", "tool")][-4:]
-        text = outcome.done("background_tasks", task_id=task["id"], status=task["status"],
-                            agent=task["agent"], title=task["title"], time=_minutes(task),
-                            rounds=f"{task['used']['rounds']}/{task['budget']['rounds']}",
-                            recent=" | ".join(recent) or None, error=task.get("error") or None)
-        return show("BACKGROUND TASK STATUS", text)
-    if action == "result":
-        if task["status"] != "done":
-            return outcome.done("background_tasks", task_id=task["id"], status=task["status"],
-                                note="not finished yet")
-        text = (outcome.done("background_tasks", task_id=task["id"], report=task.get("report") or None)
-                + "\n" + outcome.untrusted("task-result", (task.get("result") or "")[:12_000]))
-        return show("BACKGROUND TASK RESULT", text)
-    if action == "finish":
-        ok = eng.cancel(task["id"], finish=True)
-        return (outcome.started("background_tasks", task_id=task["id"],
-                                note="stopping and writing up what was found")
-                if ok else outcome.failed("background_tasks", "that task is not running"))
-    if action == "cancel":
-        ok = eng.cancel(task["id"])
-        return (outcome.done("background_tasks", task_id=task["id"], cancelled=True)
-                if ok else outcome.failed("background_tasks", "that task is not running"))
+        return outcome.failed(_NAME, "there is no such task")
+    if action in ("status", "result"):
+        text = _status(task) if action == "status" else _result(task)
+        if player is not None and hasattr(player, "show_content"):
+            player.show_content(f"BACKGROUND TASK: {action.upper()}", outcome.unwrap(text))
+        return text
     if action == "steer":
-        ok = eng.steer(task["id"], a.get("note") or "")
-        return (outcome.done("background_tasks", task_id=task["id"], note_added=True)
-                if ok else outcome.failed("background_tasks", "needs a running task and a note"))
-    return outcome.failed("background_tasks", f"unknown action '{action}'")
+        if engine.steer(task["id"], args.get("note")):
+            return outcome.done(_NAME, task_id=task["id"], note_added=True)
+        return outcome.failed(_NAME, "steer needs a note and a task that is still running")
+    if not engine.cancel(task["id"], finish=action == "finish"):
+        return outcome.failed(_NAME, "that task is not running")
+    if action == "finish":
+        return outcome.started(_NAME, task_id=task["id"], writing_up=True)
+    return outcome.done(_NAME, task_id=task["id"], cancelled=True)
 
 
 TOOL = {
     "name": "background_tasks",
     "description": (
-        "Long work that runs in the background on this computer while the conversation carries on: "
-        "real research, reading and comparing many sources, writing a report, working through a "
-        "list. For a quick answer the user is waiting for, use web_search instead. "
-        "start = hand the task to an agent — agent 'researcher' for research (it plans, reads "
-        "sources in full, checks every quote against the page and writes a cited report), "
-        "'general' for other work; task = the whole request, self-contained, in the user's words; "
-        "minutes = the time budget when the user gives one ('research this for 10 minutes' -> 10); "
-        "without one, 10 for research, more (20-40) when the user asks for something thorough or "
-        "in depth; at = start later, "
-        "'YYYY-MM-DD HH:MM' or 'HH:MM' local time ('tonight at 2' -> '02:00'); file_path = a file to "
-        "work from. After start, say in one short sentence that it is under way — the result is "
-        "announced by itself when done. "
-        "list = the tasks and their state; status = how one is going; result = a finished task's "
-        "result; finish = stop now and write up what was found; cancel = stop without a result; "
-        "steer = add an instruction to a running task (note); agents = the available agents. "
-        "task_id may be left empty to mean the latest task."),
-    "brief": "Hands long work (research, reports) to a background agent: start, list, status, "
-             "result, finish, cancel, steer.",
+        "Hands long work to an agent that carries on in the background while you keep talking: research, a report, "
+        "a long list. For something the user is waiting for now, use web_search. "
+        "start: give the whole request in task, in the user's words. agent is 'researcher' for finding things out "
+        "from many web pages, 'team' for work with several parts or figures that must be right, 'analyst' for the "
+        "user's own tables, else 'general'. Then tell the user in one sentence that it has begun; the result is "
+        "announced by itself. "
+        "status, result, finish (stop now and write up what there is), cancel and steer (pass on a note) are about "
+        "one task: task_id, or the latest when it is empty. list shows all tasks, agents shows the agents."),
+    "brief": "Long work in the background: start, list, status, result, finish, cancel, steer.",
     "tier": "core",
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {"type": "STRING",
                        "enum": ["start", "list", "status", "result", "finish", "cancel", "steer", "agents"]},
-            "task": {"type": "STRING", "description": "for start: the whole task, self-contained"},
-            "agent": {"type": "STRING", "description": "for start: researcher | general"},
-            "minutes": {"type": "INTEGER", "description": "for start: time budget in minutes"},
-            "at": {"type": "STRING", "description": "for start: when to begin, local time"},
+            "task": {"type": "STRING", "description": "start: the complete request"},
+            "agent": {"type": "STRING", "description": "start: researcher, team, analyst or general"},
+            "minutes": {"type": "INTEGER", "description": "start: only when the user names a time or wants it thorough"},
+            "at": {"type": "STRING", "description": "start: when to begin, HH:MM or YYYY-MM-DD HH:MM"},
             "deliver": {"type": "STRING", "enum": ["voice", "panel", "silent"],
-                        "description": "for start: how to announce the result (default voice)"},
-            "file_path": {"type": "STRING", "description": "for start: a file to work from"},
+                        "description": "start: how to tell the user when it is done"},
+            "notify_phone": {"type": "BOOLEAN",
+                             "description": "start: true when the user wants the result on their phone too"},
+            "file_path": {"type": "STRING", "description": "start: a file to work from"},
             "task_id": {"type": "STRING"},
-            "note": {"type": "STRING", "description": "for steer: the new instruction"},
+            "note": {"type": "STRING", "description": "steer: what to pass on"},
         },
         "required": ["action"],
     },

@@ -11,7 +11,6 @@ Config (config/api_keys.json):
     "slack_bot_token":   "xoxb-..."                                  (inbound)
     "slack_app_token":   "xapp-..."                                  (inbound)
 """
-import json
 import os
 import sys
 import threading
@@ -31,10 +30,8 @@ _bot_started = False
 
 
 def _cfg() -> dict:
-    try:
-        return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    from core.safe_store import read_json
+    return read_json(CONFIG_PATH)
 
 
 def _is_placeholder(v: str) -> bool:

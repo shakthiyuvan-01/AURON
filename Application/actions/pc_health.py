@@ -1,6 +1,6 @@
 """PC health at a glance: memory and CPU hogs, battery, drives, screen brightness.
 
-Everything is read locally with psutil (and Windows' WMI for brightness), so
+Everything is read locally with psutil (brightness through Windows' WMI or macOS), so
 the tool costs nothing and works offline. Closing apps is deliberately not
 here: that goes through the task manager tool, which asks the user first.
 """
@@ -12,6 +12,8 @@ from collections import defaultdict
 from typing import Any
 
 import psutil
+
+from core import mac_support
 
 _GB = 1024 ** 3
 _MB = 1024 ** 2
@@ -111,6 +113,8 @@ def _powershell(script: str) -> str:
 
 
 def get_brightness() -> int | None:
+    if sys.platform == "darwin":
+        return mac_support.brightness()
     if sys.platform != "win32":
         return None
     try:
@@ -123,8 +127,12 @@ def get_brightness() -> int | None:
 
 def set_brightness(level: int) -> str:
     level = max(0, min(100, int(level)))
+    if sys.platform == "darwin":
+        if mac_support.set_brightness(level):
+            return f"Brightness set to {level}%."
+        return "macOS can only change the brightness of a built-in or Apple display."
     if sys.platform != "win32":
-        return "Brightness control works on Windows only."
+        return "Brightness control works on Windows and macOS only."
     try:
         _powershell("Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods"
                     f" | Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{{Timeout=1; Brightness={level}}}")

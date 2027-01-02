@@ -80,7 +80,8 @@ class Report:
 def _secret_values() -> list[str]:
     values = [v for k, v in os.environ.items() if _SECRET_NAME.search(k) and v and len(v) >= 6]
     try:
-        data = json.loads((APP_DIR / "core" / "config" / "api_keys.json").read_text(encoding="utf-8"))
+        from core.safe_store import read_json
+        data = read_json(APP_DIR / "core" / "config" / "api_keys.json")
         values += [str(v) for k, v in data.items()
                    if _SECRET_NAME.search(k) and isinstance(v, str) and len(v) >= 6]
     except Exception:
@@ -164,22 +165,19 @@ def check_imports() -> list[Check]:
 
 
 def check_tool_wiring(tool_names: Iterable[str]) -> list[Check]:
-    source = (APP_DIR / "core" / "main.py").read_text(encoding="utf-8")
-    extra = set()
+    from core.assistant.live_tools import HANDLERS
+    wired = set(HANDLERS)
     try:
         from actions import ingested
-        extra = set(ingested.registry().keys())
+        wired |= set(ingested.registry())
     except Exception:
         pass
-    for module_name in ("__main__", "core.main"):
-        extra |= set(getattr(sys.modules.get(module_name), "_HANDLER_TOOLS", {}) or {})
-    unwired = [n for n in tool_names
-               if f'name == "{n}"' not in source and f"name == '{n}'" not in source and n not in extra]
     names = list(tool_names)
+    unwired = [n for n in names if n not in wired]
     dupes = sorted({n for n in names if names.count(n) > 1})
     checks = [Check("tool wiring", not unwired,
                     f"{len(names)} tools declared" + (f"; no handler for: {', '.join(unwired)}" if unwired else ""),
-                    advice="Add an _execute_tool branch for each unwired tool." if unwired else "")]
+                    advice="Add each one to core/assistant/live_tools.py." if unwired else "")]
     if dupes:
         checks.append(Check("tool names", False, "declared twice: " + ", ".join(dupes)))
     return checks
@@ -222,9 +220,7 @@ def check_providers() -> list[Check]:
             ok = False
         usable += ok
         advice = ""
-        if not ok and name == "ollama":
-            advice = f"Start Ollama and run: ollama pull {provider.default_model}"
-        elif not ok and name not in ("local_gguf",):
+        if not ok and name not in ("local_gguf",):
             advice = f"Add the {name} API key to .env."
         checks.append(Check(f"provider {name}", ok or name == "local_gguf",
                             "ready" if ok else "not available", advice=advice))
@@ -247,7 +243,9 @@ def check_services() -> list[Check]:
     try:
         import requests
         port = os.getenv("DASHBOARD_PORT", "8000")
-        r = requests.get(f"http://127.0.0.1:{port}/login", timeout=2)
+        from dashboard.server import _cert_file
+        r = requests.get(f"https://127.0.0.1:{port}/login", timeout=2,
+                         verify=str(_cert_file()))
         checks.append(Check("dashboard", r.ok, f"HTTP {r.status_code} on port {port}"))
     except Exception:
         checks.append(Check("dashboard", True, "not running (starts with the app)"))
@@ -288,8 +286,15 @@ def run_checks(tool_names: Iterable[str]) -> list[Check]:
 # ── healing ────────────────────────────────────────────────────────────────
 
 def _safe_target(path_str: str) -> bool:
+    if not path_str:
+        return False
+    if os.name != "nt" and re.match(r"[A-Za-z]:[\\/]", path_str):
+        return False          # a Windows path looks relative on other systems
+    p = Path(path_str)
+    if not p.is_absolute():
+        return False
     try:
-        parts = Path(path_str).resolve().relative_to(APP_DIR.resolve()).parts
+        parts = p.resolve().relative_to(APP_DIR.resolve()).parts
     except (ValueError, OSError):
         return False
     return parts[:2] not in _NEVER_PATCH and parts[:1] not in (("Data",), ("memory",))

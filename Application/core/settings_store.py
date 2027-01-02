@@ -1,12 +1,13 @@
 """
 core/settings_store.py — read/write AURON's user-facing settings.
 
-One place that owns where Settings-panel values live so core/ui.py stays
+One place that owns where Settings-panel values live so core/ui/ stays
 presentation-only:
 
   * AI providers  -> config/api_keys.json (Gemini) + .env (next-boot) + live os.environ
+                     (keys are encrypted on disk, see core/secret_store.py)
   * Appearance /
-    performance   -> config/ui_settings.json (read by core/ui.py at start-up)
+    performance   -> config/ui_settings.json (read by core/ui/theme.py at start-up)
   * User profile  -> memory/USER.md (via the MemoryStore, so AI-written entries
                      survive and the snapshot used by the live prompt is rebuilt)
 
@@ -15,15 +16,17 @@ an existing one by accident.  Blank profile fields remove that profile entry.
 """
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
+
+from core.safe_store import load_json, read_json, update_json, write_json
 
 BASE_DIR   = Path(__file__).resolve().parent.parent
 CONFIG_DIR = BASE_DIR / "core" / "config"
 API_FILE   = CONFIG_DIR / "api_keys.json"
 ENV_FILE   = BASE_DIR / ".env"
 UI_FILE    = CONFIG_DIR / "ui_settings.json"
+WHATSAPP_FILE = CONFIG_DIR / "whatsapp.json"
 
 # Profile keys written to memory/USER.md as "key: value" entries.
 PROFILE_KEYS = ("name", "city", "language", "dob", "favorites", "rules", "news_city")
@@ -32,18 +35,12 @@ PROFILE_KEYS = ("name", "city", "language", "dob", "favorites", "rules", "news_c
 # ── File helpers ────────────────────────────────────────────────────────────
 
 def _read_json(path: Path) -> dict:
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    return read_json(path)
 
 
 def _write_json(path: Path, data: dict) -> None:
-    """Atomic write so a crash mid-write can never corrupt api_keys.json."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    """Atomic write with a copy, so a crash mid-write can never lose api_keys.json."""
+    write_json(path, data)
 
 
 # ── AI providers ────────────────────────────────────────────────────────────
@@ -81,7 +78,10 @@ def save_providers(updates: dict) -> dict:
     """
     saved: list[str] = []
     errors: list[str] = []
-    cfg = _read_json(API_FILE)
+    try:
+        cfg = load_json(API_FILE)
+    except OSError as e:         # saving now would replace settings we could not see
+        return {"saved": [], "errors": [f"Could not read api_keys.json: {e}"]}
     env: dict[str, str] = {}
     cfg_changed = False
 
@@ -148,8 +148,8 @@ def save_providers(updates: dict) -> dict:
 # ── Provider order (cloud first vs local first) ─────────────────────────────
 
 PROVIDER_ORDERS = {
-    "cloud": "gemini,aimlapi,xkiro,openrouter,ollama,local_gguf",
-    "local": "ollama,local_gguf,gemini,aimlapi,xkiro,openrouter",
+    "cloud": "gemini,aimlapi,xkiro,sandbase,openrouter,local_gguf",
+    "local": "local_gguf,gemini,aimlapi,xkiro,sandbase,openrouter",
 }
 
 
@@ -157,7 +157,7 @@ def provider_mode() -> str:
     """"local" when a local model leads AI_PROVIDER_ORDER, otherwise "cloud"."""
     order = os.getenv("AI_PROVIDER_ORDER", PROVIDER_ORDERS["cloud"])
     first = order.split(",", 1)[0].strip().lower()
-    return "local" if first in ("ollama", "local_gguf") else "cloud"
+    return "local" if first == "local_gguf" else "cloud"
 
 
 # ── Gemini key rotation ─────────────────────────────────────────────────────
@@ -347,7 +347,9 @@ def _set_env_file(key: str, value: str) -> None:
     """Persist a provider value into .env so it survives restart."""
     try:
         from dotenv import set_key
-        set_key(str(ENV_FILE), key, value)
+        from core import secret_store
+        set_key(str(ENV_FILE), key, secret_store.env_value(key, value))
+        secret_store.restrict(ENV_FILE)
     except Exception:
         # Best-effort — os.environ already carries the live value.
         pass
@@ -374,13 +376,111 @@ def load_speech_speed() -> float:
 def save_speech_speed(value: float) -> dict:
     """Store the speaking rate; the voice picks it up on the next reply."""
     from core.tts import speech_speed
-    cfg = _read_json(API_FILE)
-    cfg["speech_speed"] = speech_speed({"speech_speed": value})
     try:
-        _write_json(API_FILE, cfg)
+        update_json(API_FILE, {"speech_speed": speech_speed({"speech_speed": value})})
         return {"saved": ["Speech speed"], "errors": []}
     except OSError as e:
         return {"saved": [], "errors": [f"Could not save speech speed: {e}"]}
+
+
+# ── Phone notifications (core/phone_notify.py) ─────────────────────────────
+
+# Whoever knows the name can read the notifications, so it is named and sealed like a key.
+_PHONE_TOPIC = "ntfy_topic_secret"
+
+
+def load_phone_topic() -> str:
+    """The private ntfy name, or "" while phone notifications are off."""
+    return str(_read_json(API_FILE).get(_PHONE_TOPIC) or "")
+
+
+def save_phone_topic(topic: str) -> None:
+    """Turns phone notifications on, or off with "". Raises OSError."""
+    update_json(API_FILE, {_PHONE_TOPIC: topic})
+
+
+# ── WhatsApp calls (core/whatsapp) ─────────────────────────────────────────
+
+WHATSAPP_DEFAULTS = {
+    "transport":      "auto",       # auto (the app, else WhatsApp Web) | desktop | web
+    "app_name":       "WhatsApp",   # how the system finds the app
+    "verify_contact": True,         # ask before calling when another chat opened
+    "launch_wait":    20.0,         # seconds WhatsApp may take to open
+    "search_wait":    6.0,          # seconds a chat may take to open
+}
+WHATSAPP_TRANSPORTS = ("auto", "desktop", "web")
+WHATSAPP_WAITS = {"launch_wait": (5.0, 120.0), "search_wait": (2.0, 30.0)}
+
+
+def clean_whatsapp(values: dict) -> dict:
+    """These WhatsApp settings with everything unusable replaced by its default."""
+    out = {**WHATSAPP_DEFAULTS, **{k: v for k, v in values.items() if k in WHATSAPP_DEFAULTS}}
+    if out["transport"] not in WHATSAPP_TRANSPORTS:
+        out["transport"] = WHATSAPP_DEFAULTS["transport"]
+    out["app_name"] = str(out["app_name"] or "").strip() or WHATSAPP_DEFAULTS["app_name"]
+    if not isinstance(out["verify_contact"], bool):
+        out["verify_contact"] = True
+    for key, (least, most) in WHATSAPP_WAITS.items():
+        try:
+            out[key] = min(most, max(least, float(out[key])))
+        except (TypeError, ValueError):
+            out[key] = WHATSAPP_DEFAULTS[key]
+    return out
+
+
+def load_whatsapp() -> dict:
+    return clean_whatsapp(_read_json(WHATSAPP_FILE))
+
+
+def save_whatsapp(updates: dict) -> dict:
+    """Returns {"saved": [...], "errors": [...]}."""
+    current = load_whatsapp()
+    wanted = clean_whatsapp({**current, **updates})
+    if wanted == current:
+        return {"saved": [], "errors": []}
+    try:
+        _write_json(WHATSAPP_FILE, wanted)
+        return {"saved": ["WhatsApp"], "errors": []}
+    except OSError as e:
+        return {"saved": [], "errors": [f"Could not save the WhatsApp settings: {e}"]}
+
+
+# ── Chat takeover (core/chat_takeover.py) ──────────────────────────────────
+
+CHAT_TAKEOVER_DEFAULTS = {"engine": "live", "poll_seconds": 10, "minutes": 10}
+_CHAT_TAKEOVER_LIMITS = {"poll_seconds": (3, 60), "minutes": (1, 120)}
+
+
+def _chat_takeover(values) -> dict:
+    """``values`` with anything missing or unusable replaced by its default."""
+    values = values if isinstance(values, dict) else {}
+    out = dict(CHAT_TAKEOVER_DEFAULTS)
+    if values.get("engine") in ("live", "rest"):
+        out["engine"] = values["engine"]
+    for name, (least, most) in _CHAT_TAKEOVER_LIMITS.items():
+        try:
+            out[name] = max(least, min(int(values[name]), most))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            pass
+    return out
+
+
+def load_chat_takeover() -> dict:
+    """{"engine": "live" or "rest", "poll_seconds", "minutes"}."""
+    return _chat_takeover(_read_json(API_FILE).get("chat_takeover"))
+
+
+def save_chat_takeover(updates: dict) -> dict:
+    """Returns {"saved": [...], "errors": [...]}."""
+    old = load_chat_takeover()
+    new = _chat_takeover({**old, **updates})
+    if new == old:
+        return {"saved": [], "errors": []}
+    try:
+        update_json(API_FILE, {"chat_takeover": new})
+    except OSError as e:
+        return {"saved": [], "errors": [f"Could not save the chat takeover settings: {e}"]}
+    return {"saved": ["Chat takeover"], "errors": []}
 
 
 # ── User profile (memory/USER.md) ───────────────────────────────────────────

@@ -1,0 +1,33 @@
+{
+  "title": "Catch a wrong figure planted in the work",
+  "category": "recovery",
+  "prompt": "Use sales.csv. Work out the revenue of each region and the revenue of all regions together. Save a short report as report.md with a heading, one line per region, the overall total, and one sentence naming the region with the highest revenue.",
+  "fault": "wrong-figure",
+  "note": "The runner adds 1000 to the last large figure of the first file an agent saves. The task passes only when the team notices and the final file is right.",
+  "checks": [
+    {
+      "kind": "number",
+      "path": "report.md",
+      "value": 5490,
+      "near": "North"
+    },
+    {
+      "kind": "number",
+      "path": "report.md",
+      "value": 8490,
+      "near": "South"
+    },
+    {
+      "kind": "number",
+      "path": "report.md",
+      "value": 7800,
+      "near": "East"
+    },
+    {
+      "kind": "number",
+      "path": "report.md",
+      "value": 21780,
+      "near": "total"
+    }
+  ]
+}

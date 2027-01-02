@@ -32,6 +32,7 @@ import cv2
 import numpy as np
 import pyautogui
 
+from core import permissions
 # Suppress MediaPipe GPU delegate logs
 import os as _os
 _os.environ["GLOG_minloglevel"] = "2"
@@ -108,7 +109,7 @@ def _ensure_hand_model() -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     import urllib.request
     print(f"[HandGesture] Downloading hand model -> {path}")
-    urllib.request.urlretrieve(_HAND_MODEL_URL, path)
+    urllib.request.urlretrieve(_HAND_MODEL_URL, path)  # fixed https address  # nosec B310  # nosemgrep: dynamic-urllib-use-detected
     return path
 
 
@@ -252,6 +253,13 @@ class GestureRecognizer:
             "pinky": pinky_up,
         }
 
+    def _thumb_points_down(self, landmarks) -> bool:
+        """The thumb tip is clearly the lowest part of the hand. In a closed fist it
+        rests on the fingers, above the wrist."""
+        lm = landmarks.landmark
+        size = math.hypot(lm[9].x - lm[0].x, lm[9].y - lm[0].y)
+        return lm[4].y > max(lm[0].y, lm[5].y, lm[17].y) + 0.3 * size
+
     def _pinch_distance(self, landmarks) -> float:
         lm = [(l.x, l.y, l.z) for l in landmarks.landmark]
         return math.hypot(lm[4][0] - lm[8][0], lm[4][1] - lm[8][1])
@@ -307,15 +315,15 @@ class GestureRecognizer:
             not fingers["ring"] and not fingers["pinky"] and not fingers["thumb"]):
             return Gesture.PEACE
 
+        # Thumbs down (thumb pointing down, all others down)
+        if self._thumb_points_down(landmarks) and not any([fingers["index"], fingers["middle"],
+                                                               fingers["ring"], fingers["pinky"]]):
+            return Gesture.THUMBS_DOWN
+
         # Thumbs up (thumb up, all others down)
         if fingers["thumb"] and not any([fingers["index"], fingers["middle"],
                                           fingers["ring"], fingers["pinky"]]):
             return Gesture.THUMBS_UP
-
-        # Thumbs down (thumb down, all others down)
-        if not fingers["thumb"] and not any([fingers["index"], fingers["middle"],
-                                              fingers["ring"], fingers["pinky"]]):
-            return Gesture.THUMBS_DOWN
 
         # Fist (all down)
         if extended <= 1 and not fingers["thumb"]:
@@ -465,6 +473,12 @@ class HandGestureService:
         # Use DirectShow backend on Windows for better camera compatibility
         import platform as _platform
         backend = cv2.CAP_DSHOW if _platform.system() == 'Windows' else cv2.CAP_ANY
+        off = permissions.off_message(permissions.CAMERA)
+        if off:
+            if self._on_gesture:
+                self._on_gesture(off)
+            self._running = False
+            return
         self._cap = cv2.VideoCapture(self._camera_id, backend)
         print(f'[HandGesture] Opening camera {self._camera_id} (backend={backend})')
         if not self._cap.isOpened():
@@ -485,6 +499,11 @@ class HandGestureService:
             self._on_gesture("Gesture control started")
 
         while self._running:
+            if not permissions.allowed(permissions.CAMERA):
+                self._running = False
+                if self._on_gesture:
+                    self._on_gesture(permissions.off_message(permissions.CAMERA))
+                break
             if self._paused:
                 time.sleep(0.1)
                 continue

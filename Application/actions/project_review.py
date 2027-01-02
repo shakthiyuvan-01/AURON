@@ -5,7 +5,7 @@ import os
 import re
 import shutil
 import subprocess
-import json
+import sys
 from pathlib import Path
 
 
@@ -125,7 +125,8 @@ def _review_with_gemini(root: Path, files: list[tuple[str, str]]) -> tuple[str, 
     if not api_key:
         config_path = Path(__file__).resolve().parents[1] / "core" / "config" / "api_keys.json"
         if config_path.is_file():
-            config = json.loads(config_path.read_text(encoding="utf-8"))
+            from core.safe_store import read_json
+            config = read_json(config_path)
             api_key = str(config.get("gemini_api_key", "")).strip()
     if not api_key:
         raise RuntimeError("Gemini API key is not configured")
@@ -190,6 +191,8 @@ def review_project(parameters=None, response=None, player=None, speak=None) -> s
     try:
         if os.name == "nt":
             os.startfile(str(root))
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(root)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         elif shutil.which("code"):
             subprocess.Popen(["code", str(root)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         else:

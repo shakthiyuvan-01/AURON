@@ -47,12 +47,8 @@ def _get_overlay() -> str:
 def _set_overlay(text: str):
     """Write a new system overlay to persona config."""
     try:
-        CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-        cfg = {}
-        if CONFIG_PATH.exists():
-            cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-        cfg["system_overlay"] = text[:MAX_OVERLAY]
-        CONFIG_PATH.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+        from core.safe_store import update_json
+        update_json(CONFIG_PATH, {"system_overlay": text[:MAX_OVERLAY]})
     except Exception as e:
         log.error("overlay write failed: %s", e)
 
@@ -132,8 +128,14 @@ def run_cycle(force: bool = False) -> Dict[str, Any]:
 
     # 3. Apply and re-measure
     _set_overlay(candidate_overlay)
-    cand = run_eval()
-    candidate = cand.get("overall", 0)
+    try:
+        candidate = run_eval().get("overall")
+    except Exception as e:
+        _set_overlay(prev_overlay)  # rollback
+        return {"error": f"second measurement failed: {e}"}
+    if candidate is None:           # no provider answered: nothing was measured
+        _set_overlay(prev_overlay)  # rollback
+        return {"error": "second measurement got no answers - reverted to previous prompt"}
 
     # 4. Keep or revert
     kept = candidate >= baseline + MARGIN

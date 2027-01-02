@@ -6,6 +6,8 @@ key works: desktop programs, Store apps and PWAs. It is launched through
 ``shell:AppsFolder``, the way the Start menu itself does it, which needs no
 paths. If an app is already running it is brought to the front instead of
 starting a second copy.
+
+On macOS the same list comes from the Applications folders.
 """
 from __future__ import annotations
 
@@ -18,6 +20,8 @@ import sys
 import threading
 import time
 import webbrowser
+
+from core import mac_support
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _INDEX_TTL = 600          # seconds before the Start menu list is read again
@@ -76,6 +80,29 @@ BUILT_IN = {
     "microsoft store": "ms-windows-store:",
 }
 
+# The same names on a Mac: an app, or a page of System Settings.
+_MAC_SETTINGS = "x-apple.systempreferences:"
+BUILT_IN_MAC = {
+    "notepad": "TextEdit",
+    "paint": "Preview",
+    "file explorer": "Finder",
+    "explorer": "Finder",
+    "my files": "Finder",
+    "task manager": "Activity Monitor",
+    "command prompt": "Terminal",
+    "cmd": "Terminal",
+    "powershell": "Terminal",
+    "control panel": _MAC_SETTINGS,
+    "settings": _MAC_SETTINGS,
+    "wifi settings": _MAC_SETTINGS + "com.apple.wifi-settings-extension",
+    "bluetooth settings": _MAC_SETTINGS + "com.apple.BluetoothSettings",
+    "display settings": _MAC_SETTINGS + "com.apple.Displays-Settings.extension",
+    "sound settings": _MAC_SETTINGS + "com.apple.Sound-Settings.extension",
+    "camera": "Photo Booth",
+    "store": "App Store",
+    "microsoft store": "App Store",
+}
+
 SPOKEN_NAMES = {
     "vs code": "visual studio code",
     "vscode": "visual studio code",
@@ -96,10 +123,14 @@ _index_lock = threading.Lock()
 
 
 def _start_menu_apps(refresh: bool = False) -> list[tuple[str, str]]:
-    """[(name, app id)] from the Start menu, cached for a few minutes."""
+    """[(name, app id)] from the Start menu, cached for a few minutes.
+    On macOS the id is the path of the .app."""
     global _index, _index_time
     with _index_lock:
         if _index and not refresh and time.monotonic() - _index_time < _INDEX_TTL:
+            return _index
+        if mac_support.IS_MAC:
+            _index, _index_time = mac_support.installed_apps(), time.monotonic()
             return _index
         try:
             out = subprocess.run(
@@ -152,6 +183,10 @@ def find_app(wanted: str) -> tuple[str, str] | None:
 
 
 def _start(target: str) -> bool:
+    if mac_support.IS_MAC:
+        # Never through the os.startfile stand-in, which cannot say that it failed.
+        return mac_support.open_with(target) if target.startswith((_MAC_SETTINGS, "/")) \
+            else mac_support.open_with("-a", target)
     try:
         os.startfile(target)          # handles .exe names on PATH, URIs and shell: links
         return True
@@ -186,15 +221,19 @@ def launch(name: str) -> str:
         label = _focus_running(name)
         if label:
             return f"{label} was already open, so I brought it to the front."
-    if wanted in BUILT_IN and _start(BUILT_IN[wanted]):
+    built_in = BUILT_IN_MAC if mac_support.IS_MAC else BUILT_IN
+    if wanted in built_in and _start(built_in[wanted]):
         return f"Opened {name}."
     if sys.platform == "win32":
         hit = find_app(wanted)
         if hit and _start(f"shell:AppsFolder\\{hit[1]}"):
             return f"Opened {hit[0]}."
-    elif sys.platform == "darwin":
-        if subprocess.run(["open", "-a", name], capture_output=True).returncode == 0:
+    elif mac_support.IS_MAC:
+        if _start(name):
             return f"Opened {name}."
+        hit = find_app(wanted)
+        if hit and _start(hit[1]):
+            return f"Opened {hit[0]}."
     if _start(wanted) or _start(wanted.replace(" ", "")):
         return f"Opened {name}."
     if wanted in WEB_VERSIONS:

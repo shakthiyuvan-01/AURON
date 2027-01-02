@@ -1,10 +1,10 @@
 python-dotenv
 sounddevice
 google-genai
-google-generativeai
 pillow
 requests
 beautifulsoup4
+defusedxml                    # reads XML without following hidden entities
 duckduckgo-search
 playwright
 pyautogui
@@ -19,13 +19,15 @@ youtube-transcript-api
 python-pptx
 fastapi
 uvicorn[standard]
-cryptography
+cryptography>=42
 python-multipart
 comtypes; sys_platform == "win32"
 pycaw; sys_platform == "win32"
 win10toast; sys_platform == "win32"
 pywinauto; sys_platform == "win32"
 pywin32; sys_platform == "win32"   # Windows voice (SAPI), the last speech fallback
+pyobjc-framework-Cocoa; sys_platform == "darwin"                 # open apps, windows and screens on a Mac
+pyobjc-framework-ApplicationServices; sys_platform == "darwin"   # reading what is on the screen on a Mac
 qrcode[pil]
 PyQt6
 discord.py
@@ -42,13 +44,14 @@ mediapipe
 openpyxl
 python-docx
 reportlab
+pypdf                         # reads the text of a PDF on this computer, without an online AI
 edge-tts>=7.4.2               # older builds get HTTP 403 from Microsoft's voice service
 miniaudio
 PyQt6-WebEngine
 yt-dlp                       # video_player: turns a YouTube link or search into a playable stream
 tinytuya
-openwakeword
 kokoro-onnx>=0.4               # offline voice (Kokoro on ONNX Runtime, Python 3.10 to 3.13); model files: core/kokoro_setup.py
 soundfile
 langdetect
+onnx-asr>=0.14; python_version >= "3.11"   # speech recognition without the internet (core/local_hearing.py); needs onnxruntime, which kokoro-onnx brings
 fastembed>=0.5                # Neural Memory: CPU text embeddings (bge-small, ~67 MB, downloaded once)

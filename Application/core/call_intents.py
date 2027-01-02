@@ -1,18 +1,20 @@
-"""Phone calls by voice: "call Raju", "call Raju on WhatsApp", "video call Amma".
+"""Calls by voice: "call Raju", "call Raju on WhatsApp", "video call Amma", "hang up".
 
 The call is placed on the PC, which on Windows means Phone Link (the phone is
-paired over Bluetooth) or WhatsApp Desktop. It is done the direct way first,
-with no AI in the loop:
+paired over Bluetooth) or WhatsApp. It is done with no AI in the loop:
 
   * Phone Link       -> opens on Calls (Ctrl+1), the number or name goes into
                         its search box, the contact is picked and the Call
                         button, found by name through UI Automation, is pressed;
-  * WhatsApp         -> a whatsapp:// link for a known number (or a search by
-                        name), then the voice/video call button.
+  * WhatsApp         -> core/whatsapp, which checks whose chat opened before it
+                        presses the call button.
   (tel: links are not used: Windows has no handler for them unless the user
   sets one, so they silently do nothing.)
 
-Only when a step of that cannot find what it needs does it hand the job to the
+On macOS a phone call goes to FaceTime (a tel: link), which places it through the
+user's iPhone and asks them to press Call.
+
+Only when a step in Phone Link cannot find what it needs does it hand the job to the
 task agent (core/task_agent) with precise instructions, which looks at the
 screen and finishes it.
 
@@ -33,6 +35,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from core import permissions
 CONTACTS_PATH = Path(__file__).resolve().parent / "persona" / "contacts.json"
 PHONE_LINK_APP = r"shell:AppsFolder\Microsoft.YourPhone_8wekyb3d8bbwe!App"
 
@@ -55,23 +58,44 @@ _NOT_A_PERSON = re.compile(
 _NUMBER = re.compile(r"^\+?[\d\s\-()]{6,}$")
 
 
+_WAKE = (r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:(?:auron|aaron|aron|arun)\s*[,:;]?\s+)?"
+         r"(?:please\s+|can\s+you\s+|could\s+you\s+)?")
+_WHATSAPP_CALL = re.compile(        # "WhatsApp call Raju", "make a WhatsApp video call to Amma"
+    _WAKE + r"(?:(?:make|start|place)\s+)?(?:an?\s+)?whats\s*app\s+(?:(?P<video>video)\s+|voice\s+|audio\s+)?call\s+"
+    r"(?:to\s+|with\s+)?(?P<who>.+?)(?:\s+(?:now|please))*\s*[.!]?\s*$", re.IGNORECASE)
+_START_CALL = re.compile(           # "start a video call with Raju on WhatsApp"
+    _WAKE + r"(?:make|start|place)\s+an?\s+(?:(?P<video>video)\s+|voice\s+|audio\s+)?call\s+(?:to|with)\s+(?P<who>.+?)"
+    r"(?:\s+(?:on|using|via|through|in)\s+(?P<app>whats\s*app))?(?:\s+(?:now|please))*\s*[.!]?\s*$", re.IGNORECASE)
+_VOICE_CALL = re.compile(           # "voice call Raju on WhatsApp"
+    _WAKE + r"(?:voice|audio)\s+call\s+(?P<who>.+?)(?:\s+(?:on|using|via|through|in)\s+(?P<app>whats\s*app))?"
+    r"(?:\s+(?:now|please))*\s*[.!]?\s*$", re.IGNORECASE)
+_HANG_UP = re.compile(
+    _WAKE + r"(?:hang\s+up|(?:end|cut|disconnect|finish|hang\s+up)\s+(?:the|this|my)?\s*(?:(?:whats\s*app|phone|video|voice)\s+)?"
+    r"call)(?:\s+(?:on\s+whats\s*app|now|please))*\s*[.!]?\s*$", re.IGNORECASE)
+
+
 def match(text: str) -> dict | None:
-    """{"who": ..., "app": "phone"|"whatsapp", "video": bool} for a call request, else None."""
+    """{"who": ..., "app": "phone"|"whatsapp", "video": bool} for a call request,
+    {"action": "hangup"} for "hang up", else None."""
     text = str(text or "").strip()
-    m = _CALL.match(text)
+    if _HANG_UP.match(text):
+        return {"action": "hangup"}
+    by_whatsapp = _WHATSAPP_CALL.match(text)
+    m = by_whatsapp or _VOICE_CALL.match(text) or _START_CALL.match(text) or _CALL.match(text)
     if not m:
         return None
+    parts = m.groupdict()
     who = m.group("who").strip().strip("\"'.,")
     who = re.sub(r"^(?:my\s+|to\s+)", "", who, flags=re.IGNORECASE).strip()
     if not who or _NOT_A_PERSON.match(who) or len(who.split()) > 4:
         return None
     if "?" in text:
         return None
-    app = (m.group("app") or "").lower().replace(" ", "")
+    app = "whatsapp" if by_whatsapp else (parts.get("app") or "").lower().replace(" ", "")
     return {
         "who": who,
         "app": "whatsapp" if app == "whatsapp" else "phone",
-        "video": bool(m.group("video") or m.group("video2")),
+        "video": bool(parts.get("video") or parts.get("video2")),
     }
 
 
@@ -131,19 +155,11 @@ def resolve(who: str, book: dict[str, str] | None = None) -> tuple[str, str]:
 class _Steps:
     """The few real-machine operations a call needs; replaceable for tests."""
 
-    def open_link(self, url: str) -> None:
-        import os
-        os.startfile(url)                    # noqa: S606 - whatsapp: default handler
-
     def launch_phone_link(self) -> None:
         import subprocess
         from core import screenview
         screenview.forget_slow_windows()
         subprocess.Popen(["explorer.exe", PHONE_LINK_APP])
-
-    def launch(self, app: str) -> None:
-        from actions.open_app import open_app
-        open_app(parameters={"app_name": app})
 
     def find(self, names: tuple[str, ...], timeout: float, roles: tuple[str, ...] = ()):
         """The first control whose name matches one of `names` (in order), or None."""
@@ -177,9 +193,9 @@ class _Steps:
         return bool(screenact.focus_app(app))
 
 
-# Button names as Phone Link and WhatsApp Desktop expose them to UI Automation.
+# Button names as Phone Link exposes them to UI Automation.
 _CALL_BUTTONS = ("Call", "Dial", "Start call", "Voice call", "Audio call")
-_VIDEO_BUTTONS = ("Video call", "Start video call")
+_END_BUTTONS = ("End call", "Hang up")
 _IN_CALL = ("End call", "Hang up", "End Call", "Mute", "Calling", "Ringing")
 
 
@@ -240,45 +256,22 @@ NOT_CONNECTED_MESSAGE = ("Phone Link is open but your phone isn't connected, so 
                          "check Phone Link shows Connected and say the call again.")
 
 
-def _whatsapp(name: str, number: str, video: bool, steps: _Steps,
-              log: Callable[[str], None]) -> tuple[bool, str]:
-    kind = "video call" if video else "call"
-    if number:
-        log(f"CALL: opening WhatsApp chat with {name}")
-        steps.open_link("whatsapp://send?phone=" + number.lstrip("+"))
-    else:
-        log(f"CALL: searching WhatsApp for {name}")
-        steps.launch("WhatsApp")
-        search = steps.find(("Search or start a new chat", "Search or start new chat", "Search"),
-                            8.0, roles=("edit",))
-        if search is None:
-            return False, "WhatsApp did not open"
-        steps.type(name, search)
-        time.sleep(1.2)
-        chat = steps.find((name,), 4.0, roles=("listitem", "button", "text"))
-        if chat is None:
-            return False, f"{name} is not in your WhatsApp chats"
-        steps.click(chat)
-    button = steps.find(_VIDEO_BUTTONS if video else ("Voice call", "Audio call", "Call"),
-                        8.0, roles=("button",))
-    if button is None or not steps.click(button):
-        return False, f"I could not find WhatsApp's {kind} button"
-    # WhatsApp asks once per call type on some versions; accept it.
-    confirm = steps.find(("Call", "Start call"), 1.5, roles=("button",))
-    if confirm is not None:
-        steps.click(confirm)
-    return True, f"Starting a WhatsApp {kind} with {name}."
+def _facetime(name: str, number: str, log: Callable[[str], None]) -> str:
+    """macOS: hand the number to FaceTime. It always asks before it dials."""
+    from core import mac_support
+    if not number:
+        return (f"I don't have {name}'s number, and I need one to call from a Mac. "
+                "Say 'call' and the number instead.")
+    log(f"CALL: asking FaceTime to call {name} ({number})")
+    if not mac_support.open_with("tel:" + number):
+        return "macOS couldn't open FaceTime for the call."
+    return (f"FaceTime is ready to call {name}. Press Call to confirm. It needs your iPhone nearby with "
+            "'Calls on Other Devices' turned on.")
 
 
-def agent_task(name: str, number: str, app: str, video: bool) -> str:
+def agent_task(name: str, number: str) -> str:
     """Instructions for the task agent when the direct way did not work."""
     who = f"{name} ({number})" if number else name
-    if app == "whatsapp":
-        return (f"Place a WhatsApp {'video ' if video else ''}call to {who}.\n"
-                "1. Open WhatsApp (launch WhatsApp).\n"
-                f"2. Search for {name} in the chat search box and open the chat.\n"
-                f"3. Click the {'video' if video else 'voice'} call button at the top right of the chat.\n"
-                "4. Done when the call screen (with an end call button) is showing.")
     return (f"Place a phone call to {who} with Phone Link.\n"
             "1. Launch 'Phone Link'.\n"
             "2. Go to the Calls tab.\n"
@@ -289,25 +282,58 @@ def agent_task(name: str, number: str, app: str, video: bool) -> str:
               "says the phone is not connected, ask_user to connect it.")
 
 
+_last_app = ""                      # where the last call went, for "hang up"
+
+
+def _hang_up(steps: _Steps | None) -> str:
+    from core import mouse_control
+    if _last_app == "phone" and (steps is not None or sys.platform == "win32"):
+        if not mouse_control.is_enabled():
+            return mouse_control.OFF_MESSAGE
+        steps = steps or _Steps()
+        steps.launch_phone_link()
+        button = steps.find(_END_BUTTONS, 4.0, roles=("button",))
+        if button is not None and steps.click(button):
+            return "I ended the call."
+        return "I can't see a call to end in Phone Link."
+    from core.whatsapp import calls
+    return calls.hang_up()
+
+
 def handle(command: dict, *, log: Callable[[str], None] = print,
+           say: Callable[[str], None] | None = None,
+           wait_until_said: Callable[[], None] = lambda: None,
            start_task: Callable[[str], str] | None = None,
            steps: _Steps | None = None, book: dict[str, str] | None = None) -> str:
-    """Place the call. Returns what AURON should say."""
+    """Place or end the call. Returns what AURON should say.
+
+    A WhatsApp call goes on in the background: ``say`` gets what there is to add later.
+    """
+    global _last_app
+    if command.get("action") == "hangup":
+        return _hang_up(steps)
+    off = permissions.off_message(permissions.MESSAGES)
+    if off:
+        return off
+    app, video = command.get("app", "phone"), bool(command.get("video"))
+    if app == "whatsapp" or video:          # Phone Link has no video calls
+        from core.whatsapp import calls
+        _last_app = "whatsapp"
+        return calls.start(command.get("who", ""), calls.VIDEO if video else calls.VOICE,
+                           say=say or log, log=log, wait_until_said=wait_until_said)
     from core import mouse_control
     if not mouse_control.is_enabled():
         return mouse_control.OFF_MESSAGE
-    if not sys.platform.startswith("win") and steps is None:
-        return "Calling works on Windows with Phone Link or WhatsApp Desktop."
+    on_mac = sys.platform == "darwin" and steps is None
+    if steps is None and not on_mac and sys.platform != "win32":
+        return "Phone calls work on Windows (Phone Link) and macOS (FaceTime). Say 'on WhatsApp' to call there."
     steps = steps or _Steps()
     name, number = resolve(command.get("who", ""), book)
-    app, video = command.get("app", "phone"), bool(command.get("video"))
-    if video and app != "whatsapp":
-        app = "whatsapp"            # Phone Link has no video calls
+    _last_app = "phone"
+    if on_mac:
+        return _facetime(name, number, log)
     try:
-        if app == "whatsapp":
-            ok, message = _whatsapp(name, number, video, steps, log)
-        else:
-            ok, message = _phone_link(name, number, steps, log)
+        ok, message = _phone_link(name, number, steps, log)
     except PhoneNotConnected:
         return NOT_CONNECTED_MESSAGE
     except Exception as exc:
@@ -317,4 +343,4 @@ def handle(command: dict, *, log: Callable[[str], None] = print,
     log(f"CALL: {message}; handing over to the task agent")
     if start_task is None:
         return f"I couldn't place the call: {message}."
-    return start_task(agent_task(name, number, app, video))
+    return start_task(agent_task(name, number))

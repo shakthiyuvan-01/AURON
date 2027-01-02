@@ -7,12 +7,13 @@ when the user states it outright; anything else goes through the
 """
 from __future__ import annotations
 
-import json
 import re
 import secrets
 import threading
 import time
 from pathlib import Path
+
+from core.safe_store import read_json, write_json
 
 RULES_FILE = Path(__file__).resolve().parent / "config" / "learned_rules.json"
 PROMPT_LIMIT = 25
@@ -23,18 +24,11 @@ _guard = threading.RLock()
 # -- storage -----------------------------------------------------------------
 
 def _read() -> list[dict]:
-    try:
-        rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    return [r for r in rules if isinstance(r, dict)] if isinstance(rules, list) else []
+    return [r for r in read_json(RULES_FILE, list) if isinstance(r, dict)]
 
 
 def _write(rules: list[dict]) -> None:
-    RULES_FILE.parent.mkdir(parents=True, exist_ok=True)
-    staging = RULES_FILE.with_name(RULES_FILE.name + ".new")
-    staging.write_text(json.dumps(rules, indent=2, ensure_ascii=False), encoding="utf-8")
-    staging.replace(RULES_FILE)
+    write_json(RULES_FILE, rules)
 
 
 def _tidy(text: str) -> str:

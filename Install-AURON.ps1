@@ -2,7 +2,7 @@
 #
 # Paste this into PowerShell (no admin needed):
 #
-#     irm https://raw.githubusercontent.com/shakthiyuvan01-create/AURON/main/Install-AURON.ps1 | iex
+#     irm https://raw.githubusercontent.com/shakthiyuvan-01/AURON/main/Install-AURON.ps1 | iex
 #
 # Why this works when double-clicking "Setup AURON.bat" doesn't:
 #   Files downloaded with a browser carry the "Mark of the Web". Smart App Control
@@ -20,7 +20,7 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # makes Invoke-WebRequest much faster on PS 5.1
 
-$Repo   = 'shakthiyuvan01-create/AURON'
+$Repo   = 'shakthiyuvan-01/AURON'
 $Branch = if ($env:AURON_BRANCH) { $env:AURON_BRANCH } else { 'main' }
 $Target = if ($env:AURON_DIR) { $env:AURON_DIR } else { Join-Path $env:USERPROFILE 'AURON' }
 # AURON used to be called IRA: keep using an existing %USERPROFILE%\IRA install.
@@ -115,4 +115,4 @@ $setup = Join-Path $Target 'Setup AURON.bat'
 Say ''
 Say "AURON is installed in $Target" Green
 Say 'Start it from the AURON icon on your Desktop.' Green
-Say 'If Windows still blocks something, see "Smart App Control" in the README troubleshooting.' Gray
+Say 'If Windows still blocks something, see "Smart App Control" in docs\USER-GUIDE.md, Troubleshooting.' Gray

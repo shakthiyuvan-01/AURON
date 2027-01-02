@@ -42,6 +42,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from core import permissions
+
 MAX_STEPS = 60
 MAX_BATCH = 6
 TIME_BUDGET_S = 6 * 60
@@ -194,13 +196,9 @@ def observe_screen() -> Observation:
 
 def ask_model(prompt: str, image_b64: str) -> str:
     """Fast planning call: Gemini without thinking, then the other cloud vision
-    providers. The local Ollama model is skipped unless TASK_AGENT_ALLOW_OLLAMA=1,
-    because on a CPU it takes minutes per screenshot, which is what made tasks
-    last 20-30 minutes."""
-    import os
+    providers."""
     from core import vision
-    skip = () if os.getenv("TASK_AGENT_ALLOW_OLLAMA", "").strip() == "1" else ("ollama",)
-    return vision.describe(prompt, image_b64, "image/jpeg", skip=skip, fast=True)
+    return vision.describe(prompt, image_b64, "image/jpeg", fast=True)
 
 
 def locate(name: str, role: str = "", timeout: float = 0.0, stop: threading.Event | None = None):
@@ -488,6 +486,9 @@ class TaskAgent:
             raise TaskStopped("stopped")
         if not mouse_control.is_enabled():
             raise TaskStopped("off")
+        blind = permissions.off_message(permissions.SCREEN)
+        if blind:
+            raise TaskStopped(blind)
 
     def _sleep(self, seconds: float) -> None:
         end = time.monotonic() + seconds
@@ -561,6 +562,8 @@ class TaskAgent:
     # -- one action --
     def execute(self, action: dict, obs: Observation) -> str:
         kind = str(action.get("action", "")).lower()
+        if kind in ("create_folder", "find_file", "paste_file"):
+            permissions.require(permissions.FILES)
         if kind in ("launch", "open_url"):
             before = self._windows()
             if kind == "launch":
@@ -797,6 +800,8 @@ class TaskAgent:
         except TaskStopped as stop:
             if str(stop) == "off":
                 return TaskResult("off", "Stopped: computer control was switched off.", steps, self.history)
+            if str(stop) != "stopped":
+                return TaskResult("failed", f"I had to stop. {stop}", steps, self.history)
             return TaskResult("stopped", "Task stopped.", steps, self.history)
         except Exception as exc:
             if type(exc).__name__ == "FailSafeException":
@@ -903,6 +908,8 @@ def start(task: str, *, log: Callable[[str], None] = print,
     from core import mouse_control
     if not mouse_control.is_enabled():
         return mouse_control.OFF_MESSAGE
+    if not permissions.allowed(permissions.SCREEN):
+        return permissions.off_message(permissions.SCREEN)
     if is_running():
         return "I'm already doing a task. Say \"stop the task\" or press Esc to stop it first."
 
@@ -911,6 +918,8 @@ def start(task: str, *, log: Callable[[str], None] = print,
         _status(f"STEP {n}: {text}")
 
     agent = TaskAgent(task, progress=progress, **kw)
+    from core import phone_notify
+    notice = phone_notify.hand_over()
 
     def _run() -> None:
         result = TaskResult("failed", "The task could not start.")
@@ -919,6 +928,8 @@ def start(task: str, *, log: Callable[[str], None] = print,
         finally:
             _status("")
             log(f"TASK {result.status.upper()} after {result.steps} actions: {result.message}")
+            if notice and result.status != "stopped":        # stopped: the user is at the computer
+                notice.tell({"done": "done", "asked": "waiting"}.get(result.status, "failed"), result.message)
             if finished:
                 finished(result)
 

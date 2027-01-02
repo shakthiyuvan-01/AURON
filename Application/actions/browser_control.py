@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from pathlib import Path
 from urllib.parse import quote_plus
@@ -41,8 +42,46 @@ BROWSER_NAMES = {
 }
 _EXE_NAMES = {"chrome": "chrome.exe", "edge": "msedge.exe", "firefox": "firefox.exe",
               "brave": "brave.exe", "opera": "opera.exe", "vivaldi": "vivaldi.exe"}
+_MAC_APPS = {"chrome": ("Google Chrome", "com.google.chrome"), "edge": ("Microsoft Edge", "com.microsoft.edgemac"),
+             "firefox": ("Firefox", "org.mozilla.firefox"), "brave": ("Brave Browser", "com.brave.browser"),
+             "opera": ("Opera", "com.operasoftware.opera"), "vivaldi": ("Vivaldi", "com.vivaldi.vivaldi"),
+             "safari": ("Safari", "com.apple.safari")}
 _PLAYWRIGHT_CHANNELS = {"chrome": "chrome", "edge": "msedge"}
 _CALL_TIMEOUT = 60
+_BUSY_WAIT = 10          # how long a step waits for one that already ran out of time
+
+_NET_ERRORS = {
+    "ERR_NAME_NOT_RESOLVED": "that address doesn't exist, or the internet connection is down",
+    "ERR_INTERNET_DISCONNECTED": "there's no internet connection",
+    "ERR_CONNECTION_REFUSED": "the site refused the connection",
+    "ERR_CONNECTION_TIMED_OUT": "the site didn't answer",
+    "ERR_CONNECTION_RESET": "the connection was cut off",
+    "ERR_NETWORK_CHANGED": "the network changed while loading",
+    "ERR_CERT_": "the site's security certificate isn't valid",
+}
+
+
+class PageGone(RuntimeError):
+    """The person closed the tab or window AURON was working in."""
+
+
+class BrowserBusy(RuntimeError):
+    """An earlier step ran out of time and is still going."""
+
+
+def _reason(error: BaseException) -> str:
+    """One plain line for a failed step."""
+    text = str(error).strip()
+    for code, meaning in _NET_ERRORS.items():
+        if code in text:
+            return f"{meaning} ({code.rstrip('_')})"
+    if isinstance(error, ModuleNotFoundError) and "playwright" in text:
+        return "the Playwright package is missing. Run Setup AURON again to install it."
+    return (text.splitlines()[0] if text else type(error).__name__)[:200]
+
+
+def _is_closed_error(error: BaseException) -> bool:
+    return "has been closed" in str(error) or type(error).__name__ == "TargetClosedError"
 
 
 def normalize_url(text: str) -> str:
@@ -66,6 +105,10 @@ def browser_key(name: str | None) -> str | None:
 
 def find_browser(key: str) -> str | None:
     """Path of an installed browser, from App Paths in the registry or PATH."""
+    if sys.platform == "darwin":
+        from core import mac_support
+        app = mac_support.find_app_path(_MAC_APPS[key][0]) if key in _MAC_APPS else None
+        return str(Path(app) / "Contents" / "MacOS" / _MAC_APPS[key][0]) if app else None
     exe = _EXE_NAMES.get(key)
     if not exe:
         return None
@@ -99,7 +142,17 @@ def default_browser() -> str:
                     return key
         except OSError:
             pass
+    elif sys.platform == "darwin":
+        from core import mac_support
+        chosen = mac_support.default_browser_id()
+        # A Mac whose owner never picked a browser uses Safari.
+        return next((key for key, (_name, bundle) in _MAC_APPS.items() if bundle == chosen), "safari")
     return "chrome"
+
+
+def _start_browser(key: str, exe: str, url: str = "") -> None:
+    command = ["open", "-a", _MAC_APPS[key][0]] if sys.platform == "darwin" else [exe]
+    subprocess.Popen(command + ([url] if url else []), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def open_in_browser(url: str, browser: str | None = None) -> str:
@@ -109,14 +162,15 @@ def open_in_browser(url: str, browser: str | None = None) -> str:
     if key:
         exe = find_browser(key)
         if exe:
-            subprocess.Popen([exe] + ([url] if url else []), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            _start_browser(key, exe, url)
             return f"Opened {url} in {key.title()}." if url else f"Opened {key.title()}."
         if not url:
             return f"{key.title()} isn't installed."
     if not url:
-        exe = find_browser(default_browser())
+        key = default_browser()
+        exe = find_browser(key)
         if exe:
-            subprocess.Popen([exe], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            _start_browser(key, exe)
             return "Opened your browser."
         return "I couldn't find a browser to open."
     if sys.platform == "win32":
@@ -141,13 +195,39 @@ class DrivenBrowser:
         self._jobs: queue.Queue = queue.Queue()
         self._thread = threading.Thread(target=self._serve, name=f"auron-browser-{key}", daemon=True)
         self._pw = self._context = self._page = None
+        self._overdue = threading.Event()     # a step nobody waits for any more is running
         self._thread.start()
 
     # Every Playwright call happens on self._thread.
-    def call(self, fn, timeout: float = _CALL_TIMEOUT):
+    def call(self, fn, timeout: float | None = None):
+        """Run fn on the browser's thread. Raises queue.Empty when it takes too
+        long; a step that had not started by then never runs, so a click the
+        person was told had failed can't happen a minute later."""
+        overdue = self._overdue.is_set()
+        limit = timeout or (_BUSY_WAIT if overdue else _CALL_TIMEOUT)
         box: queue.Queue = queue.Queue(maxsize=1)
-        self._jobs.put((fn, box))
-        ok, value = box.get(timeout=timeout)
+        state = {"started": False, "dropped": False}
+        lock = threading.Lock()
+
+        def job(s):
+            with lock:
+                if state["dropped"]:
+                    return None
+                state["started"] = True
+            return fn(s)
+
+        self._jobs.put((job, box))
+        try:
+            ok, value = box.get(timeout=limit)
+        except queue.Empty:
+            with lock:
+                state["dropped"] = True
+                started = state["started"]
+            if started:
+                self._overdue.set()
+                raise
+            raise BrowserBusy("The browser is still busy with the previous step. Try again in a "
+                              "moment, or ask me to close the browser to start over.") from None
         if not ok:
             raise value
         return value
@@ -161,12 +241,30 @@ class DrivenBrowser:
                 box.put((True, fn(self)))
             except Exception as e:      # handed back to the caller
                 box.put((False, e))
+            self._overdue.clear()
 
-    def stop(self):
+    def stop(self, timeout: float = 15):
+        """Close the browser; one that no longer answers is ended by force."""
         try:
-            self.call(lambda s: s._shutdown(), timeout=15)
+            self.call(lambda s: s._shutdown(), timeout=3 if self._overdue.is_set() else timeout)
+        except (queue.Empty, BrowserBusy):
+            self._kill()
         finally:
             self._jobs.put((None, None))
+
+    def _kill(self) -> None:
+        """End only the browser running on AURON's own profile folder."""
+        try:
+            import psutil
+        except ImportError:
+            return
+        marker = f"--user-data-dir={self.profile_dir(self.key)}"
+        for proc in psutil.process_iter(["cmdline"]):
+            try:
+                if marker in (proc.info["cmdline"] or []):
+                    proc.kill()
+            except psutil.Error:
+                continue
 
     def _shutdown(self):
         for closer in (self._context, self._pw):
@@ -189,11 +287,10 @@ class DrivenBrowser:
         base.mkdir(parents=True, exist_ok=True)
         return base
 
-    def page(self):
-        """The current tab, launching the browser the first time."""
-        if self._context is None:
-            from playwright.sync_api import sync_playwright
-            self._pw = sync_playwright().start()
+    def _launch(self) -> None:
+        from playwright.sync_api import sync_playwright
+        self._pw = sync_playwright().start()
+        try:
             options = dict(headless=False, no_viewport=True,
                            args=["--start-maximized", "--no-first-run", "--no-default-browser-check"])
             if self.key in _PLAYWRIGHT_CHANNELS:
@@ -208,18 +305,67 @@ class DrivenBrowser:
                                    "in Chrome, Edge, Brave, Opera or Vivaldi.")
             self._context = self._pw.chromium.launch_persistent_context(str(self.profile_dir(self.key)), **options)
             self._page = self._context.pages[0] if self._context.pages else self._context.new_page()
-        if self._page is None or self._page.is_closed():
+        except Exception:
+            # Leaving Playwright running makes every later try on this thread
+            # fail with "using Playwright Sync API inside the asyncio loop".
+            self._shutdown()
+            raise
+
+    def _alive(self, page) -> bool:
+        """Playwright learns about a closed window only while it is being used."""
+        try:
+            page.wait_for_timeout(1)
+            return not page.is_closed()
+        except Exception as e:
+            if _is_closed_error(e):
+                return False
+            raise
+
+    def page(self, opening: bool = False):
+        """The current tab, launching the browser the first time.
+
+        If the person closed the page, work continues in the last tab left. With
+        none left, ``opening`` something makes a new one; anything else raises
+        PageGone rather than act on an empty page.
+        """
+        if self._context is None:
+            self._launch()
+            return self._page
+        if self._page is not None and self._alive(self._page):
+            return self._page
+        self._page = None
+        try:
             live = [p for p in self._context.pages if not p.is_closed()]
-            self._page = live[-1] if live else self._context.new_page()
+            if live:
+                self._page = live[-1]
+            elif opening:
+                self._page = self._context.new_page()
+        except Exception as e:
+            if not _is_closed_error(e):
+                raise
+            self._shutdown()              # the whole window is gone
+            if opening:
+                self._launch()
+        if self._page is None:
+            raise PageGone("The page I was using has been closed. Tell me which page to open.")
         return self._page
 
     def goto(self, url: str) -> str:
-        page = self.page()
-        try:
-            page.goto(url, wait_until="domcontentloaded", timeout=30_000)
-        except Exception as e:
-            if "Timeout" not in type(e).__name__:
-                raise
+        """Open url; returns the address, with a note when it did not load properly."""
+        page = self.page(opening=True)
+        for attempt in range(4):
+            try:
+                response = page.goto(url, wait_until="domcontentloaded", timeout=30_000)
+                break
+            except Exception as e:
+                if "Timeout" in type(e).__name__:
+                    return f"{url}, but it hasn't finished loading after 30 seconds"
+                # The error page of the last failed address can still be on its way in.
+                if attempt == 3 or "interrupted by another navigation" not in str(e):
+                    raise
+                page.wait_for_timeout(250)
+        if response is not None and response.status >= 400:
+            return f"{page.url}, but the site answered with error {response.status}"
         return page.url
 
 
@@ -237,13 +383,15 @@ class Browsers:
 
     def get(self, key: str | None = None) -> DrivenBrowser:
         key = key or self._active or default_browser()
+        if key == "safari":             # it opens pages, but only these can be driven
+            key = next((k for k in ("chrome", "edge", "brave", "vivaldi", "opera") if find_browser(k)), "chrome")
         with self._lock:
             if key not in self._open:
                 self._open[key] = DrivenBrowser(key)
             self._active = key
             return self._open[key]
 
-    def close(self, key: str | None = None) -> str:
+    def close(self, key: str | None = None, timeout: float = 15) -> str:
         key = key or self._active
         with self._lock:
             driven = self._open.pop(key, None) if key else None
@@ -251,13 +399,13 @@ class Browsers:
                 self._active = next(iter(self._open), "")
         if not driven:
             return "There's no browser of mine to close."
-        driven.stop()
+        driven.stop(timeout)
         return f"Closed {key.title()}."
 
-    def close_all(self) -> str:
+    def close_all(self, timeout: float = 15) -> str:
         names = list(self._open)
         for name in names:
-            self.close(name)
+            self.close(name, timeout)
         return f"Closed {', '.join(n.title() for n in names)}." if names else "No browser of mine was open."
 
     def describe(self) -> str:
@@ -283,13 +431,21 @@ def _click(s: DrivenBrowser, a: dict) -> str:
     candidates = [page.get_by_role(role, name=target) for role in ("button", "link", "tab", "menuitem", "checkbox")]
     candidates += [page.get_by_text(target, exact=False), page.get_by_placeholder(target),
                    page.locator(f'[aria-label*="{target}" i], [title*="{target}" i], [alt*="{target}" i]')]
+    blocked = False
+    deadline = time.monotonic() + 15
     for loc in candidates:
+        if time.monotonic() > deadline:
+            break
         try:
             if loc.count():
                 loc.first.click(timeout=5000)
                 return f"Clicked \"{target}\"."
-        except Exception:
-            continue
+        except Exception as e:
+            if _is_closed_error(e):
+                raise
+            blocked = blocked or "Timeout" in type(e).__name__
+    if blocked:
+        return f"I found \"{target}\" but couldn't click it. It may be greyed out or covered by something."
     return f"I couldn't find \"{target}\" on the page."
 
 
@@ -310,6 +466,8 @@ def _type(s: DrivenBrowser, a: dict) -> str:
             return f"I couldn't find a box for \"{d}\"."
     else:
         field = page.locator(":focus")
+        if not field.count():
+            return "No box is selected on the page. Tell me which one to type in."
     if a.get("clear_first", True):
         field.fill(text, timeout=8000)
     else:
@@ -329,7 +487,9 @@ def _fill_form(s: DrivenBrowser, a: dict) -> str:
                 loc = page.get_by_placeholder(target)
             loc.first.fill(str(value), timeout=5000)
             done.append(target)
-        except Exception:
+        except Exception as e:
+            if _is_closed_error(e):
+                raise
             missed.append(target)
     return f"Filled {len(done)} field(s)." + (f" Couldn't find: {', '.join(missed)}." if missed else "")
 
@@ -355,14 +515,14 @@ def _screenshot(s: DrivenBrowser, a: dict) -> str:
 
 
 def _new_tab(s: DrivenBrowser, a: dict) -> str:
-    s.page()
+    s.page(opening=True)
     s._page = s._context.new_page()
     return f"Opened {s.goto(normalize_url(a['url']))}." if a.get("url") else "Opened a new tab."
 
 
 def _close_tab(s: DrivenBrowser, a: dict) -> str:
     s.page().close()
-    s._page = None
+    s._page = None       # the next step continues in the tab that is left
     return "Closed the tab."
 
 
@@ -428,9 +588,12 @@ def browser_control(parameters: dict | None = None, response=None, player=None, 
             result = (f"I don't know the browser action '{action}'. I can: go_to, search, "
                       + ", ".join(sorted(set(PAGE_ACTIONS) - {"go_to"})) + ", switch, list_browsers, close, close_all.")
     except queue.Empty:
-        result = "The browser didn't respond within a minute."
+        result = "The browser didn't respond in time."
+    except (PageGone, BrowserBusy) as e:
+        result = str(e)
     except Exception as e:
-        result = f"The browser step failed: {str(e).splitlines()[0][:200]}"
+        result = ("The page was closed before I could finish." if _is_closed_error(e)
+                  else f"The browser step failed: {_reason(e)}")
 
     if player is not None and hasattr(player, "write_log"):
         try:

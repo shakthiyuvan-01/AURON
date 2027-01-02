@@ -19,6 +19,22 @@ class MatchTests(unittest.TestCase):
         self.assertEqual(call_intents.match("make a call to my mom")["who"], "mom")
         self.assertEqual(call_intents.match("call +91 98765 43210")["who"], "+91 98765 43210")
 
+    def test_whatsapp_calls(self):
+        for text, who, video in (
+                ("WhatsApp call Mum", "Mum", False), ("make a WhatsApp video call to Amma", "Amma", True),
+                ("start a video call with Ahmet on WhatsApp", "Ahmet", True),
+                ("voice call Raju on whatsapp", "Raju", False), ("ring my brother on WhatsApp", "brother", False),
+                ("Auron, call José Ñandú on WhatsApp please", "José Ñandú", False)):
+            self.assertEqual(call_intents.match(text), {"who": who, "app": "whatsapp", "video": video}, text)
+        self.assertEqual(call_intents.match("video call mum"), {"who": "mum", "app": "phone", "video": True})
+
+    def test_hang_up(self):
+        for text in ("hang up", "Auron, hang up now", "end the call", "cut the call", "disconnect this call please",
+                     "end the WhatsApp call", "hang up the video call"):
+            self.assertEqual(call_intents.match(text), {"action": "hangup"}, text)
+        for text in ("hang up the picture", "end the call for papers", "how do I end the call?"):
+            self.assertIsNone(call_intents.match(text), text)
+
     def test_not_calls(self):
         for text in ("call it a day", "call me later", "what do you call a baby goat?",
                      "call the function twice", "callback", "recall raju",
@@ -44,12 +60,6 @@ class FakeSteps:
 
     def launch_phone_link(self):
         self.log.append("launch")
-
-    def open_link(self, url):
-        self.log.append(("link", url))
-
-    def launch(self, app):
-        self.log.append(("launch", app))
 
     def find(self, names, timeout, roles=()):
         for n in names:
@@ -113,12 +123,25 @@ class HandleTests(unittest.TestCase):
         self.assertEqual(out, "AGENT")
         self.assertIn("Phone Link", tasks[0])
 
-    def test_whatsapp_with_number(self):
-        steps = FakeSteps({"Voice call"})
-        out = call_intents.handle({"who": "Raju", "app": "whatsapp"}, steps=steps,
-                                  book={"Raju": "+91 98765 43210"}, log=lambda t: None)
-        self.assertIn("WhatsApp call", out)
-        self.assertEqual(steps.log[0], ("link", "whatsapp://send?phone=919876543210"))
+    def test_whatsapp_and_video_go_to_the_whatsapp_driver(self):
+        from core.whatsapp import calls
+        with mock.patch.object(calls, "start", return_value="OPENING") as start:
+            self.assertEqual(call_intents.handle({"who": "Raju", "app": "whatsapp"}, say=print), "OPENING")
+            self.assertEqual(start.call_args.args, ("Raju", "voice"))
+            call_intents.handle({"who": "Amma", "app": "phone", "video": True})
+            self.assertEqual(start.call_args.args, ("Amma", "video"))
+
+    def test_hang_up_ends_the_kind_of_call_that_was_placed(self):
+        from core.whatsapp import calls
+        with mock.patch.object(calls, "start"), mock.patch.object(calls, "hang_up", return_value="ENDED"):
+            call_intents.handle({"who": "Raju", "app": "whatsapp"})
+            self.assertEqual(call_intents.handle({"action": "hangup"}), "ENDED")
+            steps = FakeSteps({"Calls", "Search your contacts", "Raju", "Call"})
+            call_intents.handle({"who": "Raju", "app": "phone"}, steps=steps, book={}, log=lambda t: None)
+            self.assertEqual(call_intents.handle({"action": "hangup"}, steps=steps), "I ended the call.")
+            self.assertEqual(steps.log[-1], ("click", "End call"))
+            steps.screen.discard("End call")
+            self.assertIn("can't see a call", call_intents.handle({"action": "hangup"}, steps=steps))
 
     def test_needs_computer_control(self):
         mouse_control.set_enabled(False)

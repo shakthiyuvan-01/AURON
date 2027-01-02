@@ -20,6 +20,8 @@ from pathlib import Path
 
 import numpy as np
 
+from core.safe_store import drop_copy, ensure_healthy_db
+
 KINDS = ("fact", "preference", "project", "lesson", "person", "exchange")
 
 _SCHEMA = """
@@ -95,6 +97,7 @@ class MemoryStore:
         self.path = Path(path)
         if str(path) != ":memory:":
             self.path.parent.mkdir(parents=True, exist_ok=True)
+            ensure_healthy_db(self.path, keep_copy=True)
         self._lock = threading.RLock()
         self._conn = sqlite3.connect(str(path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
@@ -167,7 +170,7 @@ class MemoryStore:
             return {}
         with self._lock:
             marks = ",".join("?" * len(ids))
-            rows = self._conn.execute(f"SELECT * FROM memories WHERE id IN ({marks})", ids).fetchall()
+            rows = self._conn.execute(f"SELECT * FROM memories WHERE id IN ({marks})", ids).fetchall()  # only question marks  # nosec B608
         return {row["id"]: _row_to_memory(row) for row in rows}
 
     def update(self, memory_id: int, *, text: str | None = None, kind: str | None = None,
@@ -186,13 +189,15 @@ class MemoryStore:
             return self.get(memory_id) is not None
         with self._lock:
             cur = self._conn.execute(
-                f"UPDATE memories SET {', '.join(sets)} WHERE id = ?", (*values, memory_id))
+                f"UPDATE memories SET {', '.join(sets)} WHERE id = ?", (*values, memory_id))  # fixed column names  # nosec B608
             if cur.rowcount and vectors is not None:
                 self._conn.execute("DELETE FROM vectors WHERE memory_id = ?", (memory_id,))
                 for engine, vec in vectors.items():
                     self._put_vector(memory_id, engine, vec)
                 self._matrix.clear()
             self._conn.commit()
+            if text is not None:
+                self._forget_copy()
             return bool(cur.rowcount)
 
     def mark_recalled(self, ids: list[int]) -> None:
@@ -211,9 +216,10 @@ class MemoryStore:
             return 0
         with self._lock:
             marks = ",".join("?" * len(ids))
-            cur = self._conn.execute(f"DELETE FROM memories WHERE id IN ({marks})", ids)
+            cur = self._conn.execute(f"DELETE FROM memories WHERE id IN ({marks})", ids)  # only question marks  # nosec B608
             self._conn.commit()
             self._matrix.clear()
+            self._forget_copy()
             return cur.rowcount
 
     def delete_all(self) -> int:
@@ -222,8 +228,14 @@ class MemoryStore:
             self._conn.executescript("DELETE FROM links; DELETE FROM vectors; DELETE FROM memories;")
             self._conn.commit()
             self._matrix.clear()
+            self._forget_copy()
         self.vacuum()
         return count
+
+    def _forget_copy(self) -> None:
+        """Forgotten text must not live on in the recovery copy; the next start makes a new one."""
+        if str(self.path) != ":memory:":
+            drop_copy(self.path)
 
     def vacuum(self) -> None:
         """Rewrite the file so deleted text does not linger in free pages."""
@@ -245,7 +257,7 @@ class MemoryStore:
         clause = ("WHERE " + " AND ".join(where)) if where else ""
         with self._lock:
             rows = self._conn.execute(
-                f"SELECT * FROM memories {clause} ORDER BY pinned DESC, updated DESC LIMIT ? OFFSET ?",
+                f"SELECT * FROM memories {clause} ORDER BY pinned DESC, updated DESC LIMIT ? OFFSET ?",  # fixed clauses  # nosec B608
                 (*values, limit, offset)).fetchall()
         return [_row_to_memory(r) for r in rows]
 

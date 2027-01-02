@@ -1,0 +1,77 @@
+# Runs AURON's full test suite on Windows and macOS.
+#
+# - Every pull request, and every push to main.
+# - build-windows.yml also calls this, on Windows only: nothing is released unless the
+#   tests pass, and a release never waits for a free Mac.
+# - Nothing is built or published here.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      systems:
+        description: The systems to test on, as a JSON list
+        type: string
+        default: '["Windows", "macOS"]'
+
+permissions:
+  contents: read
+
+concurrency:
+  # github.workflow is the caller's name in a called run, so the two never cancel each other.
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests (${{ matrix.system }})
+    strategy:
+      fail-fast: false          # a failure on one system must not hide the other's result
+      matrix:
+        system: ${{ fromJSON(inputs.systems || '["Windows", "macOS"]') }}
+    runs-on: ${{ matrix.system == 'macOS' && 'macos-15' || 'windows-2025' }}
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+      PYTHONPATH: "."
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11.9"
+          cache: pip
+          cache-dependency-path: packaging/requirements.lock
+
+      - name: Install AURON's packages
+        # The same pinned versions the releases are built with.
+        run: python -m pip install --require-hashes -r packaging/requirements.lock
+
+      - name: Install the browser for the browser tests
+        # Without it they are skipped.
+        run: python -m playwright install chromium
+
+      - name: Run the tests
+        working-directory: Application
+        # -v and --durations name the test that is stuck or slow; -rs says why a test was skipped.
+        run: >-
+          python -u -m pytest -v -rs -p no:cacheprovider --timeout 60 --timeout-method thread --durations 10
+          --cov --cov-config=../packaging/coverage.ini --cov-report=json:../coverage.json --cov-report=xml:../coverage.xml
+          core/tests
+
+      - name: Check that the critical parts stay tested
+        if: matrix.system == 'Windows'      # the floors are measured there
+        run: python packaging/check_coverage.py coverage.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.system == 'Windows'
+        with:
+          name: coverage
+          path: |
+            coverage.json
+            coverage.xml

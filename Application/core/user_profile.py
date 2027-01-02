@@ -19,6 +19,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict
 
+from core.safe_store import read_json, write_json
+
 PERSONA_DIR = Path(__file__).resolve().parent / "persona"
 PROFILE_PATH = PERSONA_DIR / "user_profile.json"
 BACKUP_PATH = PERSONA_DIR / "user_profile.backup.json"
@@ -66,12 +68,7 @@ DEFAULT_PROFILE: Dict[str, Any] = {
 @lru_cache(maxsize=4)
 def _load_cached(mtime: float) -> Dict[str, Any]:
     profile = dict(DEFAULT_PROFILE)
-    try:
-        data = json.loads(PROFILE_PATH.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            profile.update({k: v for k, v in data.items() if v not in (None, "", [])})
-    except Exception:
-        pass
+    profile.update({k: v for k, v in read_json(PROFILE_PATH).items() if v not in (None, "", [])})
     return profile
 
 
@@ -95,9 +92,7 @@ def profile_exists() -> bool:
 def save_profile(profile: Dict[str, Any]) -> None:
     """Atomically write the profile and drop the read cache."""
     PERSONA_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = PROFILE_PATH.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(profile, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, PROFILE_PATH)
+    write_json(PROFILE_PATH, profile)
     _load_cached.cache_clear()
 
 

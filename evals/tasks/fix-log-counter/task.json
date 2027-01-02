@@ -1,0 +1,12 @@
+{
+  "title": "Fix three bugs in a log counter",
+  "category": "code",
+  "prompt": "logstats.py crashes on blank lines, counts \"info\" and \"INFO\" separately, and gives wrong counts when count_levels is called a second time. Fix all three and save the corrected module as logstats.py. Keep calls like count_levels(lines) working.",
+  "checks": [
+    {
+      "kind": "python",
+      "path": "logstats.py",
+      "test": "check_logstats.py"
+    }
+  ]
+}

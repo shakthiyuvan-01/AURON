@@ -1,0 +1,34 @@
+{
+  "title": "Invoice with discount and tax",
+  "category": "data",
+  "prompt": "Use order.csv. Work out the subtotal (quantity times unit price, added up), take off a 5% discount, then add 18% tax on the discounted amount. Save invoice.md with four lines: Subtotal, Discount, Tax and Total, each rounded to 2 decimals.",
+  "checks": [
+    {
+      "kind": "number",
+      "path": "invoice.md",
+      "value": 1826.5,
+      "near": "subtotal"
+    },
+    {
+      "kind": "number",
+      "path": "invoice.md",
+      "value": 91.33,
+      "near": "discount",
+      "tolerance": 0.011
+    },
+    {
+      "kind": "number",
+      "path": "invoice.md",
+      "value": 312.33,
+      "near": "tax",
+      "tolerance": 0.011
+    },
+    {
+      "kind": "number",
+      "path": "invoice.md",
+      "value": 2047.51,
+      "near": "total",
+      "tolerance": 0.011
+    }
+  ]
+}

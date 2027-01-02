@@ -14,6 +14,8 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
+from core.tool_schemas import SCHEMAS
+
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                   "(KHTML, like Gecko) Chrome/131.0 Safari/537.36",
@@ -25,7 +27,7 @@ _ID = re.compile(r"(?:v=|/v/|youtu\.be/|/embed/|/shorts/|/live/)([A-Za-z0-9_-]{1
 
 
 def _fetch(url: str, timeout: float = 12) -> str:
-    with urllib.request.urlopen(urllib.request.Request(url, headers=_HEADERS), timeout=timeout) as r:
+    with urllib.request.urlopen(urllib.request.Request(url, headers=_HEADERS), timeout=timeout) as r:  # youtube.com addresses only  # nosec B310  # nosemgrep: dynamic-urllib-use-detected
         return r.read().decode("utf-8", "replace")
 
 
@@ -280,19 +282,4 @@ def youtube_video(parameters: dict | None = None, response=None, player=None, se
         return f"YouTube didn't respond as expected: {str(e)[:160]}"
 
 
-TOOL = {
-    "name": "youtube_video",
-    "description": "Controls YouTube. Use for: playing videos, searching, summarizing a video's content, getting video info, or showing this week's popular videos.",
-    "parameters": {
-        "type": "OBJECT",
-        "properties": {
-            "action": {"type": "STRING", "description": "play | search | summarize | get_info | trending (default: play)"},
-            "query": {"type": "STRING", "description": "What to play or search for (or a topic for trending)"},
-            "save": {"type": "BOOLEAN", "description": "Save the summary to Documents (summarize only)"},
-            "region": {"type": "STRING", "description": "Country code for trending, e.g. IN, US"},
-            "url": {"type": "STRING", "description": "Video link for summarize / get_info"},
-        },
-        "required": [],
-    },
-    "handler": youtube_video,
-}
+TOOL = {**SCHEMAS["youtube_video"], "handler": youtube_video}

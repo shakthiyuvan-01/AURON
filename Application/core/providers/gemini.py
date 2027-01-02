@@ -16,17 +16,15 @@ class GeminiProvider(Provider):
         key = os.getenv("GEMINI_API_KEY", "")
         if not key:
             try:
-                import json
+                from core.safe_store import read_json
                 config_path = os.path.join(
                     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                     "config", "api_keys.json"
                 )
                 if os.path.exists(config_path):
-                    with open(config_path) as f:
-                        data = json.load(f)
-                        key = data.get("gemini_api_key", "")
-                        if key:
-                            os.environ["GEMINI_API_KEY"] = key
+                    key = read_json(config_path).get("gemini_api_key", "")
+                    if key:
+                        os.environ["GEMINI_API_KEY"] = key
             except Exception:
                 pass
         return bool(key)
@@ -49,7 +47,8 @@ class GeminiProvider(Provider):
         return r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
 
     def vision(self, prompt: str, image_b64: str, mime: str = "image/jpeg",
-               max_tokens: int = 900, *, fast: bool = False, model: str = "") -> str:
+               max_tokens: int = 900, *, fast: bool = False, model: str = "",
+               think: bool = True) -> str:
         """Analyze an image using Gemini vision capabilities.
 
         Accepts either the documented form vision(prompt, image_b64, mime)
@@ -84,17 +83,19 @@ class GeminiProvider(Provider):
             # and a JSON-only answer so nothing has to be fished out of prose.
             config.update({"temperature": 0.1, "responseMimeType": "application/json",
                            "thinkingConfig": {"thinkingBudget": 0}})
+        elif not think:
+            config["thinkingConfig"] = {"thinkingBudget": 0}
         r = requests.post(url, json={"contents": [{"parts": [
             {"text": prompt or "Describe this image in detail."},
             {"inline_data": {"mime_type": mime, "data": image_b64}}]}],
             "generationConfig": config},
             headers={"x-goog-api-key": key}, timeout=(8, 30) if fast else (10, 45))
-        if fast and r.status_code == 400 and "thinking" in r.text.lower():
+        if "thinkingConfig" in config and r.status_code == 400 and "thinking" in r.text.lower():
             # A model without a thinking switch (e.g. 2.0 Flash): ask again without it.
             config.pop("thinkingConfig", None)
             r = requests.post(url, json={"contents": [{"parts": [
                 {"text": prompt}, {"inline_data": {"mime_type": mime, "data": image_b64}}]}],
-                "generationConfig": config}, headers={"x-goog-api-key": key}, timeout=(8, 30))
+                "generationConfig": config}, headers={"x-goog-api-key": key}, timeout=(8, 30) if fast else (10, 45))
         r.raise_for_status()
         payload = r.json()
         try:

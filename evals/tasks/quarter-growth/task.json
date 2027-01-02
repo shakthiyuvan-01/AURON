@@ -1,0 +1,40 @@
+{
+  "title": "Compare two quarters",
+  "category": "data",
+  "prompt": "q1.csv and q2.csv hold the revenue of three stores in two quarters. Work out how much each store's revenue changed from the first quarter to the second, as a percentage. Save growth.md with one line per store giving the store and its percentage change, and a last line naming the store that grew fastest.",
+  "checks": [
+    {
+      "kind": "number",
+      "path": "growth.md",
+      "value": 5,
+      "near": "Harbour"
+    },
+    {
+      "kind": "number",
+      "path": "growth.md",
+      "value": 25,
+      "near": "Station"
+    },
+    {
+      "kind": "number",
+      "path": "growth.md",
+      "value": 10,
+      "near": "Market"
+    },
+    {
+      "kind": "pattern",
+      "path": "growth.md",
+      "any": [
+        "market[^\\n]*([-−–]\\s*10|decreas|declin|drop|fell|down|loss|negative)"
+      ]
+    },
+    {
+      "kind": "pattern",
+      "path": "growth.md",
+      "any": [
+        "(fastest|highest|most|largest|top|best)[^\\n]*\\n*[^\\n]*station",
+        "station[^\\n]*(fastest|highest|most|largest|best)"
+      ]
+    }
+  ]
+}

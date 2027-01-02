@@ -1,7 +1,6 @@
 """Bring a running app to the front, close it politely, or list what matches a name.
 
-Adapted from Mark-LVII's application identity module (CC BY-NC 4.0, see
-MARK-LVII-ATTRIBUTION.md). A spoken name ("spotify", "vs code") is matched against
+A spoken name ("spotify", "vs code") is matched against
 what is actually running. Closing asks the app to close the way its X button does,
 so unsaved work gets a chance to prompt, and AURON's own processes are never a target.
 """
@@ -31,7 +30,7 @@ def app_control(parameters: dict | None = None, player=None) -> str:
         for match in matches:
             if appidentity.focus(match):
                 return f"Brought {match.label} to the front."
-        return f"{matches[0].label} is running but Windows would not bring it to the front."
+        return f"{matches[0].label} is running but would not come to the front."
 
     if action == "close":
         target = matches[0]

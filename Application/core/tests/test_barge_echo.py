@@ -3,11 +3,13 @@ import sys
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import numpy as np  # noqa: E402
 
+from core import voice_activity  # noqa: E402
 from core.voice_activity import VadEvent, VoiceActivityDetector  # noqa: E402
 
 
@@ -26,16 +28,15 @@ class EchoFalseAlarmTests(unittest.TestCase):
         vad = VoiceActivityDetector()
         tone = (3000 * np.sin(np.arange(480) * 2 * np.pi * 300 / 16000)).astype(np.int16).tobytes()
         quiet = np.zeros(480, np.int16).tobytes()
-        for _ in range(8):
-            vad.process(tone)
-            time.sleep(0.03)
         end = None
-        for _ in range(25):
-            event = vad.process(quiet)
-            time.sleep(0.03)
-            if event.ended:
-                end = event
-                break
+        clock = [100.0]          # a fake clock, so a slow test machine can't stretch the sound
+        with mock.patch.object(voice_activity.time, "monotonic", lambda: clock[0]):
+            for frame in [tone] * 8 + [quiet] * 25:
+                event = vad.process(frame)
+                clock[0] += 0.03
+                if event.ended:
+                    end = event
+                    break
         self.assertIsNotNone(end)
         self.assertGreaterEqual(end.duration, 0.7)          # what the old check compared
         self.assertLess(vad.speech_seconds(end), 0.7)       # what it should have compared
@@ -67,16 +68,16 @@ class OwnVoiceTranscriptTests(unittest.TestCase):
 
 
 def _barge_methods():
-    """Load AURON's barge-in handlers from main.py without importing the whole app."""
+    """Load AURON's barge-in handlers from their source without importing the whole app."""
     import ast
     import types
-    src = (Path(__file__).resolve().parents[1] / "main.py").read_text(encoding="utf-8")
+    src = (Path(__file__).resolve().parents[1] / "assistant" / "listening.py").read_text(encoding="utf-8")
     wanted = {"_on_user_voice", "_note_barge_false_alarm"}
     funcs = [n for n in ast.walk(ast.parse(src))
              if isinstance(n, ast.FunctionDef) and n.name in wanted]
     module = ast.Module(body=funcs, type_ignores=[])
     ns = {"time": time}
-    exec(compile(module, "main.py", "exec"), ns)
+    exec(compile(module, "listening.py", "exec"), ns)
     return ns
 
 

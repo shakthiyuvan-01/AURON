@@ -14,7 +14,7 @@ def _trigger(args):
         return {"type": "idle", "minutes": int(args.get("idle_minutes") or 15),
                 "cooldown": int(args.get("cooldown_minutes") or 20)}
     if any(args.get(key) for key in ("at", "time", "monthly_day", "every_minutes")):
-        return {"type": "time", "rule": rules.rule_from_args(args, datetime.now().astimezone().tzinfo)}
+        return {"type": "time", "rule": rules.from_args(args)}
     return None
 
 
@@ -84,8 +84,6 @@ def routines(parameters=None, player=None, **_kwargs):
             trigger = _trigger(args)
             if trigger:
                 fields["trigger"] = trigger
-            if args.get("news_topic") is not None or args.get("news") is not None or args.get("extra") is not None:
-                fields["options"] = {key: args[key] for key in ("news_topic", "news", "extra") if key in args}
             if args.get("focuses"):
                 fields.setdefault("options", {})["focuses"] = [
                     str(value).strip() for value in args["focuses"] if str(value).strip()
@@ -93,9 +91,6 @@ def routines(parameters=None, player=None, **_kwargs):
             if not fields:
                 return "Tell me what to change."
             item = engine.update(routine_id, **fields)
-            if item.get("builtin") == "briefing" and "enabled" in fields:
-                from core.config_manager import save_brief_enabled
-                save_brief_enabled(bool(item["enabled"]))
             return f"Routine updated: {item['name']} — {engine.describe(item)}."
         return "Choose add, list, update, remove, run_now, or quiet_hours."
     except (ValueError, TypeError) as exc:
@@ -108,8 +103,8 @@ TOOL = {
         "Manage persistent routines. Use add to schedule a spoken reminder (say), an instruction "
         "that AURON handles at the scheduled time (prompt), or a background job (task). Triggers: at "
         "a date/time, recurring time plus days, monthly_day, every_minutes, startup, or idle. "
-        "Use quiet_hours with HH:MM-HH:MM to silence unprompted routines. Built-ins: briefing, "
-        "checkin, news_watch. Actions: add, list, update, remove, run_now, quiet_hours."),
+        "Use quiet_hours with HH:MM-HH:MM to silence unprompted routines. Built-ins: greeting (at startup), "
+        "checkin. Days are 1 (Monday) to 7 (Sunday). Actions: add, list, update, remove, run_now, quiet_hours."),
     "parameters": {
         "type": "OBJECT",
         "properties": {
@@ -123,7 +118,6 @@ TOOL = {
             "cooldown_minutes": {"type": "INTEGER"}, "enabled": {"type": "BOOLEAN"},
             "quiet": {"type": "BOOLEAN"}, "deliver": {"type": "STRING", "enum": ["voice", "panel", "silent"]},
             "agent": {"type": "STRING"}, "minutes": {"type": "INTEGER"},
-            "news_topic": {"type": "STRING"}, "news": {"type": "BOOLEAN"}, "extra": {"type": "STRING"},
             "focuses": {"type": "ARRAY", "items": {"type": "STRING"}},
         },
         "required": ["action"],

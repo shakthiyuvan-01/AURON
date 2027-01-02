@@ -2,6 +2,7 @@
 
 Nothing real is clicked, typed, launched or screenshotted.
 """
+import itertools
 import json
 import sys
 import tempfile
@@ -167,7 +168,8 @@ class BatchTests(_Base):
         self.assertEqual(self.act.calls, [("press", "tab"), ("press", "enter")])
 
     def test_time_budget(self):
-        clock = iter(range(0, 10_000, 100))
+        # Endless: background threads of other tests read this clock too.
+        clock = itertools.count(0, 100)
         decide = lambda prompt, image: '{"action":"press","keys":"tab"}'
         with mock.patch.object(task_agent.time, "monotonic", lambda: float(next(clock))):
             result = self.agent(decide, time_budget=150).run()

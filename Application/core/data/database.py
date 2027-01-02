@@ -18,8 +18,11 @@ import sqlite3
 import os
 import sys
 import json
+import threading
 from pathlib import Path
 from datetime import datetime
+
+from core.safe_store import ensure_healthy_db
 
 
 def _get_base_dir() -> Path:
@@ -43,20 +46,27 @@ class Database:
 
     def __init__(self, db_path: Path | str | None = None):
         self.db_path = Path(db_path or DB_PATH)
-        self._conn: sqlite3.Connection | None = None
+        self._local = threading.local()
 
     def connect(self) -> sqlite3.Connection:
-        if self._conn is None:
+        """This thread's connection. SQLite connections stay on the thread that
+        opened them, and AURON runs every tool on a worker thread."""
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
-            self._conn = sqlite3.connect(str(self.db_path))
-            self._conn.row_factory = sqlite3.Row
-            self._conn.execute("PRAGMA journal_mode=DELETE")
-        return self._conn
+            ensure_healthy_db(self.db_path, keep_copy=True)
+            conn = sqlite3.connect(str(self.db_path), timeout=10)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode=DELETE")
+            self._local.conn = conn      # only once it is known to work
+        return conn
 
     def close(self):
-        if self._conn:
-            self._conn.close()
-            self._conn = None
+        """Close this thread's connection."""
+        conn = getattr(self._local, "conn", None)
+        if conn is not None:
+            conn.close()
+            self._local.conn = None
 
     # ── Schema ───────────────────────────────────────────────────────────────
 
@@ -172,7 +182,7 @@ class Database:
         set_clause = ", ".join(f"{k} = ?" for k in updates)
         values = list(updates.values()) + [task_id]
         conn = self.connect()
-        conn.execute(f"UPDATE tasks SET {set_clause} WHERE id = ?", values)
+        conn.execute(f"UPDATE tasks SET {set_clause} WHERE id = ?", values)  # column names come from `allowed`  # nosec B608
         conn.commit()
         return self.get_task(task_id)
 
@@ -191,6 +201,7 @@ class Database:
                     raw_markdown: str | None = None, source: str | None = None,
                     topic_tags: list[str] | None = None,
                     published_at: str | None = None) -> dict | None:
+        """The stored article; its "is_new" is False when the address was saved before."""
         conn = self.connect()
         try:
             cur = conn.execute(
@@ -201,13 +212,11 @@ class Database:
                  json.dumps(topic_tags or []), published_at)
             )
             conn.commit()
-            if cur.lastrowid:
-                return self.get_article(cur.lastrowid)
-            # Article already exists — return existing
-            existing = conn.execute(
+            # Not lastrowid: after an ignored insert it still names the previous one.
+            row = conn.execute(
                 "SELECT * FROM articles WHERE url = ?", (url,)
             ).fetchone()
-            return dict(existing) if existing else None
+            return {**dict(row), "is_new": cur.rowcount == 1} if row else None
         except Exception as e:
             print(f"[DB] add_article error: {e}")
             return None
@@ -310,13 +319,18 @@ class Database:
             "SELECT id FROM mail_messages WHERE id = ?", (msg_id,)
         ).fetchone()
         conn.execute(
-            """INSERT OR REPLACE INTO mail_messages
+            """INSERT INTO mail_messages
                (id, thread_id, from_addr, from_name, subject, snippet, body,
                 internal_date, labels, processed)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+               ON CONFLICT(id) DO UPDATE SET
+                 thread_id = excluded.thread_id, from_addr = excluded.from_addr,
+                 from_name = excluded.from_name, subject = excluded.subject,
+                 snippet = excluded.snippet, body = excluded.body,
+                 internal_date = excluded.internal_date, labels = excluded.labels,
+                 synced_at = datetime('now')""",      # "processed" stays as it was
             (msg_id, thread_id, from_addr, from_name, subject, snippet, body,
-             internal_date, json.dumps(labels or []),
-             0 if existing is None else None)
+             internal_date, json.dumps(labels or []))
         )
         conn.commit()
         return existing is None
@@ -360,14 +374,17 @@ class Database:
 # ── Module-level singleton ────────────────────────────────────────────────
 
 _db_instance: Database | None = None
+_db_lock = threading.Lock()
 
 
 def get_db() -> Database:
     global _db_instance
-    if _db_instance is None:
-        _db_instance = Database()
-        _db_instance.init_schema()
-    return _db_instance
+    with _db_lock:
+        if _db_instance is None:
+            db = Database()
+            db.init_schema()
+            _db_instance = db            # a failed start is retried next time
+        return _db_instance
 
 
 def init_db():

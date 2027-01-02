@@ -1,8 +1,8 @@
 """Keyboard, mouse, clipboard and screen actions for the AI.
 
-Mouse actions go through ``core.mouse_control``, so they only run while the
-person has switched computer control on, stay on the screen, and stop if the
-cursor is thrown into a corner. Keyboard actions use PyAutoGUI. Text with
+Mouse and keyboard actions only run while the person has switched computer
+control on. Mouse actions go through ``core.mouse_control``, so they stay on the
+screen and stop if the cursor is thrown into a corner. Text with
 characters PyAutoGUI can't type (Telugu, emoji, accents) or longer text is
 pasted through the clipboard instead, and the clipboard is put back after.
 
@@ -24,6 +24,7 @@ import sys
 import time
 from pathlib import Path
 
+from core import permissions
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _TYPE_DIRECTLY_MAX = 40          # longer text is pasted
 _MAX_WAIT = 30.0
@@ -45,6 +46,12 @@ def _keys():
 def _mouse():
     from core import mouse_control
     return mouse_control
+
+
+def _chord(*keys: str) -> tuple[str, ...]:
+    """Key names for this system: "ctrl" is Command on a Mac."""
+    from core.screenact import normalise_key
+    return tuple(normalise_key(k) for k in keys)
 
 
 def _short(text: str) -> str:
@@ -79,7 +86,7 @@ def paste_text(text: str) -> None:
     before = clipboard_text()
     set_clipboard(text)
     time.sleep(0.05)
-    _keys().hotkey("ctrl", "v")
+    _keys().hotkey(*_chord("ctrl", "v"))
     time.sleep(0.15)
     set_clipboard(before)
 
@@ -89,7 +96,7 @@ def type_text(text: str, clear_first: bool = False) -> str:
         raise ControlError("There's no text to type.")
     keys = _keys()
     if clear_first:
-        keys.hotkey("ctrl", "a")
+        keys.hotkey(*_chord("ctrl", "a"))
         keys.press("delete")
     if len(text) > _TYPE_DIRECTLY_MAX or not text.isascii():
         paste_text(text)
@@ -120,7 +127,7 @@ def focus_window(title: str) -> str:
             raise ControlError(f"No open app matches '{name}'.")
         return f"Switched to {hit}."
     if sys.platform != "win32":
-        raise ControlError("Focusing windows only works on Windows.")
+        raise ControlError("Focusing windows only works on Windows and macOS.")
     wanted = title.strip().lower()
     if not wanted:
         raise ControlError("Which window?")
@@ -157,6 +164,7 @@ def focus_window(title: str) -> str:
 
 def screenshot(path: str | None = None) -> str:
     from actions.file_controller import folder, resolve
+    permissions.require(permissions.SCREEN)
     image = _keys().screenshot()
     target = resolve(path) if path else folder("pictures") / f"Screenshot {time.strftime('%Y-%m-%d %H.%M.%S')}.png"
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -175,8 +183,11 @@ def find_on_screen(description: str) -> tuple[int, int] | None:
     from google import genai
     from google.genai import types
 
+    permissions.require(permissions.SCREEN)
     shot = _keys().screenshot()
     width, height = shot.size
+    if sys.platform == "darwin":        # a Retina screenshot has two pixels per mouse point
+        width, height = _keys().size()
     buf = io.BytesIO()
     shot.save(buf, format="PNG")
     prompt = (f"Find this on the screenshot: {description}. Reply with JSON only: "
@@ -232,14 +243,13 @@ def sample_value(kind: str) -> str:
 
 def saved_detail(field: str) -> str:
     """A detail the person told AURON about themselves (from long-term memory)."""
-    path = Path(__file__).resolve().parent.parent / "memory" / "long_term.json"
-    try:
-        identity = json.loads(path.read_text(encoding="utf-8")).get("identity", {})
-    except (OSError, ValueError):
-        identity = {}
-    entry = identity.get(field.strip().lower())
+    from core.memory.memory_manager import load_memory
+    from core.memory.memory_tool import get_memory_store
+
+    wanted = field.strip().lower()
+    entry = load_memory().get("identity", {}).get(wanted)
     value = entry.get("value") if isinstance(entry, dict) else entry
-    return str(value or "")
+    return str(get_memory_store().get_user_identity().get(wanted) or value or "")
 
 
 # ── Dispatch ─────────────────────────────────────────────────────────────────
@@ -273,6 +283,8 @@ def _hotkey(a: dict) -> str:
     keys = [k.strip().lower() for k in (raw.split("+") if isinstance(raw, str) else raw) if str(k).strip()]
     if not keys:
         raise ControlError("Which keys?")
+    if sys.platform == "darwin":
+        keys = list(_chord(*keys))
     _keys().hotkey(*keys)
     return f"Pressed {'+'.join(keys)}."
 
@@ -287,7 +299,7 @@ ACTIONS = {
     "smart_type": lambda a: type_text(str(a.get("text") or ""), clear_first=bool(a.get("clear_first", True))),
     "paste": lambda a: (paste_text(str(a.get("text") or "")), f"Pasted \"{_short(str(a.get('text') or ''))}\".")[1],
     "copy": lambda a: clipboard_text() or "The clipboard is empty.",
-    "clear_field": lambda a: (_keys().hotkey("ctrl", "a"), _keys().press("delete"), "Cleared the field.")[2],
+    "clear_field": lambda a: (_keys().hotkey(*_chord("ctrl", "a")), _keys().press("delete"), "Cleared the field.")[2],
     "hotkey": _hotkey,
     "press": lambda a: (_keys().press(str(a.get("key") or "enter").lower()), f"Pressed {a.get('key') or 'Enter'}.")[1],
     "click": lambda a: _click(a), "left_click": lambda a: _click(a),
@@ -306,7 +318,9 @@ ACTIONS = {
     "random_data": lambda a: sample_value(str(a.get("type") or "name")),
     "user_data": _user_data,
 }
-MOUSE_ACTIONS = {"click", "left_click", "double_click", "right_click", "move", "drag", "scroll", "screen_click"}
+# Everything that clicks, types or presses keys needs the Computer control switch.
+INPUT_ACTIONS = {"click", "left_click", "double_click", "right_click", "move", "drag", "scroll", "screen_click",
+                 "type", "smart_type", "paste", "clear_field", "hotkey", "press"}
 
 
 def computer_control(parameters: dict | None = None, response=None, player=None, session_memory=None) -> str:
@@ -315,13 +329,10 @@ def computer_control(parameters: dict | None = None, response=None, player=None,
     handler = ACTIONS.get(action)
     if handler is None:
         return f"I don't know the action '{action}'. I can: {', '.join(ACTIONS)}."
-    if action in MOUSE_ACTIONS:
-        try:
-            m = _mouse()
-            if not m.is_enabled():
-                return m.OFF_MESSAGE
-        except ImportError:
-            pass
+    if action in INPUT_ACTIONS:
+        reason = _mouse().refusal()
+        if reason:
+            return reason
     if player is not None and hasattr(player, "write_log"):
         try:
             player.write_log(f"[computer] {action}")
@@ -333,7 +344,7 @@ def computer_control(parameters: dict | None = None, response=None, player=None,
         return str(e)
     except Exception as e:
         if type(e).__name__ == "MouseControlOff":
-            return _mouse().OFF_MESSAGE
+            return str(e)
         if type(e).__name__ == "FileError":
             return str(e)
         if type(e).__name__ == "FailSafeException":

@@ -1,0 +1,23 @@
+{
+  "title": "Regroup a CSV as JSON",
+  "category": "data",
+  "prompt": "Convert staff.csv to staff.json: one JSON object whose keys are the roles, each with a list of the names of the people in that role, in the order of the file. Keep the names exactly as they are in the file.",
+  "checks": [
+    {
+      "kind": "json",
+      "path": "staff.json",
+      "value": {
+        "Editor": [
+          "Asha Rao",
+          "Eve Lin"
+        ],
+        "Writer": [
+          "Ben Cole"
+        ],
+        "Designer": [
+          "Diaz, Marta"
+        ]
+      }
+    }
+  ]
+}

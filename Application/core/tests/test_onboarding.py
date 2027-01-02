@@ -1,6 +1,4 @@
 """Offline tests for first-run onboarding (no Qt, no network)."""
-import json
-import os
 import sys
 from pathlib import Path
 
@@ -10,6 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from core import onboarding as ob  # noqa: E402
 from core import user_profile as up  # noqa: E402
+from core.safe_store import read_json  # noqa: E402
+from core.secret_store import unseal  # noqa: E402
 
 
 @pytest.fixture()
@@ -28,6 +28,11 @@ def sandbox(tmp_path, monkeypatch):
     up._load_cached.cache_clear()
 
 
+def _env_key(name):
+    from dotenv import dotenv_values
+    return unseal(dotenv_values(ob.ENV_FILE)[name], name)
+
+
 def test_fresh_install_needs_onboarding(sandbox):
     assert ob.needs_onboarding()
     assert up.address_name() == "Friend"
@@ -41,10 +46,11 @@ def test_existing_profile_skips_onboarding(sandbox):
 def test_full_flow_writes_profile_keys_and_env(sandbox):
     saved = ob.save_keys("AIza" + "x" * 35, "xk-test", "gsk_test", "groq")
     assert saved == ["Gemini", "Xkiro", "Groq (fast screen vision)"]
-    cfg = json.loads(ob.API_FILE.read_text())
+    cfg = read_json(ob.API_FILE)
     assert cfg["gemini_api_key"].startswith("AIza") and cfg["os_system"]
     env = ob.ENV_FILE.read_text()
-    assert "XKIRO_API_KEY=xk-test" in env and "GROQ_API_KEY=gsk_test" in env
+    assert _env_key("XKIRO_API_KEY") == "xk-test" and _env_key("GROQ_API_KEY") == "gsk_test"
+    assert "xk-test" not in env and "gsk_test" not in env
 
     profile = ob.build_profile("Ravi Kumar", city="Hyderabad", country="India",
                                hobbies="cricket, guitar", news_interests=["AI", "Cricket"],
@@ -63,21 +69,21 @@ def test_full_flow_writes_profile_keys_and_env(sandbox):
 def test_blank_key_never_wipes_existing(sandbox):
     ob.save_keys("AIza" + "y" * 35, "", "")
     ob.save_keys("", "", "")
-    assert json.loads(ob.API_FILE.read_text())["gemini_api_key"].startswith("AIzay")
+    assert read_json(ob.API_FILE)["gemini_api_key"].startswith("AIzay")
 
 
 def test_env_upsert_replaces_not_duplicates(sandbox):
     ob.ENV_FILE.write_text("# c\nXKIRO_API_KEY=old\nOTHER=1\n")
     ob.save_keys("", "new", "")
     text = ob.ENV_FILE.read_text()
-    assert text.count("XKIRO_API_KEY=") == 1 and "XKIRO_API_KEY=new" in text
+    assert text.count("XKIRO_API_KEY=") == 1 and _env_key("XKIRO_API_KEY") == "new"
     assert "OTHER=1" in text and "# c" in text
 
 
 def test_validate_keys_warns_but_allows_skip(sandbox):
     assert ob.validate_keys("AIza" + "z" * 35, "k", "") == []
     warn = ob.validate_keys("", "", "")
-    assert any("Gemini" in w for w in warn) and any("Ollama" in w for w in warn)
+    assert any("Gemini" in w for w in warn) and any("third API" in w for w in warn)
     assert any("doesn't look right" in w for w in ob.validate_keys("bad", "k", ""))
 
 
@@ -118,12 +124,6 @@ def test_owner_profile_without_new_fields_still_works(sandbox):
 def test_skip_env(sandbox, monkeypatch):
     monkeypatch.setenv("AURON_SKIP_ONBOARDING", "1")
     assert not ob.needs_onboarding()
-
-
-def test_ollama_status_never_raises(sandbox, monkeypatch):
-    monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:9")
-    s = ob.ollama_status(timeout=0.3)
-    assert s["running"] is False and s["model"]
 
 
 def test_creator_stays_yuvan_for_other_users(sandbox):

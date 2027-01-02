@@ -14,10 +14,11 @@ other companies' names.
 Replace the timestamps after editing.
 
 ```text
-AURON is my personal AI assistant for Windows and Mac. It talks with me, sees through my camera, remembers what I tell it, and works from my phone. Free to download.
+AURON is my personal AI assistant for Windows. It talks with me, sees through my camera, remembers what I tell it, and works from my phone. Free to download.
 
-Install guide: https://ira-561z.onrender.com
-Code: https://github.com/shakthiyuvan01-create/auron
+AURON is a desktop app that runs on your own Windows PC. The website is only the install guide.
+Install guide: https://auron.shakthiyuvan01.workers.dev
+Code: https://github.com/shakthiyuvan-01/auron
 
 0:00 Meet AURON
 0:20 Who I am and how it was made
@@ -31,17 +32,17 @@ Code: https://github.com/shakthiyuvan01-create/auron
 8:00 3D globe
 8:50 How to install
 
-Created by Yuvan: https://github.com/shakthiyuvan01-create
+Created by Yuvan: https://github.com/shakthiyuvan-01
 
 CREDITS
-AURON is my project, and parts of it are adapted from other people's work:
-- Mark-LVII / Mark-LIII by FatihMakes (Mark-LVII is CC BY-NC 4.0): https://www.youtube.com/@FatihMakes
+AURON is my project. It began with code from these projects, which has since been replaced:
+- Mark-LVII / Mark-LIII by FatihMakes: https://www.youtube.com/@FatihMakes
 - Brahma Echo, Brahma Sol and Brahma AI Lite by titechprabhasolutions
-I changed and extended this code. These authors do not endorse AURON.
-Full list: https://github.com/shakthiyuvan01-create/auron/blob/main/NOTICE.md
+These authors do not endorse AURON.
+Full list: https://github.com/shakthiyuvan-01/auron/blob/main/NOTICE.md
 Built with the help of AI coding tools.
 Voice: Kokoro (Apache-2.0). Maps: (c) OpenStreetMap contributors.
-AURON is non-commercial: CC BY-NC 4.0 for my own work.
+AURON is open source under the Apache License 2.0.
 
 #AI #AIAssistant #Python
 ```
@@ -52,14 +53,14 @@ For the short version, use: 0:00 Meet AURON, 0:15 HUD, 0:25 Voice, 0:45 Camera v
 ## Tags
 
 ```text
-AURON, AURON AI, AI assistant, personal AI assistant, voice assistant, desktop AI assistant, Python AI assistant, Gemini AI, Ollama, local AI, AI for Windows, AI for Mac, computer vision, hand gesture control, AI memory, 3D studio, phone remote, PyQt6, Yuvan, made in India
+AURON, AURON AI, AI assistant, personal AI assistant, voice assistant, desktop AI assistant, Python AI assistant, Gemini AI, DeepSeek, AI for Windows, computer vision, hand gesture control, AI memory, 3D studio, phone remote, PyQt6, Yuvan, made in India
 ```
 
 ## Pinned comment
 
 ```text
-Install guide: https://ira-561z.onrender.com
-AURON builds on Mark-LVII by FatihMakes and the Brahma projects. Credits: https://github.com/shakthiyuvan01-create/auron/blob/main/NOTICE.md
+Install guide (AURON itself runs on your PC, not on this website): https://auron.shakthiyuvan01.workers.dev
+AURON builds on Mark-LVII by FatihMakes and the Brahma projects. Credits: https://github.com/shakthiyuvan-01/auron/blob/main/NOTICE.md
 Which feature should I improve next?
 ```
 

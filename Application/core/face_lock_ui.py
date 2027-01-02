@@ -1,8 +1,9 @@
-"""Face-scan lock screen shown over AURON's main window right after it opens.
+"""Lock screen shown over AURON's main window at start-up, when the owner turned it on.
 
-First launch : scans and enrolls the owner's face.
-Later launches: scans and unlocks only for the enrolled face.
-Small blue dot (bottom-right): opens the password fallback.
+Password lock: asks for the password.
+Face lock:     scans and unlocks only for the enrolled face; the small blue dot
+               (bottom-right) opens the password instead. The first time, the
+               password comes first and then the face is recorded.
 """
 from __future__ import annotations
 
@@ -241,16 +242,15 @@ class FaceLockOverlay(QWidget):
 
     unlocked = pyqtSignal(str)   # "face" | "enrolled" | "password"
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, mode: str = "face"):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setObjectName("FaceLockOverlay")
         self.setStyleSheet("#FaceLockOverlay { background: rgb(5, 5, 5); }")
 
-        fl.ensure_password_seeded()
-        self._enroll = not fl.is_enrolled()
-        # Re-recording over an older enrollment needs the password first.
-        self._password_then_enroll = self._enroll and fl.needs_password_to_enroll()
+        self._password_only = mode == "password"
+        self._enroll = not self._password_only and not fl.is_enrolled()
+        self._password_then_enroll = self._enroll
         self._worker: _ScanWorker | None = None
         self._fails = 0
         self._locked_until = 0.0
@@ -260,7 +260,7 @@ class FaceLockOverlay(QWidget):
         lay.setContentsMargins(24, 24, 24, 24)
         lay.addStretch(1)
 
-        self._title = QLabel("FIRST-TIME SETUP · ENROLL YOUR FACE" if self._enroll else "FACE ID")
+        self._title = QLabel("AURON IS LOCKED")
         self._title.setFont(_font(15, bold=True))
         self._title.setStyleSheet("color: #FFFFFF; letter-spacing: 2px; background: transparent;")
         self._title.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -268,6 +268,7 @@ class FaceLockOverlay(QWidget):
         lay.addSpacing(18)
 
         self._circle = _ScanCircle(self)
+        self._circle.setVisible(not self._password_only)
         lay.addWidget(self._circle, 0, Qt.AlignmentFlag.AlignHCenter)
         lay.addSpacing(16)
 
@@ -291,6 +292,7 @@ class FaceLockOverlay(QWidget):
             QLineEdit:disabled { color: #5E646B; border: 1px solid rgba(255,255,255,0.06); }
         """)
         self._pw.returnPressed.connect(self._submit_password)
+        self._pw.setAccessibleName("AURON password")
         self._pw.hide()
         lay.addWidget(self._pw, 0, Qt.AlignmentFlag.AlignHCenter)
         lay.addStretch(2)
@@ -306,6 +308,7 @@ class FaceLockOverlay(QWidget):
             QPushButton:pressed { background: #0088BB; }
         """)
         self._dot.clicked.connect(self._toggle_password)
+        self._dot.setVisible(not self._password_only)
 
         app = _app()
         if app is not None:
@@ -315,9 +318,9 @@ class FaceLockOverlay(QWidget):
     def start(self):
         self.raise_()
         self.show()
-        if self._password_then_enroll:
-            self._title.setText("RECORD YOUR FACE AGAIN")
-            self._status.setText("Face lock was upgraded. Enter your password, then look at the camera.")
+        if self._password_only or self._password_then_enroll:
+            self._status.setText("Enter your password" if self._password_only else
+                                 "Enter your password, then look at the camera to record your face")
             self._pw.show()
             self._pw.setFocus()
             return
@@ -400,6 +403,7 @@ class FaceLockOverlay(QWidget):
             return
         self._pw.clear()
         self._fails += 1
+        self._pw.setFocus()
         if self._fails >= _MAX_PASSWORD_TRIES:
             self._fails = 0
             self._locked_until = now + _LOCKOUT_SECONDS

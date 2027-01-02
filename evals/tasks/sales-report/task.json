@@ -1,0 +1,40 @@
+{
+  "title": "Sales report from a CSV",
+  "category": "data",
+  "prompt": "Use sales.csv. Work out the revenue of each region and the revenue of all regions together. Save a short report as report.md with a heading, one line per region, the overall total, and one sentence naming the region with the highest revenue.",
+  "smoke": true,
+  "checks": [
+    {
+      "kind": "number",
+      "path": "report.md",
+      "value": 5490,
+      "near": "North"
+    },
+    {
+      "kind": "number",
+      "path": "report.md",
+      "value": 8490,
+      "near": "South"
+    },
+    {
+      "kind": "number",
+      "path": "report.md",
+      "value": 7800,
+      "near": "East"
+    },
+    {
+      "kind": "number",
+      "path": "report.md",
+      "value": 21780,
+      "near": "total"
+    },
+    {
+      "kind": "pattern",
+      "path": "report.md",
+      "any": [
+        "south[^.\\n]*(highest|most|top|largest|best|leads?|leading)",
+        "(highest|most|top|largest|best|leading)[^.\\n]*south"
+      ]
+    }
+  ]
+}

@@ -18,7 +18,7 @@ AURON may need a second try. Rehearse those.
 | 1:25 | Phone remote | SHOW: phone in hand, already paired. Type "what time is it" and send. SAY: "My phone is a remote, over my own Wi-Fi." |
 | 1:45 | 3D Studio | ASK: "Open 3D studio." "Add a red cube." "Make it metallic." "Gesture mode on." Grab the cube with a pinch. |
 | 2:10 | Globe | ASK: "Show the flight route from Hyderabad to London on the globe." * |
-| 2:30 | Close | SAY: "I'm Yuvan. I created AURON, building on open projects by FatihMakes and Brahma, and using AI coding tools. The credits, code and install guide are in the description. It's free." SHOW: logo and install site. |
+| 2:30 | Close | SAY: "I'm Yuvan. I created AURON, building on open projects by FatihMakes and Brahma, and using AI coding tools. It runs on your own PC; the website is just the install guide. The credits and code are in the description. It's free." SHOW: logo and install site. |
 
 ## Long version (8 to 10 minutes)
 
@@ -46,7 +46,7 @@ Do not talk about the LATENCY and CONTEXT cards: they show fixed text, not live 
 3. ASK: "What's the weather tomorrow?" *
 4. Interrupt AURON while it is speaking.
 
-SAY: "Gemini is the main brain. If it's busy, AURON moves to a backup, and with Ollama it can answer offline, more slowly."
+SAY: "Gemini is the main brain. If it's busy, AURON moves to a backup, and there are three of them."
 
 ### 3:30 Camera vision (60 s)
 1. ASK: "AURON, what are you seeing through my camera?"
@@ -91,6 +91,6 @@ OpenStreetMap credit visible when a map is open.
 
 ### 8:50 Install and close (50 s)
 SHOW: the install site, then the big download button.
-SAY: "It's free for Windows and Mac. Windows may warn you, because the app isn't signed with a paid certificate yet; the
+SAY: "It's free for Windows. Windows may warn you, because the app isn't signed with a paid certificate yet; the
 guide shows what to do. You need a free Gemini key. If you find a bug, open an issue on GitHub. I'm Yuvan, thanks for
 watching."

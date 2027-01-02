@@ -4,7 +4,6 @@
 
 - [ ] Update AURON, restart the PC, close everything else. Turn on Do Not Disturb on the PC and phone.
 - [ ] Settings, voice: choose **Kokoro**. It is offline and its licence allows this use.
-- [ ] Leave the "Hey Jarvis" wake word **off**.
 - [ ] Use a clean profile, with no private memories, emails or messages.
 - [ ] Clear the desktop and use a plain wallpaper, not the NASA picture of the day.
 - [ ] Pair the phone and test the camera in the same light you will film in.

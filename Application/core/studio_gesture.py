@@ -21,6 +21,7 @@ import threading
 import time
 from typing import Callable
 
+from core import permissions
 from core.gesture_utils import HandPoseTracker
 
 
@@ -77,6 +78,10 @@ class StudioGestureService:
             return
 
         backend = cv2.CAP_DSHOW if platform.system() == "Windows" else cv2.CAP_ANY
+        off = permissions.off_message(permissions.CAMERA)
+        if off:
+            self._fail(off)
+            return
         cap = cv2.VideoCapture(self._camera_id, backend)
         if not cap.isOpened():
             self._fail("I can't open the webcam. Close other apps or AURON features using it.")
@@ -103,6 +108,9 @@ class StudioGestureService:
         misses = 0
         try:
             while self._running:
+                if not permissions.allowed(permissions.CAMERA):
+                    self._fail(permissions.off_message(permissions.CAMERA))
+                    break
                 ok, frame = cap.read()
                 if not ok:
                     misses += 1

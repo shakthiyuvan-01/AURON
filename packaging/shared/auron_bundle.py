@@ -1,8 +1,8 @@
-"""What goes into a packaged AURON build — shared by the Windows and macOS specs.
+"""What goes into a packaged AURON build.
 
-Both PyInstaller specs (packaging/windows/auron.spec, packaging/macos/auron.spec)
-import this module, so the list of shipped files, AURON's own modules and the
-third-party packages that need their data files lives in one place.
+packaging/windows/auron.spec imports this module, so the list of shipped files,
+AURON's own modules and the third-party packages that need their data files
+lives in one place.
 """
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ APP = ROOT / "Application"
 # Folders that hold AURON's Python code. Everything under them is imported as a
 # hidden import (so PyInstaller finds their dependencies) and copied as data.
 CODE_DIRS = ["core", "actions", "agents", "plugins", "smart_home",
-             "memory", "dashboard"]
-TOP_LEVEL_MODULES = ["smart_home_page", "snake_game"]
+             "dashboard"]
+TOP_LEVEL_MODULES = ["smart_home_page"]
 
 # Never ship these (secrets, per-user data, dev-only or unrelated sub-projects).
 SKIP_DIRS = {"__pycache__", ".venv", "venv", "node_modules", ".next", "tests",
@@ -39,10 +39,10 @@ MEMORY_DATA = {("core", "memory", "MEMORY.md"), ("core", "memory", "USER.md")}
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 # Third-party packages whose data files / binaries PyInstaller misses on its own.
-# Names that are not installed on the build machine are skipped (e.g. pycaw on a Mac).
+# Names that are not installed on the build machine are skipped.
 COLLECT_ALL = [
-    "kokoro_onnx", "onnxruntime", "kokoro", "misaki", "espeakng_loader", "phonemizer", "en_core_web_sm",
-    "spacy", "thinc", "language_tags", "mediapipe", "openwakeword",
+    "kokoro_onnx", "onnxruntime", "onnx_asr", "kokoro", "misaki", "espeakng_loader", "phonemizer", "en_core_web_sm",
+    "spacy", "thinc", "language_tags", "mediapipe",
     "edge_tts", "miniaudio", "soundfile", "sounddevice", "pycaw", "comtypes",
     "pywinauto", "win10toast", "duckduckgo_search", "kasa", "tinytuya",
     "composio", "google.genai", "googleapiclient", "youtube_transcript_api",
@@ -51,11 +51,11 @@ COLLECT_ALL = [
 ]
 
 METADATA = [
-    "kokoro-onnx", "onnxruntime", "kokoro", "misaki", "spacy", "transformers", "torch", "tqdm", "regex",
+    "kokoro-onnx", "onnxruntime", "onnx-asr", "kokoro", "misaki", "spacy", "transformers", "torch", "tqdm", "regex",
     "requests", "packaging", "filelock", "numpy", "tokenizers",
     "huggingface-hub", "safetensors", "pyyaml", "google-genai",
-    "google-generativeai", "google-api-python-client", "playwright",
-    "composio", "openwakeword", "mediapipe", "edge-tts", "fastapi",
+    "google-api-python-client", "playwright",
+    "composio", "mediapipe", "edge-tts", "fastapi",
     "uvicorn", "httpx", "pydantic",
 ]
 
@@ -74,7 +74,7 @@ EXCLUDES = ["pytest", "IPython", "jupyter", "notebook", "PyQt5", "PySide2", "PyS
 
 def _skip_file(rel: Path) -> bool:
     name = rel.name
-    if name in SKIP_FILES or name.endswith(SKIP_SUFFIXES) or ".bak" in name:
+    if name in SKIP_FILES or name.endswith(SKIP_SUFFIXES) or ".bak" in name or ".corrupt" in name:
         return True
     return tuple(rel.parts) in MEMORY_DATA
 

@@ -1,326 +1,157 @@
+"""Remembers smart home accounts, devices and recent activity in SQLite.
+
+The tables keep the names and columns of earlier AURON versions, so homes that
+are already set up carry on working.
+"""
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
-import threading
 import time
 import uuid
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from cryptography.fernet import Fernet
+from core.safe_store import ensure_healthy_db
+
+from .vault import Vault
+
+_FOLDER = Path(__file__).resolve().parents[1] / "core" / "config"
+
+_TABLES = {
+    "provider_accounts": "id TEXT PRIMARY KEY, provider_key TEXT NOT NULL, account_label TEXT NOT NULL, "
+                         "credentials_encrypted TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL",
+    "devices": "id TEXT PRIMARY KEY, provider_account_id TEXT NOT NULL, provider_key TEXT NOT NULL, "
+               "external_id TEXT NOT NULL, name TEXT NOT NULL, manufacturer TEXT NOT NULL, room TEXT NOT NULL, "
+               "device_type TEXT NOT NULL, image_key TEXT NOT NULL, is_on INTEGER NOT NULL DEFAULT 0, "
+               "traits_json TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, "
+               "UNIQUE(provider_account_id, external_id)",
+    "activities": "id INTEGER PRIMARY KEY AUTOINCREMENT, created_at INTEGER NOT NULL, "
+                  "title TEXT NOT NULL, detail TEXT NOT NULL",
+}
+
+# What a scan may leave out, and what is stored then.
+_DEVICE_DEFAULTS = {"manufacturer": "", "room": "Unassigned", "device_type": "device", "image_key": "device"}
+
+# Adding a device again refreshes it but keeps its id.
+_SAVE_DEVICE = """
+    INSERT INTO devices VALUES (:id, :account, :provider, :external_id, :name, :manufacturer, :room,
+                                :device_type, :image_key, :is_on, :traits, :now, :now)
+    ON CONFLICT (provider_account_id, external_id) DO UPDATE SET
+        name = excluded.name, manufacturer = excluded.manufacturer, room = excluded.room,
+        device_type = excluded.device_type, image_key = excluded.image_key, is_on = excluded.is_on,
+        traits_json = excluded.traits_json, updated_at = excluded.updated_at
+    RETURNING id"""
+
+# NULL keeps the old value; traits are merged by SQLite, so two changes at once can't undo each other.
+_CHANGE_DEVICE = """
+    UPDATE devices SET
+        name = COALESCE(:name, name), room = COALESCE(:room, room), is_on = COALESCE(:is_on, is_on),
+        traits_json = json_patch(CASE WHEN json_valid(traits_json) THEN traits_json ELSE '{}' END, :traits),
+        updated_at = :now
+    WHERE id = :id"""
+
+_FIND_DEVICES = """
+    SELECT devices.*, account_label FROM devices
+    JOIN provider_accounts ON provider_accounts.id = provider_account_id
+    WHERE (:id IS NULL OR devices.id = :id) AND (:room = '' OR room = :room)
+      AND (name || char(10) || manufacturer || char(10) || room) LIKE '%' || :search || '%'
+    ORDER BY devices.updated_at DESC, devices.created_at DESC"""
 
 
-def _base_dir() -> Path:
-    return Path(__file__).resolve().parent.parent
+def _now() -> int:
+    return time.time_ns() // 1_000_000
 
 
-BASE_DIR = _base_dir()
-CONFIG_DIR = BASE_DIR / "core" / "config"
-DB_FILE = CONFIG_DIR / "smart_home.sqlite3"
-KEY_FILE = CONFIG_DIR / "smart_home.key"
-
-
-def _ensure_dir() -> None:
-    os.makedirs(CONFIG_DIR, exist_ok=True)
-
-
-def _now_ms() -> int:
-    return int(time.time() * 1000)
-
-
-class CredentialVault:
-    def __init__(self, key_file: Path = KEY_FILE):
-        _ensure_dir()
-        self._key_file = key_file
-        self._fernet = Fernet(self._load_or_create_key())
-
-    def _load_or_create_key(self) -> bytes:
-        if self._key_file.exists():
-            return self._key_file.read_bytes().strip()
-        key = Fernet.generate_key()
-        self._key_file.write_bytes(key)
-        return key
-
-    def encrypt_json(self, payload: dict[str, Any]) -> str:
-        raw = json.dumps(payload, ensure_ascii=True).encode("utf-8")
-        return self._fernet.encrypt(raw).decode("utf-8")
-
-    def decrypt_json(self, payload: str | None) -> dict[str, Any]:
-        if not payload:
-            return {}
-        try:
-            data = self._fernet.decrypt(payload.encode("utf-8"))
-            obj = json.loads(data.decode("utf-8"))
-            return obj if isinstance(obj, dict) else {}
-        except Exception:
-            return {}
+def _as_device(row: dict[str, Any]) -> dict[str, Any]:
+    try:
+        traits = json.loads(row.pop("traits_json"))
+    except ValueError:
+        traits = {}
+    return {**row, "is_on": bool(row["is_on"]), "traits": traits}
 
 
 class SmartHomeStorage:
-    def __init__(self, db_path: Path | None = None):
-        _ensure_dir()
-        self._db_path = Path(db_path or DB_FILE)
-        self._lock = threading.RLock()
-        self._vault = CredentialVault()
-        self._init_db()
+    def __init__(self, db_path: Path | None = None, key_file: Path | None = None):
+        self._file = Path(db_path or _FOLDER / "smart_home.sqlite3")
+        self._file.parent.mkdir(parents=True, exist_ok=True)
+        ensure_healthy_db(self._file)
+        self._vault = Vault(key_file or _FOLDER / "smart_home.key")
+        self._run("PRAGMA journal_mode=WAL")
+        for table, columns in _TABLES.items():
+            self._run(f"CREATE TABLE IF NOT EXISTS {table} ({columns})")
 
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self._db_path, timeout=10, check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
-        return conn
+    def _run(self, sql: str, *batches: dict[str, Any]) -> list[dict[str, Any]]:
+        """Run one statement, once per set of values, all or nothing. Returns the rows.
 
-    def _init_db(self) -> None:
-        with self._lock, self._connect() as conn:
-            conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS provider_accounts (
-                    id TEXT PRIMARY KEY,
-                    provider_key TEXT NOT NULL,
-                    account_label TEXT NOT NULL,
-                    credentials_encrypted TEXT NOT NULL,
-                    created_at INTEGER NOT NULL,
-                    updated_at INTEGER NOT NULL
-                );
+        Every call opens its own connection, so any thread may use the store.
+        """
+        with closing(sqlite3.connect(self._file, timeout=10)) as db, db:
+            db.row_factory = sqlite3.Row
+            return [dict(row) for values in batches or ({},) for row in db.execute(sql, values).fetchall()]
 
-                CREATE TABLE IF NOT EXISTS devices (
-                    id TEXT PRIMARY KEY,
-                    provider_account_id TEXT NOT NULL,
-                    provider_key TEXT NOT NULL,
-                    external_id TEXT NOT NULL,
-                    name TEXT NOT NULL,
-                    manufacturer TEXT NOT NULL,
-                    room TEXT NOT NULL,
-                    device_type TEXT NOT NULL,
-                    image_key TEXT NOT NULL,
-                    is_on INTEGER NOT NULL DEFAULT 0,
-                    traits_json TEXT NOT NULL DEFAULT '{}',
-                    created_at INTEGER NOT NULL,
-                    updated_at INTEGER NOT NULL,
-                    UNIQUE(provider_account_id, external_id)
-                );
-
-                CREATE TABLE IF NOT EXISTS activities (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    created_at INTEGER NOT NULL,
-                    title TEXT NOT NULL,
-                    detail TEXT NOT NULL
-                );
-
-                CREATE TABLE IF NOT EXISTS scenes (
-                    id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    config_json TEXT NOT NULL,
-                    created_at INTEGER NOT NULL,
-                    updated_at INTEGER NOT NULL
-                );
-                """
-            )
+    # -- accounts ----------------------------------------------------------
 
     def save_provider_account(self, provider_key: str, account_label: str, credentials: dict[str, Any]) -> str:
-        account_id = str(uuid.uuid4())
-        stamp = _now_ms()
-        enc = self._vault.encrypt_json(credentials)
-        with self._lock, self._connect() as conn:
-            row = conn.execute(
-                "SELECT id FROM provider_accounts WHERE provider_key = ? AND account_label = ?",
-                (provider_key, account_label),
-            ).fetchone()
-            if row:
-                account_id = row["id"]
-                conn.execute(
-                    """
-                    UPDATE provider_accounts
-                    SET credentials_encrypted = ?, updated_at = ?
-                    WHERE id = ?
-                    """,
-                    (enc, stamp, account_id),
-                )
-            else:
-                conn.execute(
-                    """
-                    INSERT INTO provider_accounts(id, provider_key, account_label, credentials_encrypted, created_at, updated_at)
-                    VALUES(?, ?, ?, ?, ?, ?)
-                    """,
-                    (account_id, provider_key, account_label, enc, stamp, stamp),
-                )
-        return account_id
+        """Save a login and return its id. The same brand and label updates the saved one."""
+        entry = {"key": provider_key, "label": account_label, "login": self._vault.seal(credentials),
+                 "now": _now(), "id": str(uuid.uuid4())}
+        known = self._run("UPDATE provider_accounts SET credentials_encrypted = :login, updated_at = :now "
+                          "WHERE provider_key = :key AND account_label = :label RETURNING id", entry)
+        if known:
+            return known[0]["id"]
+        self._run("INSERT INTO provider_accounts VALUES (:id, :key, :label, :login, :now, :now)", entry)
+        return entry["id"]
 
     def get_provider_account(self, account_id: str) -> dict[str, Any] | None:
-        with self._lock, self._connect() as conn:
-            row = conn.execute("SELECT * FROM provider_accounts WHERE id = ?", (account_id,)).fetchone()
-        if not row:
-            return None
-        return {
-            "id": row["id"],
-            "provider_key": row["provider_key"],
-            "account_label": row["account_label"],
-            "credentials": self._vault.decrypt_json(row["credentials_encrypted"]),
-            "created_at": int(row["created_at"]),
-            "updated_at": int(row["updated_at"]),
-        }
+        for row in self._run("SELECT * FROM provider_accounts WHERE id = :id", {"id": account_id}):
+            return {**row, "credentials": self._vault.unseal(row.pop("credentials_encrypted"))}
+        return None
+
+    # -- devices -----------------------------------------------------------
 
     def save_devices(self, provider_account_id: str, provider_key: str, devices: list[dict[str, Any]]) -> list[str]:
-        stamp = _now_ms()
-        saved: list[str] = []
-        with self._lock, self._connect() as conn:
-            for device in devices:
-                row = conn.execute(
-                    "SELECT id FROM devices WHERE provider_account_id = ? AND external_id = ?",
-                    (provider_account_id, str(device["external_id"])),
-                ).fetchone()
-                device_id = row["id"] if row else str(uuid.uuid4())
-                payload = json.dumps(device.get("traits", {}), ensure_ascii=True)
-                if row:
-                    conn.execute(
-                        """
-                        UPDATE devices
-                        SET name = ?, manufacturer = ?, room = ?, device_type = ?, image_key = ?, is_on = ?, traits_json = ?, updated_at = ?
-                        WHERE id = ?
-                        """,
-                        (
-                            str(device["name"]),
-                            str(device.get("manufacturer", "")),
-                            str(device.get("room", "Unassigned")),
-                            str(device.get("device_type", "device")),
-                            str(device.get("image_key", "device")),
-                            1 if bool(device.get("is_on")) else 0,
-                            payload,
-                            stamp,
-                            device_id,
-                        ),
-                    )
-                else:
-                    conn.execute(
-                        """
-                        INSERT INTO devices(id, provider_account_id, provider_key, external_id, name, manufacturer, room, device_type, image_key, is_on, traits_json, created_at, updated_at)
-                        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            device_id,
-                            provider_account_id,
-                            provider_key,
-                            str(device["external_id"]),
-                            str(device["name"]),
-                            str(device.get("manufacturer", "")),
-                            str(device.get("room", "Unassigned")),
-                            str(device.get("device_type", "device")),
-                            str(device.get("image_key", "device")),
-                            1 if bool(device.get("is_on")) else 0,
-                            payload,
-                            stamp,
-                            stamp,
-                        ),
-                    )
-                saved.append(device_id)
-        return saved
+        if not devices:
+            return []
+        shared = {"account": provider_account_id, "provider": provider_key, "now": _now()}
+        rows = self._run(_SAVE_DEVICE, *(
+            {**shared, "id": str(uuid.uuid4()), "external_id": str(d["external_id"]), "name": str(d["name"]),
+             **{k: str(d.get(k, default)) for k, default in _DEVICE_DEFAULTS.items()},
+             "is_on": int(bool(d.get("is_on"))), "traits": json.dumps(d.get("traits") or {})}
+            for d in devices))
+        return [row["id"] for row in rows]
+
+    def _find(self, device_id: str | None = None, search: str = "", room: str = "") -> list[dict[str, Any]]:
+        wanted = {"id": device_id, "search": search.strip(), "room": room}
+        return [_as_device(row) for row in self._run(_FIND_DEVICES, wanted)]
 
     def list_devices(self, search: str = "", room: str = "") -> list[dict[str, Any]]:
-        where: list[str] = []
-        params: list[Any] = []
-        if search:
-            like = f"%{search.strip()}%"
-            where.append("(name LIKE ? OR manufacturer LIKE ? OR room LIKE ?)")
-            params.extend([like, like, like])
-        if room:
-            where.append("room = ?")
-            params.append(room)
-        where_sql = ("WHERE " + " AND ".join(where)) if where else ""
-        query = f"""
-            SELECT d.*, p.account_label
-            FROM devices d
-            JOIN provider_accounts p ON p.id = d.provider_account_id
-            {where_sql}
-            ORDER BY d.updated_at DESC, d.created_at DESC
-        """
-        with self._lock, self._connect() as conn:
-            rows = conn.execute(query, params).fetchall()
-        result: list[dict[str, Any]] = []
-        for row in rows:
-            traits = {}
-            try:
-                traits = json.loads(row["traits_json"]) if row["traits_json"] else {}
-            except Exception:
-                traits = {}
-            result.append(
-                {
-                    "id": row["id"],
-                    "provider_account_id": row["provider_account_id"],
-                    "provider_key": row["provider_key"],
-                    "account_label": row["account_label"],
-                    "external_id": row["external_id"],
-                    "name": row["name"],
-                    "manufacturer": row["manufacturer"],
-                    "room": row["room"],
-                    "device_type": row["device_type"],
-                    "image_key": row["image_key"],
-                    "is_on": bool(row["is_on"]),
-                    "traits": traits,
-                    "created_at": int(row["created_at"]),
-                    "updated_at": int(row["updated_at"]),
-                }
-            )
-        return result
+        return self._find(search=search, room=room)
 
     def get_device(self, device_id: str) -> dict[str, Any] | None:
-        items = self.list_devices()
-        for item in items:
-            if item["id"] == device_id:
-                return item
-        return None
+        return next(iter(self._find(str(device_id))), None)
 
     def update_device(self, device_id: str, *, name: str | None = None, room: str | None = None,
                       is_on: bool | None = None, traits: dict[str, Any] | None = None) -> None:
-        current = self.get_device(device_id)
-        if not current:
-            return
-        merged_traits = dict(current.get("traits") or {})
-        if traits:
-            merged_traits.update(traits)
-        payload = json.dumps(merged_traits, ensure_ascii=True)
-        with self._lock, self._connect() as conn:
-            conn.execute(
-                """
-                UPDATE devices
-                SET name = ?, room = ?, is_on = ?, traits_json = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                (
-                    name or current["name"],
-                    room or current["room"],
-                    1 if (current["is_on"] if is_on is None else bool(is_on)) else 0,
-                    payload,
-                    _now_ms(),
-                    device_id,
-                ),
-            )
+        """Change what is given; everything else, including other traits, stays."""
+        self._run(_CHANGE_DEVICE, {
+            "id": device_id, "name": name or None, "room": room or None, "now": _now(),
+            "is_on": None if is_on is None else int(is_on), "traits": json.dumps(traits or {})})
 
     def forget_device(self, device_id: str) -> None:
-        with self._lock, self._connect() as conn:
-            conn.execute("DELETE FROM devices WHERE id = ?", (device_id,))
-
-    def log_activity(self, title: str, detail: str) -> None:
-        with self._lock, self._connect() as conn:
-            conn.execute(
-                "INSERT INTO activities(created_at, title, detail) VALUES(?, ?, ?)",
-                (_now_ms(), title, detail),
-            )
-
-    def recent_activity(self, limit: int = 10) -> list[dict[str, Any]]:
-        with self._lock, self._connect() as conn:
-            rows = conn.execute(
-                "SELECT created_at, title, detail FROM activities ORDER BY created_at DESC LIMIT ?",
-                (max(1, int(limit)),),
-            ).fetchall()
-        return [
-            {"created_at": int(row["created_at"]), "title": row["title"], "detail": row["detail"]}
-            for row in rows
-        ]
+        self._run("DELETE FROM devices WHERE id = :id", {"id": device_id})
 
     def count_devices(self) -> int:
-        with self._lock, self._connect() as conn:
-            row = conn.execute("SELECT COUNT(*) AS c FROM devices").fetchone()
-        return int(row["c"]) if row else 0
+        return self._run("SELECT COUNT(*) AS n FROM devices")[0]["n"]
+
+    # -- activity ----------------------------------------------------------
+
+    def log_activity(self, title: str, detail: str) -> None:
+        self._run("INSERT INTO activities (created_at, title, detail) VALUES (:now, :title, :detail)",
+                  {"now": _now(), "title": title, "detail": detail})
+
+    def recent_activity(self, limit: int = 10) -> list[dict[str, Any]]:
+        """Newest first."""
+        return self._run("SELECT created_at, title, detail FROM activities ORDER BY id DESC LIMIT :n",
+                         {"n": max(1, int(limit))})

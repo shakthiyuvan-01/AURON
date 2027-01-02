@@ -51,7 +51,7 @@ def test_rotate_gemini_key_cycles_through_backups(store):
     assert ss.rotate_gemini_key() == "K3"
     assert ss.rotate_gemini_key() == "K1"
     # the saved primary key never changes
-    assert json.loads((store / "api_keys.json").read_text())["gemini_api_key"] == "K1"
+    assert ss._read_json(store / "api_keys.json")["gemini_api_key"] == "K1"
 
 
 def test_rotate_without_backups_does_nothing(store):
@@ -63,7 +63,7 @@ def test_rotate_without_backups_does_nothing(store):
 def test_provider_mode_writes_order(store):
     assert ss.provider_mode() == "cloud"
     ss.save_providers({"provider_mode": "local"})
-    assert os.environ["AI_PROVIDER_ORDER"].startswith("ollama")
+    assert os.environ["AI_PROVIDER_ORDER"].startswith("local_gguf")
     assert ss.provider_mode() == "local"
 
 

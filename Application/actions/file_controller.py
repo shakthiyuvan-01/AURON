@@ -15,7 +15,9 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from core import permissions
 from core.undo import push_undo
+from core.tool_schemas import SCHEMAS
 
 _UNDO_TEXT_LIMIT = 1_000_000          # bytes of old contents kept to undo a write
 _SCAN_LIMIT = 20_000                  # entries looked at by find / largest
@@ -42,6 +44,7 @@ _FILE_GROUPS = {
              ".cs", ".go", ".rs", ".sh", ".ps1"},
     "Installers": {".exe", ".msi"},
 }
+_BIN = "Trash" if sys.platform == "darwin" else "Recycle Bin"
 # Shortcuts are how people launch things from the desktop; tidying never moves them.
 _LEAVE_ON_DESKTOP = {".lnk", ".url", ".ini"}
 
@@ -84,6 +87,8 @@ def folder(key: str) -> Path:
     key = key.strip().lower()
     if key in ("home", "~", "user"):
         return Path.home()
+    if key == "videos" and sys.platform == "darwin":
+        key = "movies"
     return _known_folder(key) or Path.home() / key.capitalize()
 
 
@@ -111,6 +116,9 @@ def _inside_home(target: Path) -> Path:
     roots = {home} | {p.resolve() for p in map(_known_folder, _KNOWN_FOLDERS) if p}
     if not any(full == r or full.is_relative_to(r) for r in roots):
         raise FileError(f"I only work with files in your user folders, not {full}.")
+    switches = permissions.path().resolve()
+    if full.parent == switches.parent and full.name.startswith(switches.name):
+        raise FileError("Only you can change that file, in Settings > Permissions.")
     return full
 
 
@@ -188,7 +196,11 @@ def _undo_delete(original: Path):
                         return f"{original.name} is restored from the Recycle Bin."
             except Exception as e:
                 print(f"[files] Recycle Bin restore failed: {e}")
-        return f"{original.name} is in the Recycle Bin; restore it from there."
+        elif sys.platform == "darwin":
+            from core import mac_support
+            if mac_support.put_back(original):
+                return f"{original.name} is restored from the Trash."
+        return f"{original.name} is in the {_BIN}; restore it from there."
     return run
 
 
@@ -244,10 +256,10 @@ def delete(a: dict) -> str:
     try:
         from send2trash import send2trash
     except ImportError:
-        raise FileError("The Recycle Bin helper (send2trash) isn't installed, so I won't delete anything.")
+        raise FileError(f"The {_BIN} helper (send2trash) isn't installed, so I won't delete anything.")
     send2trash(str(target))
     push_undo(f"deleted {target.name}", _undo_delete(target))
-    return f"Moved {target.name} to the Recycle Bin."
+    return f"Moved {target.name} to the {_BIN}."
 
 
 def _destination(a: dict, src: Path) -> Path:
@@ -461,22 +473,4 @@ def file_controller(parameters: dict | None = None, response=None, player=None, 
         return f"That didn't work: {e}"
 
 
-TOOL = {
-    "name": "file_controller",
-    "description": "Manages files and folders: list, create, delete, move, copy, rename, read, write, find, disk usage.",
-    "parameters": {
-        "type": "OBJECT",
-        "properties": {
-            "action": {"type": "STRING", "description": "list | create_file | create_folder | delete | move | copy | rename | read | write | find | largest | disk_usage | organize_desktop | info"},
-            "path": {"type": "STRING", "description": "File/folder path or shortcut: desktop, downloads, documents, home"},
-            "destination": {"type": "STRING", "description": "Destination path for move/copy"},
-            "new_name": {"type": "STRING", "description": "New name for rename"},
-            "content": {"type": "STRING", "description": "Content for create_file/write"},
-            "name": {"type": "STRING", "description": "File name to search for"},
-            "extension": {"type": "STRING", "description": "File extension to search (e.g. .pdf)"},
-            "count": {"type": "INTEGER", "description": "Number of results for largest"},
-        },
-        "required": ["action"],
-    },
-    "handler": file_controller,
-}
+TOOL = {**SCHEMAS["file_controller"], "handler": file_controller}

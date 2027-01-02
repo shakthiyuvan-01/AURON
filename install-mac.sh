@@ -1,7 +1,7 @@
 #!/bin/bash
 # Install AURON on a Mac in one step (no admin needed). Paste into Terminal:
 #
-#     curl -fsSL https://raw.githubusercontent.com/shakthiyuvan01-create/AURON/main/install-mac.sh | bash
+#     curl -fsSL https://raw.githubusercontent.com/shakthiyuvan-01/AURON/main/install-mac.sh | bash
 #
 # What it does (safe to run again; it keeps your settings):
 #   1. finds Python 3.11 or 3.12, installing it with Homebrew when that is available
@@ -10,15 +10,12 @@
 #      the browser for web tasks, and the offline Kokoro voice
 #   4. adds AURON to ~/Applications, so it is in Launchpad and Spotlight
 #
-# Prefer a normal app? Download AURON.dmg instead:
-#   https://github.com/shakthiyuvan01-create/AURON/releases/latest/download/AURON.dmg
-#
 # Options (set before the line, e.g.  AURON_DIR=~/Apps/AURON curl ... | bash):
 #   AURON_DIR     where to install (default: ~/AURON)
 #   AURON_BRANCH  which branch to download (default: main)
 set -euo pipefail
 
-REPO="shakthiyuvan01-create/AURON"
+REPO="shakthiyuvan-01/AURON"
 BRANCH="${AURON_BRANCH:-main}"
 TARGET="${AURON_DIR:-$HOME/AURON}"
 # AURON used to be called AURON: keep using an existing ~/AURON install.

@@ -256,7 +256,7 @@ what the person asks. Write complete, working, production-quality code. No
 placeholders, no TODOs, no emojis.
 
 HOW AURON IS BUILT
-- The app root contains actions/ (tools), core/ (engine, UI in core/ui.py, entry
+- The app root contains actions/ (tools), core/ (engine, UI in core/ui/, entry
   core/main.py), agents/.
 - A NEW SKILL is one new file in actions/ingested/<snake_name>.py with a
   module-level TOOL dict. AURON loads it as a tool the model can call, without a
@@ -291,7 +291,7 @@ FIND/REPLACE pairs. Keep edits small and focused. Paths are relative to the app 
 
 
 def _pick_files(request: str, index: str) -> list[str]:
-    prompt = (f"Request: {request}\n\nIRA source files:\n{index}\n\n"
+    prompt = (f"Request: {request}\n\nAURON source files:\n{index}\n\n"
               "Which existing files (at most 4) must be read to make this change? "
               "For a brand-new skill, list only files whose code the new skill should "
               "reuse, or none. Reply with ONLY a JSON array of paths, e.g. "

@@ -13,7 +13,8 @@ Configuration (all optional, read from the ignored .env):
     OLLAMA_FALLBACK_KEEP_ALIVE  How long it stays loaded after a reply where
                        Ollama only stood in for a cloud model (default 2m).
     OLLAMA_TIMEOUT     Seconds to wait for one answer (default 240).
-    OLLAMA_MAX_TOOLS   0 sends every tool; otherwise a fixed core set is used (default 8).
+    OLLAMA_MAX_TOOLS   A list of up to this many tools is sent whole (default 8); a
+                       longer one is cut to a fixed core set. 0 never cuts.
     OLLAMA_CORE_TOOLS  Comma-separated core tools (always sent, same order).
     OLLAMA_EXTRA_TOOLS Request-specific tools added after the core (default 3).
     OLLAMA_AUTOSTART   1 to launch "ollama serve" when it is not running (default 1).
@@ -38,8 +39,12 @@ from pathlib import Path
 
 import requests
 
+from core.lifecycle import is_stopping, stop_process_tree
+
 from .base import Provider
 
+# Not one of AURON's providers any more (see manager.py). evals/run.py uses it to measure the
+# agent team on a free model that always gives the same conditions.
 log = logging.getLogger("providers.ollama")
 
 _BRIEF = ("\nYou are running on the user's own computer. Answer in one or two short "
@@ -80,31 +85,6 @@ def local_model_selected() -> bool:
     return first in ("ollama", "local_gguf")
 
 
-def _stop_process_tree(proc) -> None:
-    """Stop a server AURON launched, with the model runners it started."""
-    if proc is None or proc.poll() is not None:
-        return
-    try:
-        import psutil
-        parent = psutil.Process(proc.pid)
-        children = parent.children(recursive=True)
-    except Exception:
-        children = []
-    for child in children:
-        try:
-            child.terminate()
-        except Exception:
-            pass
-    try:
-        proc.terminate()
-        proc.wait(timeout=5)
-    except Exception:
-        try:
-            proc.kill()
-        except Exception:
-            pass
-
-
 def _words(text: str) -> set[str]:
     return {w for w in _WORD_RE.findall((text or "").lower()) if w not in _STOPWORDS}
 
@@ -113,7 +93,8 @@ class OllamaProvider(Provider):
     name = "ollama"
 
     _start_lock = threading.Lock()
-    _start_attempted = False
+    _next_start = 0.0              # not launched (again) before this time
+    _start_wait = 60.0             # doubles each time, so a broken install is left alone
     _process = None                # the "ollama serve" AURON launched, if any
     _cache_lock = threading.Lock()
     _tags: tuple[float, set[str]] = (0.0, set())
@@ -168,9 +149,17 @@ class OllamaProvider(Provider):
             # loads several GB just because a cloud call failed.
             return False
         with self._start_lock:
-            if OllamaProvider._start_attempted:
+            if is_stopping():
                 return False
-            OllamaProvider._start_attempted = True
+            old = OllamaProvider._process
+            if old is not None and old.poll() is None:
+                return False                  # running, only slow to answer
+            if time.monotonic() < OllamaProvider._next_start:
+                return False
+            OllamaProvider._next_start = time.monotonic() + OllamaProvider._start_wait
+            OllamaProvider._start_wait = min(1800.0, OllamaProvider._start_wait * 2)
+            if old is not None:
+                log.warning("ollama serve ended by itself (code %s); starting it again", old.poll())
             exe = os.getenv("OLLAMA_EXE", "").strip() or shutil.which("ollama")
             if not exe:
                 local = Path(os.getenv("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
@@ -179,19 +168,23 @@ class OllamaProvider(Provider):
                 return False
             try:
                 OllamaProvider._process = subprocess.Popen(
-                    [exe, "serve"],
+                    [exe, "serve"],  # the owner's own Ollama  # nosemgrep: dangerous-subprocess-use-tainted-env-args
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
             except OSError:
                 return False
-            atexit.register(self.shutdown)
+            if old is None:
+                atexit.register(self.shutdown)
+            proc = OllamaProvider._process
             log.info("Started ollama serve (local model selected); it stops when AURON closes")
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
             if self._fetch_tags(timeout=1.0) is not None:
                 return True
+            if proc.poll() is not None:
+                return False                  # it ended at once: nothing to wait for
             time.sleep(0.5)
         return False
 
@@ -206,7 +199,7 @@ class OllamaProvider(Provider):
                           json={"model": self.default_model, "keep_alive": 0}, timeout=3)
         except requests.RequestException:
             pass
-        _stop_process_tree(proc)
+        stop_process_tree(proc)
         OllamaProvider._process = None
 
     def keep_alive(self) -> str:
@@ -265,8 +258,19 @@ class OllamaProvider(Provider):
             body["think"] = False  # voice replies: answer directly, no reasoning dump
         if tools:
             body["tools"] = tools
-        r = requests.post(f"{self.base_url}/api/chat", json=body,
-                          timeout=_env_int("OLLAMA_TIMEOUT", 240))
+        try:
+            r = self._post_chat(body)
+        except requests.ConnectionError:
+            # The server is gone. If it is one AURON launched, bring it back and
+            # ask again, so the user gets the answer instead of an error.
+            if self._fetch_tags() is None and not self._try_autostart():
+                raise
+            r = self._post_chat(body)
+        if r.status_code == 500 and tools and "tool call" in r.text.lower():
+            # The model wrote a tool call that is not valid JSON, and Ollama answers that
+            # with an error. Asked once more, it mostly gets it right.
+            log.info("Asking again after a malformed tool call: %s", r.text[:200])
+            r = self._post_chat(body)
         if r.status_code >= 400:
             raise RuntimeError(f"Ollama {r.status_code}: {r.text[:200]}")
         data = r.json()
@@ -280,6 +284,10 @@ class OllamaProvider(Provider):
             "generate_s": round((data.get("eval_duration") or 0) / 1e9, 1),
         }
         return data.get("message") or {}
+
+    def _post_chat(self, body: dict):
+        return requests.post(f"{self.base_url}/api/chat", json=body,
+                             timeout=_env_int("OLLAMA_TIMEOUT", 240))
 
     def _generate(self, prompt, system, model, max_tokens, temperature) -> str:
         messages = []
@@ -403,8 +411,13 @@ class OllamaProvider(Provider):
         tools that match the request are appended after them. Measured on this
         PC: an unchanged prompt answers in about 4 s instead of 16-27 s.
         """
-        if not tools or _env_int("OLLAMA_MAX_TOOLS", 8) <= 0:
+        most = _env_int("OLLAMA_MAX_TOOLS", 8)
+        if not tools or most <= 0:
             return tools
+        if len(tools) <= most:
+            # Already short, as for a background agent, which needs all of its own
+            # tools: a checker without submit_verdict could never pass anything.
+            return [OllamaProvider._compact(t) for t in tools]
         core_names = [n.strip() for n in os.getenv("OLLAMA_CORE_TOOLS", ",".join(_CORE_TOOLS)).split(",") if n.strip()]
         by_name = {(t.get("function") or {}).get("name"): t for t in tools}
         core = [by_name[n] for n in core_names if n in by_name]

@@ -18,6 +18,7 @@ import re
 import threading
 import time
 
+from core import permissions
 # ── Intent matching ──────────────────────────────────────────────────────────
 
 _CAMERA = r"(?:web\s*cam|webcam|camera|cam)"
@@ -69,7 +70,7 @@ def match(text: str) -> dict | None:
         return {"action": "watch", "detail": False}
     if any(r.search(t) for r in _LOOK_RE):
         return {"action": "look", "detail": detail}
-    if _FOLLOW_UP_RE.match(t) and (time.monotonic() - _last_look) < FOLLOW_UP_WINDOW:
+    if _last_look > 0 and _FOLLOW_UP_RE.match(t) and (time.monotonic() - _last_look) < FOLLOW_UP_WINDOW:
         return {"action": "look", "detail": detail}
     return None
 
@@ -95,6 +96,9 @@ def _friendly(exc: Exception) -> str:
 
 def capture_frame() -> tuple[bytes, str]:
     """One fresh JPEG from the default webcam (or the watcher's live frame while watching)."""
+    off = permissions.off_message(permissions.CAMERA)
+    if off:
+        raise CameraError(off)
     if watcher.running:
         frame = watcher.latest_jpeg()
         if frame:
@@ -186,6 +190,9 @@ class _Watcher:
     def start(self, speak) -> str:
         if self.running:
             return "I'm already watching. Say stop watching when you're done."
+        off = permissions.off_message(permissions.CAMERA)
+        if off:
+            return off
         from actions import screen_processor as sp
         if not sp._CV2:
             return _friendly(RuntimeError("not installed"))
@@ -220,6 +227,9 @@ class _Watcher:
             for _ in range(10):
                 cap.read()
             while not self._stop.is_set() and time.monotonic() - started < self.MAX_SECONDS:
+                if not permissions.allowed(permissions.CAMERA):
+                    speak("The camera was switched off, so I've stopped watching.")
+                    return
                 ok, frame = cap.read()
                 if not ok or frame is None:
                     failures += 1

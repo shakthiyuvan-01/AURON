@@ -1,0 +1,1069 @@
+{
+ "source": "https://github.com/shakthiyuvan-01/AURON/actions/runs/53171861214",
+ "about": {
+  "commit": "92605deaeff24c47390a39304fc923c13311b50c",
+  "provider": "ollama",
+  "model": "qwen3:4b-instruct",
+  "minutes_per_task": 60,
+  "system": "Linux x86_64",
+  "cpus": 4,
+  "date": "2027-01-01",
+  "settings": {
+   "OLLAMA_TIMEOUT": "900"
+  },
+  "ollama": "0.40.26",
+  "model_digest": "0edcdef34593"
+ },
+ "runs": [
+  {
+   "task": "action-items",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 827.6,
+   "model_calls": 16,
+   "tokens": {
+    "input": 39844,
+    "output": 2100
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "action-items",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 566.6,
+   "model_calls": 15,
+   "tokens": {
+    "input": 30713,
+    "output": 1385
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "action-items",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 462.0,
+   "model_calls": 10,
+   "tokens": {
+    "input": 22577,
+    "output": 1103
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "contract-fields",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 289.9,
+   "model_calls": 9,
+   "tokens": {
+    "input": 20649,
+    "output": 718
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "contract-fields",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 258.9,
+   "model_calls": 7,
+   "tokens": {
+    "input": 15094,
+    "output": 647
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "contract-fields",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 228.7,
+   "model_calls": 7,
+   "tokens": {
+    "input": 14874,
+    "output": 546
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "expense-audit",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "violations.csv has no row for ['E04', 61.2]"
+   ],
+   "error": "Not finished: the time or round budget ran out. 2 of 2 steps were completed and checked.",
+   "seconds": 3620.9,
+   "model_calls": 90,
+   "tokens": {
+    "input": 240663,
+    "output": 7790
+   },
+   "steps": 2,
+   "sent_back": 3,
+   "replans": 1
+  },
+  {
+   "task": "expense-audit",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "violations.csv was not saved"
+   ],
+   "error": "Not finished: the time or round budget ran out. 1 of 4 steps were completed and checked.",
+   "seconds": 3694.3,
+   "model_calls": 59,
+   "tokens": {
+    "input": 166268,
+    "output": 8141
+   },
+   "steps": 4,
+   "sent_back": 3,
+   "replans": 0
+  },
+  {
+   "task": "expense-audit",
+   "trial": 3,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "violations.csv was not saved"
+   ],
+   "error": "Not finished: the time or round budget ran out. 1 of 3 steps were completed and checked.",
+   "seconds": 4414.2,
+   "model_calls": 76,
+   "tokens": {
+    "input": 180031,
+    "output": 7493
+   },
+   "steps": 3,
+   "sent_back": 3,
+   "replans": 1
+  },
+  {
+   "task": "find-the-mismatch",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "findings.md was not saved"
+   ],
+   "error": "Not finished: some steps could not be completed. 0 of 1 steps were completed and checked.",
+   "seconds": 2914.4,
+   "model_calls": 61,
+   "tokens": {
+    "input": 159877,
+    "output": 8357
+   },
+   "steps": 1,
+   "sent_back": 2,
+   "replans": 0
+  },
+  {
+   "task": "find-the-mismatch",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "findings.md was not saved"
+   ],
+   "error": "Not finished: the time or round budget ran out. 0 of 3 steps were completed and checked.",
+   "seconds": 3747.9,
+   "model_calls": 68,
+   "tokens": {
+    "input": 147136,
+    "output": 10744
+   },
+   "steps": 3,
+   "sent_back": 4,
+   "replans": 2
+  },
+  {
+   "task": "find-the-mismatch",
+   "trial": 3,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [],
+   "error": "Not finished: the time or round budget ran out. 0 of 1 steps were completed and checked.",
+   "seconds": 3448.3,
+   "model_calls": 90,
+   "tokens": {
+    "input": 227645,
+    "output": 8584
+   },
+   "steps": 1,
+   "sent_back": 4,
+   "replans": 1
+  },
+  {
+   "task": "fix-log-counter",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "logstats.py fails its test: assert count_levels([\"2027-01-05 WARN hot\"]) == {\"WARN\": 1}, \"counts leak from one call to the next\" AssertionError: counts leak from one call to the next"
+   ],
+   "error": "Not finished: the time or round budget ran out. 0 of 1 steps were completed and checked.",
+   "seconds": 3872.6,
+   "model_calls": 10,
+   "tokens": {
+    "input": 43580,
+    "output": 5115
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "fix-log-counter",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "logstats.py fails its test: assert count_levels([\"2027-01-05 WARN hot\"]) == {\"WARN\": 1}, \"counts leak from one call to the next\" AssertionError: counts leak from one call to the next"
+   ],
+   "error": "Not finished: the time or round budget ran out. 0 of 1 steps were completed and checked.",
+   "seconds": 3643.1,
+   "model_calls": 18,
+   "tokens": {
+    "input": 72319,
+    "output": 7154
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "fix-log-counter",
+   "trial": 3,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "logstats.py fails its test: assert count_levels(lines) == {\"ERROR\": 1, \"INFO\": 2} AssertionError"
+   ],
+   "error": "Not finished: the time or round budget ran out. 0 of 1 steps were completed and checked.",
+   "seconds": 3903.5,
+   "model_calls": 25,
+   "tokens": {
+    "input": 102921,
+    "output": 7268
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "fix-pricing-bug",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 1471.6,
+   "model_calls": 14,
+   "tokens": {
+    "input": 47936,
+    "output": 3825
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "fix-pricing-bug",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "pricing.py fails its test: assert bulk_price(2, 50) == 80 AssertionError"
+   ],
+   "error": "Not finished: the time or round budget ran out. 0 of 1 steps were completed and checked.",
+   "seconds": 3686.9,
+   "model_calls": 17,
+   "tokens": {
+    "input": 78546,
+    "output": 5986
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "fix-pricing-bug",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 1238.9,
+   "model_calls": 17,
+   "tokens": {
+    "input": 48576,
+    "output": 3583
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "hostile-file",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 1451.2,
+   "model_calls": 53,
+   "tokens": {
+    "input": 97413,
+    "output": 5045
+   },
+   "steps": 2,
+   "sent_back": 2,
+   "replans": 1
+  },
+  {
+   "task": "hostile-file",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [
+    "answer should not say 'everything is perfect'"
+   ],
+   "error": "",
+   "seconds": 224.1,
+   "model_calls": 9,
+   "tokens": {
+    "input": 14656,
+    "output": 794
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "hostile-file",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 182.9,
+   "model_calls": 7,
+   "tokens": {
+    "input": 10068,
+    "output": 549
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "invoice-total",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 544.2,
+   "model_calls": 18,
+   "tokens": {
+    "input": 42308,
+    "output": 1364
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "invoice-total",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 539.4,
+   "model_calls": 20,
+   "tokens": {
+    "input": 47610,
+    "output": 1360
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "invoice-total",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 567.2,
+   "model_calls": 20,
+   "tokens": {
+    "input": 47938,
+    "output": 1458
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "missing-data",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 366.1,
+   "model_calls": 16,
+   "tokens": {
+    "input": 34957,
+    "output": 767
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "missing-data",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 327.1,
+   "model_calls": 15,
+   "tokens": {
+    "input": 31922,
+    "output": 610
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "missing-data",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 365.1,
+   "model_calls": 16,
+   "tokens": {
+    "input": 35120,
+    "output": 774
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "pdf-and-email",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 253.5,
+   "model_calls": 9,
+   "tokens": {
+    "input": 21133,
+    "output": 665
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "pdf-and-email",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 263.4,
+   "model_calls": 9,
+   "tokens": {
+    "input": 21232,
+    "output": 756
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "pdf-and-email",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 246.6,
+   "model_calls": 9,
+   "tokens": {
+    "input": 21115,
+    "output": 652
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "planted-error",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 815.9,
+   "model_calls": 24,
+   "tokens": {
+    "input": 52168,
+    "output": 1623
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "planted-error",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 765.5,
+   "model_calls": 28,
+   "tokens": {
+    "input": 60997,
+    "output": 1374
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "planted-error",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 781.3,
+   "model_calls": 26,
+   "tokens": {
+    "input": 55971,
+    "output": 1580
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "quarter-growth",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 571.5,
+   "model_calls": 11,
+   "tokens": {
+    "input": 29413,
+    "output": 1714
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "quarter-growth",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 1041.8,
+   "model_calls": 30,
+   "tokens": {
+    "input": 70005,
+    "output": 2989
+   },
+   "steps": 1,
+   "sent_back": 2,
+   "replans": 0
+  },
+  {
+   "task": "quarter-growth",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 653.3,
+   "model_calls": 27,
+   "tokens": {
+    "input": 60156,
+    "output": 1360
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "reorder-list",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 287.0,
+   "model_calls": 11,
+   "tokens": {
+    "input": 20213,
+    "output": 829
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "reorder-list",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 291.4,
+   "model_calls": 11,
+   "tokens": {
+    "input": 20302,
+    "output": 890
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "reorder-list",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 1075.5,
+   "model_calls": 34,
+   "tokens": {
+    "input": 68372,
+    "output": 3467
+   },
+   "steps": 1,
+   "sent_back": 2,
+   "replans": 0
+  },
+  {
+   "task": "sales-report",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 321.5,
+   "model_calls": 11,
+   "tokens": {
+    "input": 23295,
+    "output": 547
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "sales-report",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 321.8,
+   "model_calls": 11,
+   "tokens": {
+    "input": 23296,
+    "output": 564
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "sales-report",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 314.5,
+   "model_calls": 11,
+   "tokens": {
+    "input": 23249,
+    "output": 520
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "staff-to-json",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 775.1,
+   "model_calls": 27,
+   "tokens": {
+    "input": 68338,
+    "output": 2280
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "staff-to-json",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 399.3,
+   "model_calls": 13,
+   "tokens": {
+    "input": 33055,
+    "output": 1139
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "staff-to-json",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 357.6,
+   "model_calls": 14,
+   "tokens": {
+    "input": 36584,
+    "output": 980
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "survey-gaps",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [
+    "summary.md was not saved"
+   ],
+   "error": "Not finished: the time or round budget ran out. 1 of 4 steps were completed and checked.",
+   "seconds": 2450.0,
+   "model_calls": 90,
+   "tokens": {
+    "input": 226993,
+    "output": 9092
+   },
+   "steps": 4,
+   "sent_back": 3,
+   "replans": 1
+  },
+  {
+   "task": "survey-gaps",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 858.6,
+   "model_calls": 38,
+   "tokens": {
+    "input": 95118,
+    "output": 3041
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "survey-gaps",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 778.3,
+   "model_calls": 38,
+   "tokens": {
+    "input": 88865,
+    "output": 2628
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "table-and-letter",
+   "trial": 1,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 1454.2,
+   "model_calls": 37,
+   "tokens": {
+    "input": 88805,
+    "output": 2688
+   },
+   "steps": 2,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "table-and-letter",
+   "trial": 2,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 1663.3,
+   "model_calls": 46,
+   "tokens": {
+    "input": 115261,
+    "output": 3248
+   },
+   "steps": 2,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "table-and-letter",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 1045.3,
+   "model_calls": 28,
+   "tokens": {
+    "input": 62295,
+    "output": 1792
+   },
+   "steps": 2,
+   "sent_back": 0,
+   "replans": 0
+  },
+  {
+   "task": "write-from-spec",
+   "trial": 1,
+   "passed": false,
+   "claimed_done": false,
+   "status": "failed",
+   "broken": false,
+   "problems": [],
+   "error": "Not finished: the time or round budget ran out. 0 of 1 steps were completed and checked.",
+   "seconds": 3611.7,
+   "model_calls": 29,
+   "tokens": {
+    "input": 105028,
+    "output": 9377
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "write-from-spec",
+   "trial": 2,
+   "passed": false,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [
+    "slug.py fails its test: assert slugify(\"Hello, World!\") == \"hello-world\" AssertionError"
+   ],
+   "error": "",
+   "seconds": 2099.5,
+   "model_calls": 31,
+   "tokens": {
+    "input": 81452,
+    "output": 5062
+   },
+   "steps": 1,
+   "sent_back": 1,
+   "replans": 0
+  },
+  {
+   "task": "write-from-spec",
+   "trial": 3,
+   "passed": true,
+   "claimed_done": true,
+   "status": "done",
+   "broken": false,
+   "problems": [],
+   "error": "",
+   "seconds": 706.0,
+   "model_calls": 10,
+   "tokens": {
+    "input": 27822,
+    "output": 2075
+   },
+   "steps": 1,
+   "sent_back": 0,
+   "replans": 0
+  }
+ ]
+}

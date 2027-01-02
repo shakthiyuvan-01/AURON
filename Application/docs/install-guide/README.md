@@ -1,5 +1,8 @@
 # AURON install guide (static website)
 
+> **This is the installation guide, not AURON itself.** AURON runs on the user's Windows PC. Publishing this page
+> does not put the AI in the cloud.
+
 `index.html` is a single self-contained page: no build step, no external files.
 
 ## Publish it on Render
@@ -10,7 +13,7 @@
    - **Root Directory:** `Application/docs/install-guide`
    - **Build Command:** leave empty (or `echo done`)
    - **Publish Directory:** `.`
-4. Create the site. Render gives you a `*.onrender.com` link to send to friends.
+4. Create the site. Render gives you a `*.onrender.com` link to the guide that you can send to friends.
 
 Before sharing, replace "the download link the AURON owner shared" in step 2 of the page
 with your real download link, and make sure that download does not include

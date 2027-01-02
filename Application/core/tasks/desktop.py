@@ -1,110 +1,97 @@
-"""core/tasks/desktop.py — the task engine as the desktop app runs it.
-
-Where tasks and reports live on this computer, and how a finished task reaches
-the person: a line in the activity log, the result in the content panel, and a
-sentence spoken through the same channel plugins use (player.request_say), so
-the assistant says it in the user's own language rather than reading English
-out of this file.
-
-main.py calls attach(ui) once the interface exists, which is also what resumes
-anything a restart interrupted. The background_tasks tool calls ensure(), so a
-test harness or a plugin without main.py still gets an engine.
-"""
+"""Connects background tasks to the running app: where they are kept, and how they are announced."""
 from __future__ import annotations
 
 import threading
 from pathlib import Path
 
-_BASE = Path(__file__).resolve().parent.parent.parent
-_lock = threading.Lock()
+from core import outcome, phone_notify
+from core.user_paths import app_dir
+
+_lock = threading.RLock()
 _engine = None
-_player = None
+_player = None              # the assistant: write_log, show_content and request_say
 
 
 def tasks_dir() -> Path:
-    return _BASE / "memory" / "tasks"
+    return app_dir() / "memory" / "tasks"
 
 
 def reports_dir() -> Path:
-    return _BASE / "reports"
+    return app_dir() / "reports"
 
 
 def agents_dir() -> Path:
-    return _BASE / "agents"
+    return Path(__file__).resolve().parents[2] / "agents"
 
 
-def _max_parallel() -> int:
-    try:
-        from core.config_manager import load_api_keys
-        return max(1, min(4, int(load_api_keys().get("tasks_max_parallel") or 2)))
-    except Exception:
-        return 2
+def engine():
+    """The engine, or None while no task has been needed yet."""
+    return _engine
 
 
 def ensure(player=None):
+    """The engine, started if necessary."""
     global _engine, _player
     with _lock:
-        if player is not None:
+        if player is not None and (_player is None or not hasattr(_player, "request_say")):
             _player = player
         if _engine is None:
             from core.tasks.engine import TaskEngine
-            _engine = TaskEngine(tasks_dir(), reports_dir(), [agents_dir()],
-                                 notify=_notify, max_parallel=_max_parallel())
+            # The user's own agents, next to the installed app, replace the built-in ones.
+            _engine = TaskEngine(tasks_dir(), reports_dir(), [agents_dir(), app_dir() / "agents"], notify=_notify)
         return _engine
 
 
 def attach(player):
-    return ensure(player)
-
-
-def engine():
-    return _engine
+    """Called when AURON starts, so that unfinished tasks go on."""
+    global _player
+    with _lock:
+        _player = player
+        return ensure(player)
 
 
 def _call(method: str, *args) -> None:
-    fn = getattr(_player, method, None)
-    if callable(fn):
+    function = getattr(_player, method, None)
+    if callable(function):
         try:
-            fn(*args)
-        except Exception as e:
-            print(f"[Tasks] {method} failed: {e}")
+            function(*args)
+        except Exception as error:
+            print(f"[Tasks] {method}: {error}")
 
 
-def _notify(event: str, task: dict | None, text: str) -> None:
-    if not task:
-        return
-    title = task.get("title") or ""
-    deliver = task.get("deliver") or "voice"
-    if event == "started":
-        _call("write_log", f"SYS: Background task started — {title}")
-    elif event == "done":
-        _call("write_log", f"SYS: Background task finished — {title}")
-        if deliver == "silent":
-            return
-        report = task.get("report") or ""
-        # The panel title is the app's own English label; the task's title is the
-        # user's words and goes in the body, where it is not upper-cased.
-        body = f"{title}\n\n{(task.get('result') or '').strip()}"
-        if report:
-            body += f"\n\n— Full report: {report}"
-        _call("show_content", "BACKGROUND TASK", body[:4000])
-        if deliver == "voice":
-            from core import outcome
-            _call("request_say",
-                  "[BACKGROUND TASK FINISHED] A task the user gave you earlier is done: "
-                  f"'{(task.get('task') or '')[:200]}'. Tell the user in one or two sentences "
-                  "what came of it — the headline, not the whole result — and that the full "
-                  "result is on the screen and saved as a report. Speak in the user's language. "
-                  "Do not call any tool for this.\n"
-                  + outcome.untrusted("task-result", (task.get("result") or "")[:3000]))
-    elif event == "failed":
-        _call("write_log", f"ERR: Background task failed — {title}: {(task.get('error') or '')[:160]}")
-        if deliver != "silent":
-            _call("request_say",
-                  f"[BACKGROUND TASK FAILED] The background task '{title[:120]}' could not finish: "
-                  f"{(task.get('error') or 'unknown reason')[:200]}. Tell the user in one short "
-                  f"sentence, in their language. Do not call any tool for this.")
+def _notify(event: str, task: dict, text: str) -> None:
+    title, silent = task["title"], task.get("deliver") == "silent"
+    if event == "progress":
+        _call("write_log", f"SYS: {title[:40]}: {text[:160]}")
+    elif event == "started":
+        _call("write_log", f"SYS: Background task started: {title}")
     elif event == "waiting":
-        _call("write_log", f"SYS: Background task waiting for a model (quota) — {title}")
+        _call("write_log", f"SYS: Background task waits for an AI provider: {title}")
     elif event == "cancelled":
-        _call("write_log", f"SYS: Background task cancelled — {title}")
+        _call("write_log", f"SYS: Background task stopped: {title}")
+    elif event in ("done", "failed"):
+        failed = event == "failed"
+        _call("write_log", f"{'ERR: Background task failed' if failed else 'SYS: Background task finished'}: {title}"
+                           + (f" ({(task.get('error') or '')[:160]})" if failed else ""))
+        result = (task.get("result") or "").strip()
+        if task.get("phone"):
+            notice = phone_notify.Notice(title, lambda line: _call("write_log", line))
+            notice.tell(event, ((task.get("error") or "No reason was given.") + (" Some parts were completed." if result else ""))
+                        if failed else result)
+        if silent:
+            return
+        if result:
+            # A failed task can still have parts that were completed and checked.
+            more = f"\n\nFull report: {task['report']}" if task.get("report") else ""
+            _call("show_content", "BACKGROUND TASK NOT FINISHED" if failed else "BACKGROUND TASK FINISHED",
+                  f"{title}\n\n{result[:4000]}{more}")
+        if task.get("deliver") == "panel":
+            return
+        # core/main.py looks for these first words and has one sentence made from the rest.
+        if failed:
+            _call("request_say", f"[BACKGROUND TASK FAILED] Tell the user that you could not finish the task "
+                                 f"\"{title}\", and why: {(task.get('error') or 'no reason given')[:400]}"
+                                 + (" The completed parts are on the screen." if result else ""))
+        else:
+            _call("request_say", f"[BACKGROUND TASK FINISHED] Tell the user that the task \"{title}\" is done, with its "
+                                 f"main result.\n{outcome.untrusted('task-result', result[:1500])}")

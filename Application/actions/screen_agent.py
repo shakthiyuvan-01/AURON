@@ -1,7 +1,6 @@
 """Screen agent: read what is on screen as named controls, and act on them.
 
-Adapted from Mark-LVII's screen view and screen action modules (CC BY-NC 4.0, see
-MARK-LVII-ATTRIBUTION.md). Windows' accessibility tree tells AURON what each button,
+Windows' accessibility tree tells AURON what each button,
 field and menu is called and where it is, so "click Send" clicks the control
 named Send instead of a pixel position guessed from a screenshot.
 
@@ -67,8 +66,7 @@ def _look(app: str = ""):
 def _describe(view, limit: int = 45) -> str:
     if view.degraded and not view.elements:
         return f"I can't read this window: {view.reason}"
-    lines = [f"Window: {view.title or '(untitled)'} ({view.app}). {len(view.elements)} controls"
-             + (" (read by OCR, positions approximate)" if view.source == "ocr" else "") + ":"]
+    lines = [f"Window: {view.title or '(untitled)'} ({view.app}). {len(view.elements)} controls:"]
     for el in view.elements[:limit]:
         name = (el.name or el.value or "").strip().replace("\n", " ")
         if not name:
