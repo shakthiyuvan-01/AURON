@@ -238,3 +238,31 @@ def test_hand_control_ends_when_the_camera_is_switched_off(monkeypatch):
         service._thread.join(5)
         assert not service.is_running and "the camera is switched off" in service.error
     assert opened == [1] and released == [1]
+
+
+def test_a_task_on_screen_needs_the_screen_and_for_some_steps_files(monkeypatch):
+    from core import mouse_control, task_agent
+    monkeypatch.setattr(mouse_control, "is_enabled", lambda: True)
+    looked = []
+
+    def decide(_prompt, _image):
+        looked.append(1)
+        if len(looked) == 2:
+            off(p.SCREEN)
+        return '{"action":"find_file","name":"secret.txt"}'
+    monkeypatch.setattr(task_agent, "_find_file", forbidden)
+    off(p.FILES)
+    result = task_agent.TaskAgent("find it", observe=task_agent.Observation, decide=decide, act=NS(), settle=None,
+                                  pause=0, watch_esc=False).run()
+    assert "your files is switched off" in result.log[0]
+    assert result.status == "failed" and "the screen is switched off" in result.message and len(looked) == 2
+    assert "the screen is switched off" in task_agent.start("find it")
+
+
+def test_opening_a_project_by_a_short_command_needs_files(monkeypatch, private_files):
+    import assistant_kit
+    from core import main
+    live = assistant_kit.make(monkeypatch, private_files)
+    monkeypatch.setattr(main, "review_project", forbidden)
+    off(p.FILES)
+    assert "your files is switched off" in asyncio.run(live._dispatch_open_command("open project shop"))

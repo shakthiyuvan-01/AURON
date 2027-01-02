@@ -496,6 +496,9 @@ class JarvisLive(Speech, Listening, Chat, Background):
             ).strip()
             if not project:
                 return "Please say the project folder name or its full path."
+            from core import permissions
+            if not permissions.allowed(permissions.FILES):
+                return permissions.off_message(permissions.FILES)
             loop = asyncio.get_running_loop()
             report = await loop.run_in_executor(
                 None, lambda: review_project(

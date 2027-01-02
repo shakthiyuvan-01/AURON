@@ -42,6 +42,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from core import permissions
+
 MAX_STEPS = 60
 MAX_BATCH = 6
 TIME_BUDGET_S = 6 * 60
@@ -484,6 +486,9 @@ class TaskAgent:
             raise TaskStopped("stopped")
         if not mouse_control.is_enabled():
             raise TaskStopped("off")
+        blind = permissions.off_message(permissions.SCREEN)
+        if blind:
+            raise TaskStopped(blind)
 
     def _sleep(self, seconds: float) -> None:
         end = time.monotonic() + seconds
@@ -557,6 +562,8 @@ class TaskAgent:
     # -- one action --
     def execute(self, action: dict, obs: Observation) -> str:
         kind = str(action.get("action", "")).lower()
+        if kind in ("create_folder", "find_file", "paste_file"):
+            permissions.require(permissions.FILES)
         if kind in ("launch", "open_url"):
             before = self._windows()
             if kind == "launch":
@@ -793,6 +800,8 @@ class TaskAgent:
         except TaskStopped as stop:
             if str(stop) == "off":
                 return TaskResult("off", "Stopped: computer control was switched off.", steps, self.history)
+            if str(stop) != "stopped":
+                return TaskResult("failed", f"I had to stop. {stop}", steps, self.history)
             return TaskResult("stopped", "Task stopped.", steps, self.history)
         except Exception as exc:
             if type(exc).__name__ == "FailSafeException":
@@ -899,6 +908,8 @@ def start(task: str, *, log: Callable[[str], None] = print,
     from core import mouse_control
     if not mouse_control.is_enabled():
         return mouse_control.OFF_MESSAGE
+    if not permissions.allowed(permissions.SCREEN):
+        return permissions.off_message(permissions.SCREEN)
     if is_running():
         return "I'm already doing a task. Say \"stop the task\" or press Esc to stop it first."
 
