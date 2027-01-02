@@ -135,6 +135,7 @@ class SettingsOverlay(
                             ("volume-2", "Audio"),
                             ("smartphone", "Remote"),
                             ("bell", "Notifications"),
+                            ("eye", "Permissions"),
                             ("lock", "Security"),
                             ("users", "Social"),
                             ("message", "WhatsApp"),
@@ -165,6 +166,7 @@ class SettingsOverlay(
         self._build_audio_page()
         self._build_remote_page()
         self._build_notifications_page()
+        self._build_permissions_page()
         self._build_security_page()
         self._build_social_page()
         self._build_whatsapp_page()

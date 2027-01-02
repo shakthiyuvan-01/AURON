@@ -89,6 +89,14 @@ class Saving:
             out["hearing"] = self._hearing.currentData()
         return out
 
+    def _save_permissions(self) -> list[str]:
+        from core import permissions
+        try:
+            permissions.switch({name: choice.currentData() for name, choice in self._permissions.items()})
+        except OSError as e:
+            return [f"Permissions were not saved: {e}"]
+        return []
+
     def _save(self):
         from core.settings_store import save_providers, save_profile, save_ui_prefs
 
@@ -135,6 +143,7 @@ class Saving:
                 push_to_talk.configure(audio["push_to_talk"])
 
         errs = r1["errors"] + r2["errors"] + r3["errors"] + r4["errors"]
+        errs = self._save_permissions() + errs
         if errs:
             self._status.setText("  ".join(errs)[:56])
             self._status.setStyleSheet(f"color: {C.ERROR}; background: transparent;")

@@ -27,6 +27,15 @@ def _no_background_readings():
 
 
 @pytest.fixture(autouse=True)
+def _private_permissions(tmp_path_factory, monkeypatch):
+    """What the user switched off on this computer doesn't change a test, and a test doesn't change it."""
+    from core import permissions
+    path = tmp_path_factory.mktemp("permissions") / "permissions.json"
+    monkeypatch.setattr(permissions, "path", lambda: path)
+    monkeypatch.setattr(permissions, "_off", None)
+
+
+@pytest.fixture(autouse=True)
 def _private_looks(tmp_path_factory, monkeypatch):
     """What a test makes AURON see is not saved on this computer."""
     from core.memory import recent_looks

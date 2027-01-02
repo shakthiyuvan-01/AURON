@@ -333,3 +333,23 @@ def test_code_without_vs_code_is_still_saved(live, monkeypatch):
     assert "could not be opened" in note["message"] and note["paths"][0].exists()
     assert live._save_and_show_code("no code") is None
 
+
+
+def test_a_switched_off_view_is_not_taken_and_the_ai_knows_why(live, monkeypatch, tmp_path):
+    from actions import screen_processor
+    from core import permissions, screen_sight, vision
+    picture = tmp_path / "me.png"
+    picture.write_bytes(b"png")
+    for module, name in ((screen_sight, "look"), (screen_processor, "_capture_camera"), (vision, "describe")):
+        monkeypatch.setattr(module, name, lambda *a, **k: pytest.fail("it looked"))
+    told = []
+
+    async def answer(messages):
+        told.append(messages[-2]["content"])
+        return "It's switched off."
+    live._chat_with_provider_chain = answer
+    permissions.switch({kind.name: False for kind in permissions.KINDS})
+    for text, what in (("read my screen", "the screen"), ("look at the camera", "the camera"),
+                       (f"what is in {picture}", "your files")):
+        asyncio.run(live._process_text_chat(text))
+        assert f"Access to {what} is switched off" in told.pop()

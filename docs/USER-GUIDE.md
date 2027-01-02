@@ -476,6 +476,12 @@ AURON can reach Gmail, Google Calendar, Drive, Docs, Sheets, GitHub and other ap
 - A copy of AURON's folder, for example in a backup or a ZIP you share, does not give your keys away. It also means you must enter your keys again after moving AURON to another computer.
 - This does not stop malware that already runs under your own account, because it can ask Windows or macOS for the same key.
 
+**What AURON may use.** **Settings → Permissions** switches off the screen, the camera, the microphone, your files or your messages, one by one. It works as soon as you save, also for background tasks, and stays that way after an update. Ask for something that needs it, and AURON tells you it is off.
+
+- With the microphone off, AURON doesn't hear its name. Type instead, or switch it on again.
+- Files off also stops commands, documents and generated projects. AURON can still click in an open app while **Computer control** is on.
+- The start-up lock can still use the camera, and a Telegram, Discord or Slack bot of your own still takes your requests.
+
 **Start-up lock.** **Settings → Security** locks AURON with a password, or with your face and the password as a backup. It is off by default. While locked, AURON doesn't listen, answer or accept your phone. A photo of you may fool the camera, so use Password if that matters. The lock keeps other people at your computer out of AURON. It does not protect your files from someone who can already use your Windows or Mac account. Forgot the password? Close AURON and delete `password.json` in `%APPDATA%\AURON\face_lock` (Mac: `~/Library/Application Support/AURON/face_lock`), which turns the lock off.
 
 **Phone remote.** Nothing listens on the network until you pair a phone. After that, AURON uses one port (8000 to 8010), answers only devices with a private network address, and on Windows the firewall rule lets in only devices on the same network. Everything travels over HTTPS. Anyone on your Wi-Fi can open the sign-in page, but needs the one-time key to get further, so avoid pairing on public Wi-Fi.

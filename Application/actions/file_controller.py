@@ -15,6 +15,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from core import permissions
 from core.undo import push_undo
 from core.tool_schemas import SCHEMAS
 
@@ -115,6 +116,9 @@ def _inside_home(target: Path) -> Path:
     roots = {home} | {p.resolve() for p in map(_known_folder, _KNOWN_FOLDERS) if p}
     if not any(full == r or full.is_relative_to(r) for r in roots):
         raise FileError(f"I only work with files in your user folders, not {full}.")
+    switches = permissions.path().resolve()
+    if full.parent == switches.parent and full.name.startswith(switches.name):
+        raise FileError("Only you can change that file, in Settings > Permissions.")
     return full
 
 

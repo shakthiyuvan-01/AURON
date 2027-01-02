@@ -21,6 +21,7 @@ from typing import Callable
 
 import numpy as np
 
+from core import permissions
 from core.user_paths import app_dir
 
 RATE = 16_000
@@ -163,6 +164,7 @@ class MeetingAssistant:
         with mss.mss() as grabber:
             while not stop.wait(self._interval):
                 try:
+                    permissions.require(permissions.SCREEN)
                     shot = grabber.grab(grabber.monitors[1])
                     picture = Image.frombytes("RGB", shot.size, shot.rgb)
                     small = np.asarray(picture.convert("L").resize((64, 36)), dtype=np.float32)
@@ -194,11 +196,12 @@ class MeetingAssistant:
                 heard.append(frames.copy())
 
         try:
+            permissions.require(permissions.MICROPHONE)
             with in_use(), sd.InputStream(device=source["device"], channels=source["channels"], dtype="int16",
                                           samplerate=source["samplerate"], callback=collect):
                 ended = False
                 while not ended:
-                    ended = stop.wait(CHUNK_S)
+                    ended = self._wait_while_allowed(stop)
                     with guard:
                         chunk = np.concatenate(heard) if heard else np.zeros((0, 1), np.int16)
                         heard.clear()
@@ -207,6 +210,16 @@ class MeetingAssistant:
                         self._write_down(speech)
         except Exception as error:
             self._report("the call", error)
+
+    @staticmethod
+    def _wait_while_allowed(stop: threading.Event) -> bool:
+        """One piece of sound long. True when the meeting is over; raises when the microphone is switched off."""
+        end = time.monotonic() + CHUNK_S
+        while (left := end - time.monotonic()) > 0:
+            if stop.wait(min(left, 1.0)):
+                return True
+            permissions.require(permissions.MICROPHONE)
+        return False
 
     def _write_down(self, speech: np.ndarray) -> None:
         try:

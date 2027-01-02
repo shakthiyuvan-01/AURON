@@ -12,6 +12,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+from core import permissions
 from core.screen_controls import missing_packages, read_mac, read_windows  # noqa: F401
 from core.screen_windows import (  # noqa: F401
     all_windows, capture, foreground_pid, front_window, is_own_pid, monitor_rect, open_menus,
@@ -154,6 +155,9 @@ def _read_in_time(read, seconds: float) -> list[dict]:
 def look(*, budget_s: float = 2.0) -> View:
     """The front window and its controls, read for at most about ``budget_s`` seconds."""
     view = View()
+    view.reason = permissions.off_message(permissions.SCREEN)
+    if view.reason:
+        return view
     try:
         view.windows = all_windows()
         front = front_window()

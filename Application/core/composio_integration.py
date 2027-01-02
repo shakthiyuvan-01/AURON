@@ -27,6 +27,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from core import permissions
 
 _DEFAULT_USER_ID = "auron-local-user"
 _ACCOUNTS_TTL_SECONDS = 60.0
@@ -218,6 +219,7 @@ def _resolve_tool(client, slug: str) -> tuple[str, str]:
 
 
 def _execute(client, slug: str, arguments: dict, version: str | None = None) -> str:
+    permissions.require(permissions.MESSAGES)
     toolkit, known_version = _resolve_tool(client, slug)
     if not _toolkit_allowed(toolkit):
         return f"'{toolkit}' is not enabled for AURON. Check COMPOSIO_TOOLKITS in .env."

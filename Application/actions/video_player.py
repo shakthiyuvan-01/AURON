@@ -15,6 +15,7 @@ import re
 import threading
 from pathlib import Path
 
+from core import permissions
 _YOUTUBE = re.compile(r"(?:youtube\.com/|youtu\.be/)", re.IGNORECASE)
 _MEDIA_EXT = {".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v", ".wmv", ".flv", ".mpg", ".mpeg",
               ".mp3", ".m4a", ".wav", ".ogg", ".flac"}
@@ -41,9 +42,12 @@ def _still_current(request: int) -> bool:
 def _as_local_file(text: str) -> Path | None:
     candidate = Path(os.path.expandvars(os.path.expanduser(text.strip().strip('"\''))))
     try:
-        return candidate if candidate.is_file() else None
+        if not candidate.is_file():
+            return None
     except OSError:
         return None
+    permissions.require(permissions.FILES)
+    return candidate
 
 
 def _seconds(value) -> float | None:

@@ -9,6 +9,7 @@ When AURON is minimized:
 """
 
 import io
+from core import permissions
 
 try:
     import mss
@@ -128,6 +129,7 @@ class FloatingCaptureButton(QWidget):
         if not _MSS:
             return None, None
         try:
+            permissions.require(permissions.SCREEN)
             with mss.mss() as sct:
                 monitor = sct.monitors[1]  # primary monitor
                 shot = sct.grab(monitor)

@@ -46,7 +46,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from core import outcome
+from core import outcome, permissions
 
 READ, WORKSPACE, ACT = "read", "workspace", "act"
 RISKS = (READ, WORKSPACE, ACT)
@@ -248,7 +248,11 @@ class ToolRegistry:
             except ValueError as e:              # InvalidArguments is one
                 result = ToolResult(outcome.failed(name, str(e)), "invalid", error=e)
             else:
-                if spec.risk == ACT and not self._approved(spec, clean):
+                off = permissions.refusal(name, clean)
+                if off:
+                    result = ToolResult(outcome.failed(
+                        name, off + " Tell the user. Do not try to get at it another way"), "refused")
+                elif spec.risk == ACT and not self._approved(spec, clean):
                     result = ToolResult(
                         outcome.failed(name, "this needs the user's approval, and was not given it"), "refused")
                 else:

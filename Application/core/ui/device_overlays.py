@@ -81,6 +81,12 @@ class HandControlOverlay(GlassDialog):
 
     def _load_stage(self):
         from PyQt6.QtCore import QUrl
+        from core import permissions
+        off = permissions.off_message(permissions.CAMERA)
+        if off:
+            self._status.setText(off)
+            self._status.setStyleSheet(f"color: {C.ERROR}; background: transparent;")
+            return
         if not self._bridge.write_config(self._user):
             self._status.setText("barehands not found at D:/barehands")
             self._status.setStyleSheet(f"color: {C.ERROR}; background: transparent;")

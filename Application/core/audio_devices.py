@@ -38,7 +38,7 @@ from typing import Callable, Optional
 import numpy as np
 import sounddevice as sd
 
-from core import mac_support
+from core import mac_support, permissions
 
 
 # Device names that are OS meta-devices, never a real headset.
@@ -404,6 +404,7 @@ class MicStream:
         return self._using_wasapi
 
     def start(self) -> None:
+        permissions.require(permissions.MICROPHONE)
         self._last_frame = time.monotonic()
         # Try PortAudio first.
         try:

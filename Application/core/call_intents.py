@@ -35,6 +35,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from core import permissions
 CONTACTS_PATH = Path(__file__).resolve().parent / "persona" / "contacts.json"
 PHONE_LINK_APP = r"shell:AppsFolder\Microsoft.YourPhone_8wekyb3d8bbwe!App"
 
@@ -311,6 +312,9 @@ def handle(command: dict, *, log: Callable[[str], None] = print,
     global _last_app
     if command.get("action") == "hangup":
         return _hang_up(steps)
+    off = permissions.off_message(permissions.MESSAGES)
+    if off:
+        return off
     app, video = command.get("app", "phone"), bool(command.get("video"))
     if app == "whatsapp" or video:          # Phone Link has no video calls
         from core.whatsapp import calls

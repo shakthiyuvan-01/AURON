@@ -24,6 +24,7 @@ import sys
 import time
 from pathlib import Path
 
+from core import permissions
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _TYPE_DIRECTLY_MAX = 40          # longer text is pasted
 _MAX_WAIT = 30.0
@@ -163,6 +164,7 @@ def focus_window(title: str) -> str:
 
 def screenshot(path: str | None = None) -> str:
     from actions.file_controller import folder, resolve
+    permissions.require(permissions.SCREEN)
     image = _keys().screenshot()
     target = resolve(path) if path else folder("pictures") / f"Screenshot {time.strftime('%Y-%m-%d %H.%M.%S')}.png"
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -181,6 +183,7 @@ def find_on_screen(description: str) -> tuple[int, int] | None:
     from google import genai
     from google.genai import types
 
+    permissions.require(permissions.SCREEN)
     shot = _keys().screenshot()
     width, height = shot.size
     if sys.platform == "darwin":        # a Retina screenshot has two pixels per mouse point
