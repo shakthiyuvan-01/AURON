@@ -61,6 +61,7 @@ SOFTWARE.
 | Component | Notes |
 |---|---|
 | Kokoro-82M (offline voice) | Apache-2.0 |
+| [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) by NVIDIA, [converted to ONNX](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx) by istupakov (speech recognition on the computer, downloaded only if the user asks) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Map data | (c) [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) |
 | Google Gemini, Xkiro, Sandbase, DeepSeek, Ollama, Qwen, Microsoft Edge voices | Services and models of their owners, used under their own terms |
 

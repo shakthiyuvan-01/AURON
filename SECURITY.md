@@ -36,6 +36,7 @@ Release packages are installed by exact version and SHA-256 from [requirements.l
 
 - These are automatic scans and the project's own review. No outside company has audited AURON.
 - Pillow has an open report, CVE-2026-137940, with no fixed version yet. It is in ImageMath, which AURON doesn't use.
+- Your voice goes to Google Gemini to be turned into text. Choose **Settings → Audio → Only this computer** to keep the sound on your PC. The text still goes to the AI that answers.
 - What you ask an online AI is sent to that provider. Use the offline brain to keep it on your PC.
 - A chat takeover sends messages without asking about each one, and pictures of the chat go to Google Gemini. The other person's words are treated as conversation, but a model can be talked into a bad answer, so stay nearby.
 - A phone notification you ask for passes through ntfy.sh, which can read its title and the beginning of the result. Anyone who knows your private ntfy name can read it too, so the name is random and stored encrypted.

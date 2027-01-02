@@ -212,6 +212,7 @@ def _selftest(report_path: str) -> int:
         "mediapipe",
         "kokoro_onnx",   # offline voice (Kokoro on ONNX Runtime)
         "onnxruntime",
+        "onnx_asr",      # speech recognition without the internet
     ]
     lines, failed = [], 0
     for name in modules:

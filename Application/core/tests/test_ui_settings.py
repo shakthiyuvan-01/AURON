@@ -53,6 +53,7 @@ def test_everything_saved_is_there_the_next_time(dialog, app):
     d._fav.setPlainText("tea\n\n  \ncricket")
     d._speech_speed.setCurrentIndex(0)
     d._set_english_only(False)
+    d._select_data(d._hearing, "here")
     d._ig_user.setText("1789")
     applied = []
     d.performance_changed = lambda *a: applied.append(a)
@@ -67,6 +68,7 @@ def test_everything_saved_is_there_the_next_time(dialog, app):
     assert (again._perf_quality.currentData(), again._perf_mode.currentData()) == ("low", "local")
     assert (again._name.text(), again._city.text(), again._lang.currentText()) == ("Asha", "Hyderabad", "Klingon")
     assert again._fav.toPlainText().startswith("tea") and again._speech_speed.currentIndex() == 0
+    assert again._hearing.currentData() == "here"
     assert again._english_only is False and again._ig_user.text() == "1789"
     assert "AQ.main" not in ui.API_FILE.read_text(encoding="utf-8")     # keys are never stored in the open
 
@@ -101,6 +103,23 @@ def test_new_colours_ask_for_a_restart(dialog, monkeypatch):
     assert reopen()._accent_val == "#E040FB"
     dialog._set_accents("#00afff", "#00ff88")
     assert dialog._accent_swatches[1].text() == "#00AFFF"
+
+
+def test_speech_recognition_can_be_downloaded(dialog, monkeypatch):
+    from core import local_hearing
+    from core.kokoro_setup import Progress
+    button, worked = dialog._hearing_download, []
+
+    def download(show):
+        show(Progress("Download failed: no internet") if not worked else Progress("Ready"))
+        return bool(worked)
+    monkeypatch.setattr(local_hearing, "download", download)
+    assert "646 MB" in button.text()
+    button.click()
+    assert button.text() == "Download failed: no internet" and button.isEnabled()      # to try again
+    worked.append(1)
+    button.click()
+    assert "ready on this computer" in button.text() and not button.isEnabled()
 
 
 def test_unknown_saved_choice_is_kept(dialog):

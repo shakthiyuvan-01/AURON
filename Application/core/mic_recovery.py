@@ -27,6 +27,8 @@ _PROBLEMS = {
                 "internet does. You can still type.", 30),
     "quota": ("Voice input is paused: this Gemini key has reached its limit. I'll keep trying. "
               "You can still type.", 60),
+    "model": ("Voice input is off: you chose to have speech recognised only on this computer, and "
+              "that is not downloaded yet. Open Settings > Audio to download it. You can still type.", 5),
     "mic": ("I can't hear the microphone. Check that it is plugged in, and that it is the default "
             f"input in {_SOUND_SETTINGS}. It comes back by itself.", 15),
     "other": ("Voice input stopped and is reconnecting", 60),
@@ -44,14 +46,24 @@ class MicrophoneChanged(MicrophoneLost):
     """The user switched to another microphone: reopen at once, nothing is wrong."""
 
 
+class ListenElsewhere(Exception):
+    """Nothing is wrong: Gemini takes over from this computer, or the other way round."""
+
+
 class ConnectionEnded(ConnectionError):
     """Gemini ended the session without an error."""
+
+
+class HearingNotDownloaded(RuntimeError):
+    """Speech should be recognised on this computer, but the model is not here."""
 
 
 def classify(error: BaseException) -> str:
     """Which entry of _PROBLEMS an error belongs to."""
     if isinstance(error, MicrophoneLost):
         return "mic"
+    if isinstance(error, HearingNotDownloaded):
+        return "model"
     text = f"{type(error).__name__} {error}".lower()
     if isinstance(error, (KeyError, FileNotFoundError)) or any(s in text for s in (
             "api key", "api_key", "missing key", "permission_denied", "unauthenticated", "401", "403")):
@@ -72,6 +84,10 @@ class Recovery:
     def __init__(self) -> None:
         self._failures = 0
         self._told: str | None = "start"     # the problem the user was last told about
+
+    @property
+    def keeps_failing(self) -> bool:
+        return self._failures >= 2
 
     def heard(self) -> bool:
         """Sound is flowing. True when the user should be told so."""

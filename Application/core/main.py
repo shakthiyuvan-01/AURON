@@ -1004,8 +1004,8 @@ class JarvisLive(Speech, Listening, Chat, Background):
             print(f"[PushToTalk] off: {exc}")
 
         # The microphone uses the OS default input and only streams while
-        # unmuted. Gemini's transcription is handed to the existing chat path.
-        keep_running("The microphone", self._run_gemini_microphone, tell)
+        # unmuted. What was said is handed to the existing chat path.
+        keep_running("The microphone", self._run_microphone, tell)
         telemetry.mark_startup("ready")
 
         if self._dashboard:
