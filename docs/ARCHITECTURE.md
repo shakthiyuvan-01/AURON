@@ -10,7 +10,7 @@ AURON is a desktop program on the user's Windows PC. It has no server of its own
 
 ## The path of one request
 
-1. **Listening** (`core/assistant/listening.py`) streams the microphone to Gemini and gets text back. It drops AURON's own voice and, with English-only listening on, speech in other languages. Typed text and the phone remote skip this step.
+1. **Listening** (`core/assistant/listening.py`) streams the microphone to Gemini and gets text back. `core/local_hearing.py` does the same on this computer, without the internet, when the user chose that or while Gemini cannot be reached. It drops AURON's own voice and, with English-only listening on, speech in other languages. Typed text and the phone remote skip this step.
 2. **Short commands** such as "volume up" are recognised by `core/fast_intents.py` and its siblings (`core/*_intents.py`) and run at once, without an AI.
 3. **Chat** (`core/assistant/chat.py`) builds the prompt: who AURON is, rules you taught it, the window in front, and memories that relate to the question.
 4. **The provider chain** asks each AI in `AI_PROVIDER_ORDER` until one answers. A provider that hits a limit is left alone for a while.

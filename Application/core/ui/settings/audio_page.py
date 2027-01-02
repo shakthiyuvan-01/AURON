@@ -1,10 +1,13 @@
 """Part of SettingsOverlay: the Audio page: voice, microphone, speaker and language."""
 from __future__ import annotations
 
+import threading
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
+from core import local_hearing
 from core.ui.drawing import _font
 from core.ui.paths import _OS_LABEL
 from core.ui.theme import C
@@ -23,12 +26,15 @@ class AudioPage:
                    (2.5, "2.5 s — balanced"),
                    (4.0, "4 s — wait longer for Gemini voice")]
 
+    _LISTENERS = [(local_hearing.GEMINI, "Gemini, online"),
+                  (local_hearing.HERE, "Only this computer — your voice is not sent anywhere")]
+
     def _build_audio_page(self):
         scroll, lay = self._page()
         self._stack.addWidget(scroll)
         lay.addLayout(self._page_title(
             "SYSTEM AUDIO",
-            f"AURON uses the {_OS_LABEL} default microphone and speaker. When unmuted, microphone audio and spoken reply text are sent to Gemini.",
+            f"AURON uses the {_OS_LABEL} default microphone and speaker. When unmuted, microphone audio is sent to Gemini, unless you choose this computer below.",
         ))
 
         box, bl = self._make_field("speaker", "SPEAKER", f"{_OS_LABEL} default output — no device selection needed")
@@ -37,6 +43,32 @@ class AudioPage:
 
         box, bl = self._make_field("mic", "MICROPHONE", f"{_OS_LABEL} default input — mute with the microphone button")
         bl.addWidget(QLabel("Automatic"))
+        lay.addWidget(box)
+
+        box, bl = self._make_field(
+            "shield", "WHO RECOGNISES YOUR SPEECH",
+            "Speech recognition on this computer understands English and works without the internet. "
+            "Once downloaded, it also takes over whenever Gemini can't listen. The text of what you "
+            "say still goes to the AI that answers.")
+        self._hearing = self._choice(self._LISTENERS, local_hearing.GEMINI)
+        bl.addWidget(self._hearing)
+        self._hearing_download = QPushButton()
+        self._hearing_download.setFixedHeight(32)
+        self._hearing_download.setFont(_font(10, QFont.Weight.DemiBold))
+        self._hearing_download.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._hearing_download.setStyleSheet(f"""
+            QPushButton {{
+                background: rgba({C.BLUE_RGB}, 0.10); color: {C.PRI};
+                border: 1px solid rgba({C.BLUE_RGB}, 0.22); border-radius: 9px; padding: 0 18px;
+            }}
+            QPushButton:hover {{ border: 1px solid rgba({C.BLUE_RGB}, 0.40); }}
+            QPushButton:disabled {{ color: {C.TEXT_MED}; }}
+        """)
+        self._hearing_download.clicked.connect(self._download_hearing)
+        self._hearingProgress.connect(self._hearing_download.setText)
+        self._hearingDone.connect(self._on_hearing_done)
+        self._on_hearing_done(local_hearing.downloaded())
+        bl.addWidget(self._hearing_download)
         lay.addWidget(box)
 
         from core.settings_store import SPEECH_SPEEDS
@@ -126,6 +158,27 @@ class AudioPage:
         lay.addWidget(box)
 
         lay.addStretch(1)
+
+    def _download_hearing(self):
+        self._hearing_download.setEnabled(False)
+
+        def show(progress):
+            self._hearingProgress.emit(progress.text())
+
+        def work():
+            try:
+                self._hearingDone.emit(local_hearing.download(show))
+            except RuntimeError:      # Settings was closed for good; what arrived is kept
+                pass
+
+        threading.Thread(target=work, daemon=True, name="AURON-HearingDownload").start()
+
+    def _on_hearing_done(self, ok: bool):
+        self._hearing_download.setEnabled(not ok)
+        if ok:
+            self._hearing_download.setText("Downloaded and ready on this computer")
+        elif not self._hearing_download.text():
+            self._hearing_download.setText(f"Download speech recognition ({local_hearing.TOTAL_MB} MB)")
 
     def _on_english_only_click(self):
         self._set_english_only(not self._english_only)

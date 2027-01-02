@@ -85,6 +85,8 @@ class Saving:
             out["english_only_listening"] = self._english_only
         if hasattr(self, '_ptt_key'):
             out["push_to_talk"] = self._ptt_key.currentData() or "off"
+        if hasattr(self, '_hearing'):
+            out["hearing"] = self._hearing.currentData()
         return out
 
     def _save(self):
@@ -212,6 +214,7 @@ class Saving:
                 cfg = _json.loads(cfg_path.read_text(encoding="utf-8"))
                 if hasattr(self, '_english_only_btn'):
                     self._set_english_only(cfg.get("english_only_listening", True))
+                self._select_data(self._hearing, cfg.get("hearing", "gemini"))
                 out_dev = cfg.get("audio_output_device", "")
                 in_dev = cfg.get("audio_input_device", "")
                 if hasattr(self, '_ptt_key'):

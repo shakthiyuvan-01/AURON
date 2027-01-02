@@ -19,7 +19,7 @@ try:
 except (ImportError, OSError):                # no audio library needed for these tests
     sys.modules["sounddevice"] = types.SimpleNamespace(OutputStream=object, InputStream=object)
 
-from core import audio_devices, mic_recovery  # noqa: E402
+from core import audio_devices, local_hearing, mic_recovery  # noqa: E402
 from core.mic_recovery import ConnectionEnded, MicrophoneLost, Recovery, classify  # noqa: E402
 
 
@@ -162,7 +162,7 @@ class MicrophoneLoopTests(unittest.TestCase):
             connect=lambda **_: connect())))
 
         async def go():
-            loop = asyncio.create_task(live._run_gemini_microphone())
+            loop = asyncio.create_task(live._run_microphone())
             try:
                 await asyncio.wait_for(scenario(live), 8)
             finally:
@@ -174,6 +174,7 @@ class MicrophoneLoopTests(unittest.TestCase):
                 mock.patch("core.tts.is_own_echo", return_value=False), \
                 mock.patch.object(audio_devices, "MicStream", FakeMic), \
                 mock.patch.object(audio_devices, "rescan", self.rescan), \
+                mock.patch.object(local_hearing, "MODEL_DIR", Path("not downloaded")), \
                 mock.patch.object(mic_recovery, "_PROBLEMS", self.quick):
             asyncio.run(go())
         return live

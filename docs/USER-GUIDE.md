@@ -380,6 +380,7 @@ Run **`Application\tools\Launch AURON (debug).bat`** and read the error in the b
 - Check that Windows' default speaker and microphone are the ones you want (**Settings → System → Sound**).
 - In AURON, open **Settings → Audio**, then use **Test output** and **Test input**.
 - Press **F4** to unmute AURON if the mic button shows muted.
+- If Gemini often can't listen, or you want your voice to stay on your PC, open **Settings → Audio → Who recognises your speech** and download speech recognition (646 MB, English only, needs about 1.5 GB of free memory while it listens). It then takes over whenever Gemini can't listen. Pick **Only this computer** to never send your voice to Gemini.
 - If the voice is missing but text replies work, run `Runtime\.venv\Scripts\python.exe -m pip install miniaudio edge-tts`.
 </details>
 

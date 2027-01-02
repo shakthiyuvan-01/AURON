@@ -33,7 +33,7 @@
 | **Plans bigger jobs** | A team of agents splits a task into steps, does them, and has a separate checker redo the figures before calling it done. |
 | **Works in the background** | Reminders, routines, and longer research that carries on after a restart and ends in a report with sources. |
 | **Sees when asked** | Answers questions about your screen, a photo or the webcam. |
-| **Keeps answering** | When one AI is busy or out of quota the next one takes over. The built-in Kokoro voice works offline. |
+| **Keeps answering** | When one AI is busy or out of quota the next one takes over. The built-in Kokoro voice works offline, and so does speech recognition once you download it. |
 | **Goes with you** | Pair your phone with a QR code and use AURON from it over HTTPS on your own Wi-Fi. Say "notify me when it's done" and the result reaches your phone anywhere. |
 
 It also has a 3D globe with routes and live data, a 3D design studio you control by voice or hand, and a map of your notes. The [user guide](docs/USER-GUIDE.md#1-what-you-can-ask) lists what you can say.

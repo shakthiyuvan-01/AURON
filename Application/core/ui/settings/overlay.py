@@ -36,6 +36,8 @@ class SettingsOverlay(
     _whatsappChecked = pyqtSignal(bool, str)     # (ok, report) from the check's thread
     _testDone = pyqtSignal(str, bool, str)       # (which, ok, message) from worker threads
     _modelsDone = pyqtSignal(str, list, str)     # (which, models, error)
+    _hearingProgress = pyqtSignal(str)           # the speech recognition download, from its thread
+    _hearingDone = pyqtSignal(bool)
     _historyDone = pyqtSignal(object)            # update_history.load() result
     autostart_check = None      # callable: () -> bool (set by MainWindow)
     autostart_requested = None  # callable: () -> bool

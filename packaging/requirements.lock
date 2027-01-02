@@ -2446,6 +2446,7 @@ numpy==2.4.6 \
     #   kokoro-onnx
     #   matplotlib
     #   mediapipe
+    #   onnx-asr
     #   onnxruntime
     #   opencv-contrib-python
     #   opencv-python
@@ -2454,6 +2455,10 @@ oauthlib==4.0.1 \
     --hash=sha256:3d73febdb6faa00f277c81fb04be7b7586fb96fc3b7f0b9c772dada69a25ede7 \
     --hash=sha256:498a298876e996301950a5b053d12c31628bb7b895db03666430c69ce182eb61
     # via requests-oauthlib
+onnx-asr==0.14.1 \
+    --hash=sha256:4c634b3753cdb5d3571a8023698602e5b635b4a7a1d420c7d45dc06a18cb94d8 \
+    --hash=sha256:cdeae3701c50800f96bff1e6e392977182a83e2d73f18412f800acb3067c2ae3
+    # via -r Application/requirements.txt
 onnxruntime==1.32.0 \
     --hash=sha256:02ea12a28c069ea8510093d95a7f6ff8126bfd9fc5c0d3381c03b80fb2b424ba \
     --hash=sha256:2303372a85299b6757b0e11e1cbf13e410ddf7e10c37f4b37e99d1c90e7daf7c \

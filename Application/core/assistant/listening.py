@@ -1,6 +1,6 @@
 """core/assistant/listening.py — the microphone, transcription and barge-in.
 
-Streams the microphone to Gemini, hands what was said to the chat, and lets the
+Streams the microphone to Gemini, or to the recogniser on this computer, hands what was said to the chat, and lets the
 user interrupt AURON by talking over it.
 """
 from __future__ import annotations
@@ -178,8 +178,25 @@ class Listening:
             or ("unsupported" in message and "model" in message)
         )
 
-    async def _run_gemini_microphone(self) -> None:
-        """Stream the default microphone to Gemini transcription."""
+    def _connect_gemini(self, key: str, model: str, modality: str):
+        """Open a Gemini Live session that transcribes."""
+        # Pinned to v1beta: the Live API is not served on "v1", which
+        # google-genai 3.x uses by default (HTTP 404 on a fresh install).
+        client = genai.Client(api_key=key, http_options=types.HttpOptions(api_version="v1beta"))
+        config = types.LiveConnectConfig(
+            # The transcribe model answers in text; the native-audio
+            # fallbacks only accept AUDIO (their replies are ignored,
+            # AURON only reads the user's transcript).
+            response_modalities=[modality],
+            # No language_codes: the Gemini Developer API only accepts
+            # the empty config, so English-only listening relies on
+            # the transcript filter (_passes_language_gate).
+            input_audio_transcription=self._transcription_config(),
+        )
+        return client.aio.live.connect(model=model, config=config)
+
+    async def _run_microphone(self) -> None:
+        """Turn what the default microphone hears into text, with Gemini or on this computer."""
         from core.audio_devices import MicStream
 
         live_session: dict = {}
@@ -199,10 +216,12 @@ class Listening:
 
         push_to_talk.on_change(on_talk_key)
 
-        from core import audio_devices
-        from core.mic_recovery import (SILENT_HINT, ConnectionEnded, MicrophoneChanged,
-                                       MicrophoneLost, Recovery)
+        from core import audio_devices, local_hearing
+        from core.mic_recovery import (SETTLED_S, SILENT_HINT, ConnectionEnded, ListenElsewhere,
+                                       MicrophoneChanged, MicrophoneLost, Recovery)
         recovery = Recovery()
+        stand_in = local_hearing.StandIn()
+        told_stand_in = False
         silence_told = False
 
         while True:
@@ -289,28 +308,17 @@ class Listening:
             mic_models = self._gemini_mic_models()
             mic_index = getattr(self, "_gemini_mic_model_index", 0) % len(mic_models)
             mic_model, mic_modality = mic_models[mic_index]
+            only_here = local_hearing.only_here()
+            here = only_here or bool(stand_in.reason)
+            listener = "this computer" if here else mic_model
             try:
-                # Pinned to v1beta: the Live API is not served on "v1", which
-                # google-genai 3.x uses by default (HTTP 404 on a fresh install).
-                used_key = _get_api_key()
-                client = genai.Client(
-                    api_key=used_key,
-                    http_options=types.HttpOptions(api_version="v1beta"),
-                )
-                config = types.LiveConnectConfig(
-                    # The transcribe model answers in text; the native-audio
-                    # fallbacks only accept AUDIO (their replies are ignored,
-                    # AURON only reads the user's transcript).
-                    response_modalities=[mic_modality],
-                    # No language_codes: the Gemini Developer API only accepts
-                    # the empty config, so English-only listening relies on
-                    # the transcript filter (_passes_language_gate).
-                    input_audio_transcription=self._transcription_config(),
-                )
-                async with client.aio.live.connect(
-                    model=mic_model,
-                    config=config,
-                ) as session:
+                try:
+                    used_key = _get_api_key()
+                except Exception:
+                    if not here:
+                        raise
+                async with (local_hearing.connect() if here
+                            else self._connect_gemini(used_key, mic_model, mic_modality)) as session:
                     mic = MicStream(
                         callback=on_audio,
                         samplerate=16000,
@@ -326,7 +334,10 @@ class Listening:
                     self._mic_stream = mic
                     live_session.update(session=session, loop=loop)
                     connected_at = time.monotonic()
-                    print(f"[Gemini microphone] connected ({mic_model})")
+                    print(f"[Microphone] connected ({listener})")
+                    if told_stand_in and not here:
+                        told_stand_in = False
+                        self.ui.write_log("SYS: Gemini is listening again.")
 
                     async def send_microphone_audio() -> None:
                         while True:
@@ -377,18 +388,38 @@ class Listening:
                                 silence_told = True
                                 self.ui.write_log(f"SYS: {SILENT_HINT}")
 
+                    async def watch_who_listens() -> None:
+                        """Hand over when the setting changes, or when Gemini may be back."""
+                        while True:
+                            await asyncio.sleep(1)
+                            if local_hearing.only_here() != only_here:
+                                raise ListenElsewhere("the setting was changed")
+                            if vad.speaking or self._is_speaking:
+                                continue            # never in the middle of a sentence
+                            if stand_in.reason and not only_here:
+                                try:
+                                    new_key = _get_api_key() != used_key
+                                except Exception:
+                                    new_key = False
+                                if new_key or await stand_in.gemini_may_be_back():
+                                    raise ListenElsewhere("trying Gemini again")
+
                     workers = [asyncio.create_task(job()) for job in
-                               (send_microphone_audio, read_transcripts, watch_microphone)]
+                               (send_microphone_audio, read_transcripts, watch_microphone,
+                                watch_who_listens)]
                     done, _ = await asyncio.wait(workers, return_when=asyncio.FIRST_COMPLETED)
                     for task in done:
                         task.result()         # none of them ends without an error
             except asyncio.CancelledError:
                 raise
+            except ListenElsewhere as e:
+                print(f"[Microphone] {listener} stops listening: {e}")
+                stand_in.try_gemini()
             except Exception as e:
                 if self._closing:
                     return
-                print(f"[Gemini microphone] {mic_model}: {e}")
-                if self._gemini_mic_model_missing(e) and len(mic_models) > 1:
+                print(f"[Microphone] {listener}: {e}")
+                if not here and self._gemini_mic_model_missing(e) and len(mic_models) > 1:
                     # This key or region cannot use this Live model: try the next one.
                     self._gemini_mic_model_index = (mic_index + 1) % len(mic_models)
                     next_model = mic_models[self._gemini_mic_model_index][0]
@@ -398,10 +429,20 @@ class Listening:
                     )
                     # A full round of failures waits longer before retrying.
                     retry_wait = 30 if self._gemini_mic_model_index == 0 else 1
+                    if retry_wait == 30 and stand_in.take_over("other"):
+                        retry_wait = 0.0
                 else:
                     lasted = time.monotonic() - connected_at if connected_at else 0.0
                     kind, retry_wait, message = recovery.failed(e, lasted)
                     rescan_devices = kind == "mic"
+                    if here and not only_here and kind != "mic":
+                        stand_in.failed()
+                    elif not here and lasted >= SETTLED_S:
+                        stand_in.gemini_worked()
+                    elif (not here and (kind in ("offline", "key", "quota") or
+                                        kind == "other" and recovery.keeps_failing)
+                          and stand_in.take_over(kind)):
+                        retry_wait, message = 0.0, ""
                     if message:
                         self.ui.write_log(f"SYS: {message}")
             finally:
@@ -418,7 +459,11 @@ class Listening:
                     self._barge_paused = False
                     _tts.resume_playback()
 
-            # Only reached after a failure, with the microphone closed.
+            # Only reached with the microphone closed.
+            if stand_in.reason and not only_here and not told_stand_in:
+                told_stand_in = True
+                self.ui.write_log("SYS: Gemini can't listen right now, so this computer recognises "
+                                  "what you say until it can.")
             if rescan_devices:
                 try:
                     audio_devices.rescan()
@@ -427,6 +472,8 @@ class Listening:
             retry_at = time.monotonic() + retry_wait
             while time.monotonic() < retry_at and not self._closing:
                 await asyncio.sleep(min(1.0, retry_wait))
+                if local_hearing.only_here() != only_here:
+                    break
                 try:
                     if _get_api_key() != used_key:
                         break                 # a new key was saved: try it now

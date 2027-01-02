@@ -66,6 +66,11 @@ class VoiceActivityDetector:
     def speaking(self) -> bool:
         return self._speaking
 
+    def reset(self) -> None:
+        """Forget what is being said now, but keep what was learned about the room."""
+        self._speaking = False
+        self._voiced_s = self._silent_s = 0.0
+
     def false_alarm(self) -> None:
         """A barge-in that ended almost at once was probably AURON's own echo: trust echo more."""
         self.coupling = min(3.0, self.coupling * 1.6)

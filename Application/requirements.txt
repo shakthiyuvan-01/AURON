@@ -53,4 +53,5 @@ tinytuya
 kokoro-onnx>=0.4               # offline voice (Kokoro on ONNX Runtime, Python 3.10 to 3.13); model files: core/kokoro_setup.py
 soundfile
 langdetect
+onnx-asr>=0.14; python_version >= "3.11"   # speech recognition without the internet (core/local_hearing.py); needs onnxruntime, which kokoro-onnx brings
 fastembed>=0.5                # Neural Memory: CPU text embeddings (bge-small, ~67 MB, downloaded once)
