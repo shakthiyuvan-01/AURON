@@ -13,6 +13,7 @@ import sys
 from ctypes import wintypes
 from typing import Any
 
+from core import permissions
 if sys.platform == "win32":
     _u32 = ctypes.WinDLL("user32", use_last_error=True)
     _u32.GetForegroundWindow.restype = wintypes.HWND
@@ -86,6 +87,8 @@ def _mac_foreground() -> dict[str, Any]:
 
 def describe_foreground() -> str:
     """A sentence for the system prompt, or "" if nothing is known."""
+    if not permissions.allowed(permissions.SCREEN):
+        return ""
     win = foreground_window()
     title = (win.get("title") or "")[:120]
     program = win.get("process") or ""
@@ -97,6 +100,8 @@ def describe_foreground() -> str:
 
 def capture_foreground_jpeg() -> bytes | None:
     """A JPEG screenshot of only the front window, or None."""
+    if not permissions.allowed(permissions.SCREEN):
+        return None
     box = foreground_window().get("bbox")
     if not box:
         return None

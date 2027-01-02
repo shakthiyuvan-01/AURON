@@ -1,4 +1,4 @@
-"""Part of SettingsOverlay: the Remote, Notifications and Security pages."""
+"""Part of SettingsOverlay: the Remote, Notifications, Permissions and Security pages."""
 from __future__ import annotations
 
 from PyQt6.QtCore import QTimer, Qt
@@ -11,7 +11,8 @@ from core.ui.theme import C
 
 
 class AccessPages:
-    """The Remote, Notifications and Security pages: paired phones, phone alerts and the start-up lock.
+    """The Remote, Notifications, Permissions and Security pages: paired phones, phone alerts, what
+    AURON may use, and the start-up lock.
 
     Needs: _choice, _ghost_btn, _line, _make_field, _note, _page, _page_title, _secret,
     _set_note.
@@ -105,6 +106,26 @@ class AccessPages:
         lay.addWidget(self._note(
             "Free, without an account. The title and the beginning of the result pass through ntfy.sh, which keeps "
             "them for some hours. Anyone who knows your private name can read them, so don't share it."))
+        lay.addStretch(1)
+
+    def _build_permissions_page(self):
+        from core import permissions
+        scroll, lay = self._page()
+        self._stack.addWidget(scroll)
+        lay.addLayout(self._page_title(
+            "PERMISSIONS", "Choose what AURON may use. AURON has no tool to switch something back on, so neither the "
+                           "AI nor a website it reads can do it."))
+        self._permissions = {}
+        for kind in permissions.KINDS:
+            box, bl = self._make_field(kind.icon, kind.title.removeprefix("the ").upper(), kind.about)
+            choice = self._choice([(True, "Allowed"), (False, "Off")], permissions.allowed(kind.name))
+            self._permissions[kind.name] = choice
+            bl.addWidget(choice)
+            lay.addWidget(box)
+        lay.addWidget(self._note(
+            "This works at once when you save, also for background tasks. A Telegram, Discord or Slack bot of your own "
+            "still takes your requests. With files off, AURON can still click in an open app: switch off Computer "
+            "control too if you don't want that. Skills you added yourself may use files without asking here."))
         lay.addStretch(1)
 
     _LOCKS = [("off", "Off — AURON opens straight away"),

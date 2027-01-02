@@ -32,6 +32,7 @@ import cv2
 import numpy as np
 import pyautogui
 
+from core import permissions
 # Suppress MediaPipe GPU delegate logs
 import os as _os
 _os.environ["GLOG_minloglevel"] = "2"
@@ -472,6 +473,12 @@ class HandGestureService:
         # Use DirectShow backend on Windows for better camera compatibility
         import platform as _platform
         backend = cv2.CAP_DSHOW if _platform.system() == 'Windows' else cv2.CAP_ANY
+        off = permissions.off_message(permissions.CAMERA)
+        if off:
+            if self._on_gesture:
+                self._on_gesture(off)
+            self._running = False
+            return
         self._cap = cv2.VideoCapture(self._camera_id, backend)
         print(f'[HandGesture] Opening camera {self._camera_id} (backend={backend})')
         if not self._cap.isOpened():
@@ -492,6 +499,11 @@ class HandGestureService:
             self._on_gesture("Gesture control started")
 
         while self._running:
+            if not permissions.allowed(permissions.CAMERA):
+                self._running = False
+                if self._on_gesture:
+                    self._on_gesture(permissions.off_message(permissions.CAMERA))
+                break
             if self._paused:
                 time.sleep(0.1)
                 continue

@@ -25,7 +25,7 @@ import threading
 import time
 from typing import Callable
 
-from core import chat_reader, confirm, mouse_control, telemetry
+from core import chat_reader, confirm, mouse_control, permissions, telemetry
 
 MAX_MINUTES = 120
 _BURST_GAP_S = 2.0               # between two messages of one answer
@@ -175,6 +175,8 @@ class Takeover:
             self._reason = "the mouse was pushed into a screen corner"
         elif not mouse_control.is_enabled():
             self._reason = "Computer control was switched off"
+        elif permissions.off_message(permissions.SCREEN, permissions.MESSAGES):
+            self._reason = "access to the screen or your messages was switched off"
         elif time.monotonic() >= self._until:
             self._reason = f"the {self.minutes:g} minutes are up"
         return bool(self._reason)
@@ -363,6 +365,9 @@ def problem() -> str:
     from core.settings_store import load_providers
     if not mouse_control.is_enabled():
         return mouse_control.OFF_MESSAGE + " Then tell me again to take over the chat."
+    off = permissions.off_message(permissions.SCREEN, permissions.MESSAGES)
+    if off:
+        return off
     if input_problem():
         return f"I can't take over a chat here. {input_problem()}"
     if not load_providers()["gemini_api_key"]:

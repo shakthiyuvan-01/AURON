@@ -8,6 +8,7 @@ import os
 import sys
 from functools import lru_cache
 
+from core import permissions
 _WINDOWS, _MAC = sys.platform == "win32", sys.platform == "darwin"
 
 
@@ -190,6 +191,7 @@ def monitor_rect(view=None) -> dict:
 def capture(monitor: dict | None = None):
     """(picture, the area it shows, picture pixels for each mouse unit)."""
     from PIL import Image
+    permissions.require(permissions.SCREEN)
     monitor = monitor or monitor_rect()
     area = {key: int(monitor[key]) for key in ("left", "top", "width", "height")}
     with _grabber() as grabber:

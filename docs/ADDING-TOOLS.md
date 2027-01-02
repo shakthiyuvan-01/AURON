@@ -34,12 +34,13 @@ TOOL = {
 4. **Don't write a bare `except:`.** Catch what you expect. Anything else is caught once, by AURON, which reports it and carries on.
 5. **Ask before anything that can't be undone.** Use `core.confirm.request` for commands, deleting, sending and shutting down.
 6. **Check `core.mouse_control.refusal()`** before typing or clicking.
-7. **Set `"risk": "read"` only if the tool changes nothing** and doesn't look at the screen, the camera or personal files. Leave it out when unsure.
-8. **Don't pass keys to other programs.** Start them with `environment_without_secrets()`.
+7. **Say what it uses** in `core/permissions.py`: the screen, the camera, the microphone, files, messages or nothing. The user can switch each one off, and AURON then refuses the tool.
+8. **Set `"risk": "read"` only if the tool changes nothing** and doesn't look at the screen, the camera or personal files. Leave it out when unsure.
+9. **Don't pass keys to other programs.** Start them with `environment_without_secrets()`.
 
 ## How a call runs
 
-The AI asks for a tool by name. `core/tool_registry.py` fits the arguments, runs the handler and keeps a history; failures also go to the event log. The live assistant and the background agents use the same registry. A live tool runs on a worker thread, and after 10 minutes the AI is told that the result is unknown.
+The AI asks for a tool by name. `core/tool_registry.py` fits the arguments, refuses what the user switched off, runs the handler and keeps a history; failures also go to the event log. The live assistant and the background agents use the same registry. A live tool runs on a worker thread, and after 10 minutes the AI is told that the result is unknown.
 
 ## Make it available and test it
 

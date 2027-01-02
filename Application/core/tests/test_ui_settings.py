@@ -314,7 +314,7 @@ def test_update_history_page(dialog, monkeypatch):
             "commits": [row("new", url="https://example.com/c", author="Yuvan"), row("current", installed_at="2026-12-02T10:00:00Z"), row("odd")],
             "local": [{"ok": True, "event": "install", "time": 1}, {"ok": False, "event": "check", "time": 2}]}
     monkeypatch.setattr(update_history, "load", lambda: data)
-    dialog._switch(dialog._nav_buttons[13])
+    dialog._switch(dialog._nav_buttons[14])
     assert dialog._upd_installed.text() == "Installed: v1.0.9"
     assert "up to date" in dialog._upd_last_check.text() and "failed (unknown error)" in dialog._upd_last_install.text()
     assert dialog._upd_status.text() == "3 recent updates, 1 not installed yet." and dialog._upd_list.count() == 3
@@ -395,7 +395,7 @@ def test_a_mac_gets_a_page_about_what_differs(app, monkeypatch, qapp):
     monkeypatch.setattr(platform_support, "mac_notes", lambda: notes)
     d = ui.SettingsOverlay()
     shown = [w.text() for w in d._stack.widget(d._stack.count() - 1).findChildren(QLabel)]
-    assert "Not here" in shown and "Use Cmd" in shown and len(d._nav_buttons) == 15
+    assert "Not here" in shown and "Use Cmd" in shown and len(d._nav_buttons) == 16
     d.deleteLater()
 
 
@@ -433,3 +433,27 @@ def test_chat_takeover_choices_are_saved(dialog, app):
     again = reopen()
     assert (again._takeover_engine.currentData(), again._takeover_minutes.currentText()) == ("rest", "30 minutes")
     assert again._takeover_engine.currentText() == "Gemini requests" and again._takeover_engine.count() == 2
+
+
+# ── permissions ──
+
+def test_what_is_switched_off_is_saved_at_once_and_shown_the_next_time(dialog, monkeypatch, tmp_path):
+    from core import permissions
+    monkeypatch.setattr(permissions, "path", lambda: tmp_path / "permissions.json")
+    monkeypatch.setattr(permissions, "_off", None)
+    dialog._select_data(dialog._permissions["camera"], False)
+    dialog._save()
+    assert [k.name for k in permissions.KINDS if not permissions.allowed(k.name)] == ["camera"]
+    again = reopen()
+    assert {name: box.currentData() for name, box in again._permissions.items()} == {
+        "screen": True, "camera": False, "microphone": True, "files": True, "messages": True}
+
+
+def test_the_user_is_told_when_permissions_could_not_be_saved(dialog, monkeypatch):
+    from core import permissions
+
+    def full(_choices):
+        raise OSError("disk full")
+    monkeypatch.setattr(permissions, "switch", full)
+    dialog._save()
+    assert "Permissions were not saved" in dialog._status.text()

@@ -13,7 +13,7 @@ import numpy as np
 from google import genai
 from google.genai import types
 
-from core import push_to_talk
+from core import permissions, push_to_talk
 from core.assistant.context import API_CONFIG_PATH, _get_api_key
 
 
@@ -225,6 +225,13 @@ class Listening:
         silence_told = False
 
         while True:
+            if not permissions.allowed(permissions.MICROPHONE):
+                self.ui.write_log("SYS: " + permissions.off_message(permissions.MICROPHONE))
+                while not permissions.allowed(permissions.MICROPHONE) and not self._closing:
+                    await asyncio.sleep(1)
+                if self._closing:
+                    return
+                self.ui.write_log("SYS: The microphone is switched on again.")
             mic = None
             workers: list[asyncio.Task] = []
             connected_at = None
@@ -273,7 +280,7 @@ class Listening:
                         pass
                 if self.ui.muted or self._closing:
                     return
-                if not push_to_talk.mic_allowed():
+                if not push_to_talk.mic_allowed() or not permissions.allowed(permissions.MICROPHONE):
                     return
                 try:
                     event = vad.process(frame, echo_ref=_tts.recent_output_rms())
@@ -392,6 +399,8 @@ class Listening:
                         """Hand over when the setting changes, or when Gemini may be back."""
                         while True:
                             await asyncio.sleep(1)
+                            if not permissions.allowed(permissions.MICROPHONE):
+                                raise ListenElsewhere("the microphone was switched off")
                             if local_hearing.only_here() != only_here:
                                 raise ListenElsewhere("the setting was changed")
                             if vad.speaking or self._is_speaking:

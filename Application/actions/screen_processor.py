@@ -15,6 +15,7 @@ from __future__ import annotations
 import io
 import sys
 
+from core import permissions
 try:
     import cv2
     _CV2 = True
@@ -44,6 +45,7 @@ def _to_jpeg(image) -> tuple[bytes, str]:
 def _capture_screen() -> tuple[bytes, str]:
     import mss
     from PIL import Image
+    permissions.require(permissions.SCREEN)
     with mss.mss() as grabber:
         shot = grabber.grab(grabber.monitors[1])
         return _to_jpeg(Image.frombytes("RGB", shot.size, shot.rgb))
@@ -62,6 +64,7 @@ def _cv2_backend() -> int:
 
 def _frame_from(index: int, warmup: int = 5):
     """A frame from camera `index`, or None. The first frames are often black."""
+    permissions.require(permissions.CAMERA)
     cap = cv2.VideoCapture(index, _cv2_backend())
     try:
         if not cap.isOpened():

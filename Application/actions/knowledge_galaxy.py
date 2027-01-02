@@ -61,6 +61,8 @@ def prewarm(delay: float = 8.0) -> None:
     def work():
         time.sleep(delay)
         try:
+            from core import permissions
+            permissions.require(permissions.FILES)
             knowledge_notes.shared_index()
         except Exception as exc:
             print(f"[Galaxy] prewarm skipped: {exc}")

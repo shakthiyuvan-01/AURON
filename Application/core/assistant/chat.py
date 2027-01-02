@@ -541,7 +541,11 @@ class Chat:
             if not img_match:
                 img_match = re.search(r'[\'"]?(/[^ \'"\n\r]+\.(?:png|jpg|jpeg|webp))[\'"]?', text, re.IGNORECASE)
 
+            from core import permissions
+            off = ""                     # why AURON may not look, if the user switched it off
             if img_match:
+                off = permissions.off_message(permissions.FILES)
+            if img_match and not off:
                 img_path = Path(img_match.group(1))
                 if img_path.exists():
                     import base64
@@ -561,9 +565,13 @@ class Chat:
             ]
             if any(k in lower_text for k in vision_keywords) or screen_sight.is_question(text):
                 is_image = True
+                through_camera = "camera" in lower_text or "look at me" in lower_text
                 if not image_b64:
+                    off = off or permissions.off_message(
+                        permissions.CAMERA if through_camera else permissions.SCREEN)
+                if not image_b64 and not off:
                     try:
-                        if "camera" in lower_text or "look at me" in lower_text:
+                        if through_camera:
                             from actions.screen_processor import _capture_camera
                             img_bytes, mime_type = _capture_camera()
                             import base64
@@ -575,6 +583,8 @@ class Chat:
                         print(f"[Vision Capture Error] {e}")
                         self.ui.write_log(f"ERR: Could not capture the requested view: {e}")
 
+            if off:
+                messages.insert(-1, {"role": "system", "content": off + " Tell the user if that is why you can't help."})
             if is_image and (image_b64 or looked_through == "screen"):
                 # Image questions go to the vision providers, with fallback.
                 self.ui.write_log("SYS: Routing image question to a vision model...")
