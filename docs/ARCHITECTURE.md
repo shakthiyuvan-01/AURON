@@ -15,7 +15,7 @@ AURON is a desktop program on the user's Windows PC. It has no server of its own
 3. **Chat** (`core/assistant/chat.py`) builds the prompt: who AURON is, rules you taught it, the window in front, and memories that relate to the question.
 4. **The provider chain** asks each AI in `AI_PROVIDER_ORDER` until one answers. A provider that hits a limit is left alone for a while.
 5. **Tools.** The AI may ask for tools, declared in `core/assistant/tool_declarations.py`. `core/tool_registry.py` checks the arguments and runs the tool's entry in `core/assistant/live_tools.py`, and the result goes back to the AI, for at most six rounds.
-6. **Speech** (`core/assistant/speech.py`) starts talking while the answer is still being written.
+6. **Speech** (`core/assistant/speech.py`) starts talking while the answer is still being written. Every provider hands its words over as they come (`core/providers/streaming.py`). One that cannot is asked for the whole answer. When an answer breaks off halfway, the next AI's answer is spoken from its beginning.
 
 ## The parts
 
@@ -73,7 +73,7 @@ AURON is a desktop program on the user's Windows PC. It has no server of its own
 
 - `Runtime/auron_events.jsonl` has failures, freezes, start-up times and a health line every 15 minutes, one JSON object per line. Keys are removed. Use `telemetry.log_failure("area", error)` to add to it. Never log what the user said, file contents or tool arguments.
 - `Runtime/auron_crash.log` has crashes of Python and of the libraries underneath.
-- Asking "how is AURON performing?" runs the `auron_performance` tool, which reads the same timings.
+- Asking "how is AURON performing?" runs the `auron_performance` tool, which reads the same timings. It also says how long AURON pauses before the first word, and how much of that is hearing (your last word until the text arrives), thinking (until the answer begins) and voice (until the first sound).
 
 A freeze is logged with the line that caused it. The usual cause is slow work on the assistant's event loop. Put it in `asyncio.to_thread`.
 

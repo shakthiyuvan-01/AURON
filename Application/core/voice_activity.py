@@ -58,6 +58,7 @@ class VoiceActivityDetector:
         self._silent_s = 0.0
         self._speaking = False
         self._started_at = 0.0
+        self.last_voice: float | None = None     # when the user was last heard speaking (time.monotonic)
         self._window = None
         self._band = None
 
@@ -118,6 +119,8 @@ class VoiceActivityDetector:
                 self._speaking = True
                 self._started_at = time.monotonic() - self._voiced_s
                 event.started = True
+            if self._speaking:
+                self.last_voice = time.monotonic()
         else:
             self._silent_s += frame_s
             if not self._speaking:

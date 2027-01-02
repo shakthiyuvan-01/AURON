@@ -3,9 +3,8 @@ from __future__ import annotations
 
 import os
 
-import requests
-
 from .base import Provider
+from .streaming import post_chat
 
 BASE_URL = "https://api.sandbase.ai/v1"
 MODEL = "deepseek/deepseek-v4.1-flash:free"
@@ -18,22 +17,23 @@ class SandbaseProvider(Provider):
     def available(self) -> bool:
         return bool(os.getenv("SANDBASE_API_KEY", "").strip())
 
-    def _complete(self, messages, max_tokens, temperature, tools=None, key="", timeout=45) -> dict:
+    def _complete(self, messages, max_tokens, temperature, tools=None, key="", timeout=45, on_text=None) -> dict:
         body = {"model": MODEL, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
         if tools:
             body.update(tools=tools, tool_choice="auto")
         key = key or os.getenv("SANDBASE_API_KEY", "").strip()
-        response = requests.post(f"{BASE_URL}/chat/completions", json=body, timeout=timeout,
-                                 headers={"Authorization": f"Bearer {key}"})
-        response.raise_for_status()
-        choices = response.json().get("choices") or []
-        message = (choices[0].get("message") if choices else None) or {}
+        message = post_chat(f"{BASE_URL}/chat/completions", body, on_text, timeout=timeout,
+                            headers={"Authorization": f"Bearer {key}"})
+        if not isinstance(message, dict):
+            message.raise_for_status()
+            choices = message.json().get("choices") or []
+            message = (choices[0].get("message") if choices else None) or {}
         if not message.get("content") and not message.get("tool_calls"):
             raise ValueError("Sandbase returned an empty response")
         return message
 
-    def chat_with_tools(self, messages, tools, model=None, max_tokens=2000, temperature=0.4) -> dict:
-        return self._complete(messages, max_tokens, temperature, tools)
+    def chat_with_tools(self, messages, tools, model=None, max_tokens=2000, temperature=0.4, on_text=None) -> dict:
+        return self._complete(messages, max_tokens, temperature, tools, on_text=on_text)
 
     def chat(self, messages, model=None, max_tokens=1500, temperature=0.4) -> str:
         return str(self._complete(messages, max_tokens, temperature).get("content") or "").strip()

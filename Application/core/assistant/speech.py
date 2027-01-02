@@ -68,8 +68,10 @@ class Speech:
         if not text or not text.strip():
             return
         text = self._companion_speakable(text)
+        from core import telemetry
         from core import tts as _tts
         _tts.note_spoken(text)
+        telemetry.pause_words()
         with self._speaking_lock:
             if self._stop_requested or self._closing:
                 return
@@ -125,6 +127,7 @@ class Speech:
         sentence instead of after the whole answer. Returns None when AURON
         should stay quiet (STOP pressed, shutting down).
         """
+        from core import telemetry
         from core import tts as _tts
         with self._speaking_lock:
             if self._stop_requested or self._closing:
@@ -150,6 +153,7 @@ class Speech:
             first = feed.get()
             if first is None:
                 return
+            telemetry.pause_words()
             feed.prepend([first])
             feed.spoken_any.set()
             route, tts_config = self._voice_route()
@@ -716,6 +720,7 @@ class Speech:
         """Use the installed Windows voice locally if online speech fails.
 
         On macOS the built-in ``say`` voice plays the same role."""
+        from core import telemetry
         from core import tts as _tts
         if sys.platform == "darwin":
             self._speak_mac_say(text, speed)
@@ -748,6 +753,7 @@ class Speech:
                 voice.Rate = _tts.sapi_rate(_tts.speech_speed() if speed is None else speed)
             except Exception:
                 pass
+            telemetry.pause_ends()
             voice.Speak(text, 1)  # async so STOP can purge it promptly
             paused = False
             while not _cancelled():
@@ -770,7 +776,7 @@ class Speech:
     def _speak_mac_say(self, text: str, speed: float | None = None) -> None:
         """macOS's built-in voice: the last fallback when no other voice works."""
         import subprocess
-        from core import mac_support
+        from core import mac_support, telemetry
         from core import tts as _tts
 
         cmd = mac_support.say_command(text, _tts.speech_speed() if speed is None else speed)
@@ -779,6 +785,7 @@ class Speech:
         try:
             self.set_speaking(True)
             proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            telemetry.pause_ends()
             while proc.poll() is None:
                 if self._sapi_stop_event.is_set() or self._closing or _tts.is_stopped():
                     proc.terminate()

@@ -58,7 +58,7 @@ def api(monkeypatch):
     def post(url, json, timeout, headers):
         seen.sent.append((url, json, headers))
         return NS(raise_for_status=lambda: None, json=lambda: {"choices": [{"message": seen.message}]})
-    monkeypatch.setattr(sandbase.requests, "post", post)
+    monkeypatch.setattr("core.providers.streaming.requests.post", post)
     monkeypatch.delenv("SANDBASE_API_KEY", raising=False)
     return seen
 

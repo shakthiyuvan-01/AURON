@@ -340,6 +340,11 @@ def with_output_closed(action: Callable[[], None]) -> bool:
         _device_lock.release()
 
 
+def _report_first_sound() -> None:
+    from core import telemetry          # here, because telemetry needs the assistant package
+    telemetry.pause_ends()
+
+
 def play(samples, sample_rate: int, device=None,
          stop_event: Optional[threading.Event] = None,
          token: Optional[int] = None) -> bool:
@@ -392,6 +397,8 @@ def play(samples, sample_rate: int, device=None,
                     stream.start()
                     _ctl.running.set()
                 block = frames[pos:pos + step]
+                if pos == 0:
+                    _report_first_sound()
                 stream.write(block)
                 rms = float(np.sqrt(np.mean(np.square(block))))
                 _ctl.loudness.append((time.monotonic(), rms * 32768.0))

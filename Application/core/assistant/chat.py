@@ -26,6 +26,7 @@ from core.assistant.context import (BASE_DIR, _gemini_retry_delay_seconds, _get_
                                     _load_system_prompt, _personalize)
 from core.assistant.tool_declarations import TOOL_DECLARATIONS
 from core.memory.memory_manager import append_chat, recent_chat_context
+from core.providers.streaming import NoLongerWanted
 
 # The SpeechFeed of the reply being generated in this asyncio task, if any.
 # Streaming chat code feeds text into it so AURON starts talking early.
@@ -189,7 +190,18 @@ class Chat:
             for item in messages
         ]
 
+        # The voice reads the answer along while the model is still writing it.
+        feed = _REPLY_SPEECH.get()
+
+        def speak_along(text: str) -> None:
+            if feed.closed:
+                raise NoLongerWanted("the reply was stopped")
+            feed.feed(text)
+
         for step in range(6):
+            heard: list[str] = []
+            extra = {} if feed is None else {
+                "on_text": lambda text, heard=heard: (heard.append(text), speak_along(text))}
             message = await asyncio.to_thread(
                 provider.chat_with_tools,
                 history,
@@ -197,6 +209,7 @@ class Chat:
                 None,
                 2000,
                 0.4,
+                **extra,
             )
             if not isinstance(message, dict):
                 raise ValueError(f"{provider_name} returned a malformed chat message")
@@ -216,8 +229,12 @@ class Chat:
                         str(part.get("text", "")) for part in content
                         if isinstance(part, dict)
                     )
+                if heard:
+                    feed.streamed_final = bool("".join(heard).strip())
                 return str(content or "").strip()
 
+            if heard:
+                feed.feed("\n")            # what is said after the tool is a new sentence
             assistant_message = dict(message)
             normalized_calls = []
             for index, raw_call in enumerate(tool_calls[:8]):
@@ -341,6 +358,12 @@ class Chat:
                         )
             except Exception as error:
                 text = str(error)
+                feed = _REPLY_SPEECH.get()
+                if feed is not None and feed.begun:
+                    # Half an answer may have been spoken. The next AI's answer is not mixed
+                    # into it: it is spoken from its beginning once it is complete.
+                    feed.cancel()
+                    _REPLY_SPEECH.set(None)
                 if name != "gemini" and any(c in text for c in ("429", "401", "402", "403")):
                     # Rate-limited or unauthorized: skip it for a while instead of
                     # paying for a failed request on every message.
@@ -433,6 +456,8 @@ class Chat:
         """
         import time as _time  # for monotonic timing
         self._last_user_speech = _time.monotonic()
+        telemetry.pause_begins(getattr(self, "_spoke_until", None))
+        self._spoke_until = None             # belongs to this request only
         self.last_request = text
         try:
             from core.companion import get_companion

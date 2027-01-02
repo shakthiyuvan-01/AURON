@@ -177,6 +177,53 @@ def timings() -> dict[str, dict]:
     return out
 
 
+# ── The pause before AURON speaks ────────────────────────────────────────────
+
+# When each part of the current request ended: "spoke" (the user's last word), "heard" (the
+# request arrived as text), "words" (the first words of the answer). The first sound ends it.
+_pause: dict[str, float] = {}
+_LONGEST_PAUSE_S = 180.0                   # anything later is not the answer to that request
+
+
+def pause_begins(spoke_until: float | None = None) -> None:
+    """A request arrived. ``spoke_until`` is when the user stopped talking, None for a typed one."""
+    now = time.monotonic()
+    with _stats_lock:
+        _pause.clear()
+        _pause["heard"] = now
+        if spoke_until is not None and 0 <= now - spoke_until < 30:
+            _pause["spoke"] = spoke_until
+
+
+def pause_words() -> None:
+    """AURON has the first words to say."""
+    with _stats_lock:
+        if "heard" in _pause:
+            _pause.setdefault("words", time.monotonic())
+
+
+def pause_ends() -> None:
+    """The first sound of the answer is on its way to the speakers."""
+    now = time.monotonic()
+    with _stats_lock:
+        if "words" not in _pause:
+            return                         # a sound that belongs to something else
+        marks = dict(_pause)
+        _pause.clear()
+    begin = marks.get("spoke", marks["heard"])
+    if now - begin > _LONGEST_PAUSE_S:
+        return
+    if "spoke" in marks:
+        record("pause.hearing", marks["heard"] - marks["spoke"])
+    record("pause.thinking", marks["words"] - marks["heard"])
+    record("pause.voice", now - marks["words"])
+    record("pause", now - begin)
+    log_event("pause", "before the first word", seconds=round(now - begin, 2), spoken="spoke" in marks,
+              **{part: round(marks[b] - marks[a], 2) for part, a, b in
+                 (("hearing", "spoke", "heard"), ("thinking", "heard", "words")) if a in marks},
+              voice=round(now - marks["words"], 2))
+
+
 # ── Start-up time and memory ─────────────────────────────────────────────────
 
 def mark_startup(step: str) -> None:
@@ -311,6 +358,10 @@ def report() -> str:
         lines.append(f"Replies: {r['count']}, usually {_seconds(r['median'])}, "
                      f"slowest {_seconds(r['slowest'])}"
                      + (f"; {r['failures']} got no answer" if r["failures"] else "") + ".")
+    if "pause" in stats:
+        parts = ", ".join(f"{part} {_seconds(stats[f'pause.{part}']['median'])}"
+                          for part in ("hearing", "thinking", "voice") if f"pause.{part}" in stats)
+        lines.append(f"Pause before I speak: usually {_seconds(stats['pause']['median'])} ({parts}).")
     for title, prefix in (("AI providers", "ai."), ("Slowest tools", "tool.")):
         rows = sorted(((n[len(prefix):], s) for n, s in stats.items() if n.startswith(prefix)),
                       key=lambda row: row[1]["median"], reverse=True)[:5]
