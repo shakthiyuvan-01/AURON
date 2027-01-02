@@ -143,6 +143,25 @@ class FreezeTests(_TelemetryCase):
         self.assertIn("blocks_the_loop", self.events()[0]["where"])
         self.assertIn("responding again", self.events()[1]["message"])
 
+    def test_a_freeze_is_logged_before_its_end_on_a_slow_computer(self):
+        watch = telemetry.LoopWatch(limit=0)
+        reading, read_stack = threading.Event(), telemetry.traceback.extract_stack
+
+        def slowly(frame):
+            reading.set()
+            time.sleep(0.3)
+            return read_stack(frame)
+
+        watch.beat()
+        with mock.patch.object(telemetry.traceback, "extract_stack", slowly):
+            checking = threading.Thread(target=watch.check)
+            checking.start()
+            self.assertTrue(reading.wait(5))
+            watch.beat()
+            checking.join()
+        self.assertEqual([e["message"] for e in self.events()],
+                         ["the assistant stopped responding", "the assistant is responding again"])
+
     def test_waking_from_sleep_is_not_a_freeze(self):
         watch = telemetry.LoopWatch(limit=5)
         clock = {"now": 100.0}
