@@ -14,6 +14,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from core import mouse_control, task_agent  # noqa: E402
+from core.screen_check import Verdict  # noqa: E402
 from core.task_agent import Observation, TaskAgent  # noqa: E402
 
 
@@ -73,6 +74,7 @@ class _Base(unittest.TestCase):
     def agent(self, decide, observe=None, **kw):
         kw.setdefault("locate", lambda name, role="", timeout=0, stop=None: self.named.get(name))
         kw.setdefault("settle", None)
+        kw.setdefault("check", lambda *a: Verdict("yes"))
         return TaskAgent("1. Open Arduino IDE. 2. File > Preferences.", observe=observe or screen(),
                          decide=decide, act=self.act, launch=lambda app: self.launched.append(app) or "Opened",
                          pause=0, watch_esc=False, **kw)
@@ -322,7 +324,7 @@ class BackgroundTests(unittest.TestCase):
             finished=lambda r: (results.append(r), done.set()),
             observe=screen(), decide=script({"action": "press", "keys": "enter"},
                                             {"action": "done", "summary": "All done."}),
-            act=FakeAct(), pause=0, watch_esc=False, settle=None)
+            act=FakeAct(), pause=0, watch_esc=False, settle=None, check=lambda *a: Verdict("yes"))
         self.assertIn("Starting the task", reply)
         self.assertTrue(done.wait(5))
         self.assertEqual(results[0].message, "All done.")
