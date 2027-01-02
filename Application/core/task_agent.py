@@ -14,6 +14,8 @@ Each round the agent
      again on the fresh screen locally, through UI Automation, with no AI call.
      If a named control is not there, the batch stops and the AI looks again.
 It repeats until the model sees the task is done, needs the user, or gives up.
+"Done" is checked by a separate question about a fresh look at the screen
+(core/screen_check). What that finds missing goes back to the agent.
 
 Why batches: the first version asked the AI once per click and waited a fixed
 time after each one. With a thinking model that was 15-30 s per click, so a
@@ -42,7 +44,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from core import permissions
+from core import permissions, screen_check
 
 MAX_STEPS = 60
 MAX_BATCH = 6
@@ -50,6 +52,7 @@ TIME_BUDGET_S = 6 * 60
 MAX_IMAGE_SIDE = 1280
 MAX_PASTE_BYTES = 400_000
 _STEP_PAUSE_S = 0.15
+_MAX_OBJECTIONS = 2          # after this many, the user is told what the check still misses
 # Actions after which the screen is expected to change, so element numbers from the
 # last look no longer apply and the screen is given a moment to settle.
 _CHANGES_SCREEN = {"launch", "focus", "click", "press", "scroll", "paste_file"}
@@ -147,7 +150,7 @@ class Observation:
 
 @dataclass
 class TaskResult:
-    status: str            # done | asked | failed | stopped | off | limit
+    status: str            # done | unsure | asked | failed | stopped | off | limit
     message: str
     steps: int = 0
     log: list[str] = field(default_factory=list)
@@ -446,6 +449,7 @@ class TaskAgent:
                  locate: Callable[..., Any] = locate,
                  settle: Callable[..., None] | None = settle,
                  open_url: Callable[[str], str] = _open_url,
+                 check: Callable[..., screen_check.Verdict] = screen_check.check,
                  progress: Callable[[int, str], None] | None = None,
                  stop: threading.Event | None = None,
                  max_steps: int = MAX_STEPS,
@@ -461,6 +465,8 @@ class TaskAgent:
         self.locate = locate
         self.settle = settle
         self.open_url = open_url
+        self.check = check
+        self._objections = 0
         self.progress = progress or (lambda n, text: None)
         self.stop = stop or threading.Event()
         self.max_steps = max_steps
@@ -649,6 +655,27 @@ class TaskAgent:
                 pass
         return label
 
+    def _finish(self, summary: str, steps: int) -> TaskResult | None:
+        """The agent says it is done. None when the check found something missing, so it goes on."""
+        self.progress(steps, "Checking the result")
+        self._settle(1.2)
+        verdict = self.check(self.task, self.history, self.observe())
+        self._check()                   # stopped or switched off meanwhile
+        if verdict.finished == "yes":
+            return TaskResult("done", summary, steps, self.history)
+        if verdict.finished != "no":
+            return TaskResult("done", f"{summary.rstrip('. ')}. I couldn't confirm it on the screen, because {verdict.why}.",
+                              steps, self.history)
+        self._objections += 1
+        if self._objections >= _MAX_OBJECTIONS:
+            return TaskResult("unsure", f"I did the steps, but I'm not sure the task is finished. Please check this: "
+                                        f"{verdict.why}", steps, self.history)
+        self.history.append(
+            f"(you said done, but a separate check of the screen found this missing: {verdict.why} Finish it, or say "
+            "done again if the screen shows that the check is wrong. Never send, submit, buy or delete anything a "
+            "second time because of this)")
+        return None
+
     # -- the loop --
     def run(self) -> TaskResult:
         from core import mouse_control
@@ -729,8 +756,10 @@ class TaskAgent:
                 # is looking at the finished screen, not predicting it.
                 first = str(actions[0].get("action", "")).lower()
                 if first == "done":
-                    return TaskResult("done", str(actions[0].get("summary") or "Task finished."),
-                                      steps, self.history)
+                    result = self._finish(str(actions[0].get("summary") or "Task finished."), steps)
+                    if result:
+                        return result
+                    continue
                 if first == "ask_user":
                     return TaskResult("asked", str(actions[0].get("question")
                                                    or "I need your help to continue."),
@@ -929,7 +958,7 @@ def start(task: str, *, log: Callable[[str], None] = print,
             _status("")
             log(f"TASK {result.status.upper()} after {result.steps} actions: {result.message}")
             if notice and result.status != "stopped":        # stopped: the user is at the computer
-                notice.tell({"done": "done", "asked": "waiting"}.get(result.status, "failed"), result.message)
+                notice.tell({"done": "done", "asked": "waiting", "unsure": "waiting"}.get(result.status, "failed"), result.message)
             if finished:
                 finished(result)
 

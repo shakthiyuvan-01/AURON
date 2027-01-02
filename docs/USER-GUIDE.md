@@ -416,7 +416,7 @@ Say "call Mum on WhatsApp", "video call Ravi" or "hang up". You get a voice call
 
 ### Let AURON do a task on your PC
 
-Give AURON a list of steps and it works through them on screen, one action at a time: it reads the window in front, looks at a screenshot, decides the next click or keystroke with your AI provider (Gemini first), does it, and checks the result.
+Give AURON a list of steps and it works through them on screen, one action at a time: it reads the window in front, looks at a screenshot, decides the next click or keystroke with your AI provider (Gemini first), does it, and checks the result. Before it says it is done, a separate check looks at the screen once more. If something is missing, AURON goes on. If it still isn't sure, or the screen can't show it, AURON tells you what to check.
 
 1. Turn on **COMPUTER CONTROL** (left panel, or Ctrl+Shift+M).
 2. Say or type **"Do this task:"** followed by the steps, or paste a numbered list that starts with an action ("1. Open Arduino IDE …").
