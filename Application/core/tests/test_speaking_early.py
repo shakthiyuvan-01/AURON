@@ -240,6 +240,7 @@ def test_a_sound_that_answers_nothing_is_not_timed(clock):
 def test_the_first_sound_played_ends_the_pause(monkeypatch):
     import numpy as np
     ended = []
+    monkeypatch.setattr(tts, "_ctl", tts._Control())        # another test may have closed AURON for good
     stream = NS(start=lambda: None, write=lambda block: ended.append("sound"), stop=lambda: None, latency=0)
     monkeypatch.setattr(tts._out, "open", lambda *a: stream)
     monkeypatch.setattr(telemetry, "pause_ends", lambda: ended.append("timed"))
